@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nobitax logo options v2</title>
+<style>
+  :root {
+    --navy: #26386b; --navy-deep: #16224a; --navy-ink: #1b2952; --sun: #f6c445; --gold: #e0a300;
+    --ivory: #faf7f0; --paper: #fbf8f0; --ink: #20232b; --muted: #5e6371; --line: #e8e2d3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 15px/1.5 "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font: 650 30px/1.2 ui-serif, Georgia, serif; margin: 0 0 6px; color: var(--navy-ink); letter-spacing: -.01em; }
+  .lede { margin: 0 0 8px; color: var(--muted); max-width: 76ch; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 28px; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 4px; }
+  .sw i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.08); }
+  .overview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 36px; }
+  .ov { display: flex; flex-direction: column; align-items: center; gap: 12px; text-decoration: none; color: var(--ink);
+    background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 22px 8px 14px; }
+  .ov:hover { border-color: var(--gold); }
+  .ov-fav { display: flex; gap: 6px; }
+  .fv { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+  .fv.l { background: var(--ivory); border: 1px solid var(--line); }
+  .fv.d { background: var(--navy-deep); }
+  .ov-label { font-size: 12.5px; font-weight: 600; text-align: center; }
+  .opt { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 22px; margin-bottom: 22px; }
+  .opt-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+  .num { font: 650 28px/1 ui-serif, Georgia, serif; color: var(--gold); min-width: 40px; }
+  h2 { font: 650 21px/1.25 ui-serif, Georgia, serif; margin: 0 0 4px; color: var(--navy-ink); }
+  .why { margin: 0 0 6px; color: var(--muted); max-width: 84ch; }
+  .file { font-size: 12px; color: var(--navy); background: var(--paper); padding: 2px 6px; border-radius: 6px; }
+  .grid { display: grid; grid-template-columns: 1.25fr 1.25fr 1.15fr 1.3fr 1.15fr 1.1fr; gap: 12px; }
+  .tile { margin: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--ivory);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 10px 10px; min-height: 210px; }
+  .tile figcaption { font-size: 11.5px; color: var(--muted); margin-top: auto; text-align: center; }
+  .tile.hero svg { margin-top: auto; width: 100%; max-width: 144px; height: auto; }
+  .tile.navy { background: var(--navy-deep); border-color: var(--navy-deep); }
+  .tile.navy figcaption { color: #aeb6cb; }
+  .tile.stack > *:first-child { margin-top: auto; }
+  .row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .appicon { width: 64px; height: 64px; border-radius: 15px; display: grid; place-items: center;
+    box-shadow: 0 1px 2px rgba(22,34,74,.18), 0 6px 14px rgba(22,34,74,.14); }
+  .appicon.dark { background: linear-gradient(160deg, var(--navy), var(--navy-deep)); }
+  .appicon.sun { background: linear-gradient(160deg, #fff7da, var(--ivory)); }
+  .appicon.light { background: var(--ivory); box-shadow: 0 0 0 1px var(--line), 0 6px 14px rgba(22,34,74,.10); }
+  .lockup { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: 10px; width: 100%; }
+  .lockup.light { background: #fff; border: 1px solid var(--line); }
+  .lockup.dark { background: var(--navy-deep); }
+  .wm { font: 700 20px/1 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: -.02em; }
+  .wm-tax { font-weight: 500; opacity: .78; }
+  .micro { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; }
+  .micro.ivory { background: var(--ivory); border: 1px solid var(--line); }
+  .micro.navy { background: var(--navy-deep); }
+  .mono { width: 66px; height: 66px; border-radius: 12px; display: grid; place-items: center; }
+  .mono.ivory { background: #fff; border: 1px solid var(--line); }
+  .mono.navy { background: var(--navy); }
+  .notes { color: var(--muted); font-size: 13px; margin-top: 28px; max-width: 84ch; }
+  @media (max-width: 1080px) {
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .opt { padding: 16px; }
+    .opt-head { flex-direction: column; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nobitax — logo options v2 · the Nobi face</h1>
+  <p class="lede">Five treatments of one original mark: Nobi's neat side-part hair swoop and round glasses.
+  Every mark is a hand-built 64&times;64 SVG (no fonts, no rasters), shown in light, dark, as an app icon,
+  in the header lockup, at 32/24/16px and in a single colour. Colours are the live app tokens.</p>
+  <div class="swatches">
+    <span class="sw"><i style="background:#26386b"></i>--nobitax-navy #26386b</span>
+    <span class="sw"><i style="background:#1b2952"></i>Deep navy #1b2952</span>
+    <span class="sw"><i style="background:#16224a"></i>--nobitax-navy-deep #16224a</span>
+    <span class="sw"><i style="background:#f6c445"></i>--nobitax-sun #f6c445</span>
+    <span class="sw"><i style="background:#e0a300"></i>Warm gold #e0a300</span>
+    <span class="sw"><i style="background:#faf7f0"></i>Ivory #faf7f0</span>
+  </div>
+  <nav class="overview" aria-label="All options">
+    <a class="ov" href="#option-1">
+      <span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c1"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c1)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span>
+      <span class="ov-fav"><span class="fv l"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c2"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c2)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span><span class="fv d"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c3"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c3)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span></span>
+      <span class="ov-label">01 · Negative-Space Emblem</span></a><a class="ov" href="#option-2">
+      <span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span>
+      <span class="ov-fav"><span class="fv l"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span><span class="fv d"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span></span>
+      <span class="ov-label">02 · Sun-Halo Silhouette</span></a><a class="ov" href="#option-3">
+      <span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span>
+      <span class="ov-fav"><span class="fv l"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span><span class="fv d"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span></span>
+      <span class="ov-label">03 · Monoline Editorial Portrait</span></a><a class="ov" href="#option-4">
+      <span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span>
+      <span class="ov-fav"><span class="fv l"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span><span class="fv d"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span></span>
+      <span class="ov-label">04 · Geometric Mascot Head</span></a><a class="ov" href="#option-5">
+      <span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g13" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g13)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</span>
+      <span class="ov-fav"><span class="fv l"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g14" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g14)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</span><span class="fv d"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g15" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g15)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</span></span>
+      <span class="ov-label">05 · Stamp Monogram Icon</span></a>
+  </nav>
+  <section class="opt" id="option-1">
+    <div class="opt-head"><div class="num">01</div><div>
+      <h2>Negative-Space Emblem</h2>
+      <p class="why">One navy head silhouette; a single ivory cut draws the side-part fringe and gold round lenses cross the face — the most iconic, quietly confident read.</p>
+      <code class="file">docs/design/logo-options-v2/option-1-negative-space-emblem.svg</code></div></div>
+    <div class="grid">
+      <figure class="tile hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c18"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c18)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<figcaption>Light · ivory</figcaption></figure>
+      <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c19"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c19)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<figcaption>Dark · navy</figcaption></figure>
+      <figure class="tile stack"><div class="row"><span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c16"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c16)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span><span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c17"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c17)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span></div><figcaption>64px app icon</figcaption></figure>
+      <figure class="tile stack">
+        <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c20"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c20)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#1b2952">Nobi<span class="wm-tax">tax</span></span></div>
+        <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c21"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c21)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#faf7f0">Nobi<span class="wm-tax">tax</span></span></div>
+        <figcaption>Header lockup</figcaption></figure>
+      <figure class="tile stack">
+        <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c22"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c22)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c23"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c23)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#26386b"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+  <clipPath id="n1c24"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c24)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c25"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c25)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c26"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c26)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+  <clipPath id="n1c27"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#16224a" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c27)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#f6c445" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#f6c445" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#f6c445" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</div>
+        <figcaption>32 / 24 / 16px</figcaption></figure>
+      <figure class="tile stack"><div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#1b2952"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#1b2952"/>
+  <circle cx="32" cy="36" r="20.5" fill="#1b2952"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+  <clipPath id="n1c28"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c28)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#ffffff" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#ffffff" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#ffffff" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#ffffff" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi negative-space emblem">
+  <circle cx="11.6" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="52.4" cy="39.5" r="4.6" fill="#faf7f0"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+  <clipPath id="n1c29"><circle cx="32" cy="36" r="20.5"/></clipPath>
+  <path d="M52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37" fill="none" stroke="#26386b" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#n1c29)"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.8" stroke-linecap="round"/>
+  <path d="M17.5 38.2H12.6M46.5 38.2H51.4" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+</svg>
+</span></div>
+        <figcaption>Monochrome</figcaption></figure>
+    </div>
+  </section><section class="opt" id="option-2">
+    <div class="opt-head"><div class="num">02</div><div>
+      <h2>Sun-Halo Silhouette</h2>
+      <p class="why">Only the hair cap, round glasses and a smile on a warm sun disc — the face is implied by the gold, so it reads as a friendly badge at any size.</p>
+      <code class="file">docs/design/logo-options-v2/option-2-sun-halo.svg</code></div></div>
+    <div class="grid">
+      <figure class="tile hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<figcaption>Light · ivory</figcaption></figure>
+      <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<figcaption>Dark · navy</figcaption></figure>
+      <figure class="tile stack"><div class="row"><span class="appicon sun"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="58" height="58" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span><span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span></div><figcaption>64px app icon</figcaption></figure>
+      <figure class="tile stack">
+        <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<span class="wm" style="color:#1b2952">Nobi<span class="wm-tax">tax</span></span></div>
+        <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<span class="wm" style="color:#faf7f0">Nobi<span class="wm-tax">tax</span></span></div>
+        <figcaption>Header lockup</figcaption></figure>
+      <figure class="tile stack">
+        <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</div>
+        <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#f6c445"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#16224a"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#16224a" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#16224a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#16224a" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</div>
+        <figcaption>32 / 24 / 16px</figcaption></figure>
+      <figure class="tile stack"><div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#1b2952"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#ffffff" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#ffffff" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#ffffff" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi in a sun halo">
+  <circle cx="32" cy="32" r="30" fill="#faf7f0"/>
+  <g transform="translate(32 33.4) scale(0.86) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b"/>
+    <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.8"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.8"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M28 49.8Q32 52.8 36 49.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+</svg>
+</span></div>
+        <figcaption>Monochrome</figcaption></figure>
+    </div>
+  </section><section class="opt" id="option-3">
+    <div class="opt-head"><div class="num">03</div><div>
+      <h2>Monoline Editorial Portrait</h2>
+      <p class="why">One confident navy line traces jaw, crown and the fringe sweep, with round glasses and a sunlit lens glint — editorial, calm, premium.</p>
+      <code class="file">docs/design/logo-options-v2/option-3-monoline-portrait.svg</code></div></div>
+    <div class="grid">
+      <figure class="tile hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<figcaption>Light · ivory</figcaption></figure>
+      <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<figcaption>Dark · navy</figcaption></figure>
+      <figure class="tile stack"><div class="row"><span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span><span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span></div><figcaption>64px app icon</figcaption></figure>
+      <figure class="tile stack">
+        <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#1b2952">Nobi<span class="wm-tax">tax</span></span></div>
+        <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#faf7f0">Nobi<span class="wm-tax">tax</span></span></div>
+        <figcaption>Header lockup</figcaption></figure>
+      <figure class="tile stack">
+        <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#26386b" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#e0a300" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#f6c445" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</div>
+        <figcaption>32 / 24 / 16px</figcaption></figure>
+      <figure class="tile stack"><div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#1b2952" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#1b2952" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi monoline portrait">
+  <path d="M52.4 40.5C51.6 50.4 43 57.2 32 57.2C21 57.2 12.4 50.4 11.7 38.2C10.8 22.6 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="none" stroke="#faf7f0" stroke-width="3.2"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42.2 35.6A4 4 0 0 1 44.2 38.6" fill="none" stroke="#faf7f0" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</span></div>
+        <figcaption>Monochrome</figcaption></figure>
+    </div>
+  </section><section class="opt" id="option-4">
+    <div class="opt-head"><div class="num">04</div><div>
+      <h2>Geometric Mascot Head</h2>
+      <p class="why">Ivory face, solid navy side-part cap, warm lens tint, calm dot eyes and a small smile — a friendly guide character that still feels trustworthy for tax.</p>
+      <code class="file">docs/design/logo-options-v2/option-4-geometric-mascot.svg</code></div></div>
+    <div class="grid">
+      <figure class="tile hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<figcaption>Light · ivory</figcaption></figure>
+      <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<figcaption>Dark · navy</figcaption></figure>
+      <figure class="tile stack"><div class="row"><span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span><span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="50" height="50" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span></div><figcaption>64px app icon</figcaption></figure>
+      <figure class="tile stack">
+        <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#1b2952">Nobi<span class="wm-tax">tax</span></span></div>
+        <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<span class="wm" style="color:#faf7f0">Nobi<span class="wm-tax">tax</span></span></div>
+        <figcaption>Header lockup</figcaption></figure>
+      <figure class="tile stack">
+        <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</div>
+        <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi mascot head">
+  <g fill="#faf7f0" stroke="#faf7f0" stroke-width="5.6" stroke-linejoin="round"><circle cx="11.8" cy="39.5" r="4.4"/><circle cx="52.2" cy="39.5" r="4.4"/><circle cx="32" cy="36" r="20.5"/><path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z"/></g>
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#faf7f0" stroke="#26386b" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b" stroke="#26386b" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#f6c445"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#fff3c4" stroke="#26386b" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#26386b" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#26386b"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#26386b"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#26386b" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</div>
+        <figcaption>32 / 24 / 16px</figcaption></figure>
+      <figure class="tile stack"><div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#ffffff" stroke="#1b2952" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#ffffff" stroke="#1b2952" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#ffffff" stroke="#1b2952" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#1b2952" stroke="#1b2952" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#ffffff"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#ffffff"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#ffffff" stroke="#1b2952" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#ffffff" stroke="#1b2952" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#1b2952" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#1b2952"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#1b2952"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#1b2952" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi mascot head">
+  <circle cx="11.8" cy="39.5" r="4.4" fill="#26386b" stroke="#faf7f0" stroke-width="2.6"/>
+  <circle cx="52.2" cy="39.5" r="4.4" fill="#26386b" stroke="#faf7f0" stroke-width="2.6"/>
+  <circle cx="32" cy="36" r="20.5" fill="#26386b" stroke="#faf7f0" stroke-width="2.6"/>
+  <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0" stroke="#faf7f0" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="17.6" cy="48" rx="3.2" ry="2" fill="#26386b"/>
+  <ellipse cx="46.4" cy="48" rx="3.2" ry="2" fill="#26386b"/>
+  <circle cx="24.0" cy="39.4" r="6.5" fill="#26386b" stroke="#faf7f0" stroke-width="3.0"/>
+  <circle cx="40.0" cy="39.4" r="6.5" fill="#26386b" stroke="#faf7f0" stroke-width="3.0"/>
+  <path d="M30.5 38.8Q32 36.2 33.5 38.8" fill="none" stroke="#faf7f0" stroke-width="3.0" stroke-linecap="round"/>
+  <circle cx="24.5" cy="40" r="1.8" fill="#faf7f0"/>
+  <circle cx="40.5" cy="40" r="1.8" fill="#faf7f0"/>
+  <path d="M28 49.6Q32 52.6 36 49.6" fill="none" stroke="#faf7f0" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+</span></div>
+        <figcaption>Monochrome</figcaption></figure>
+    </div>
+  </section><section class="opt" id="option-5">
+    <div class="opt-head"><div class="num">05</div><div>
+      <h2>Stamp Monogram Icon</h2>
+      <p class="why">A rounded navy tile with a bold ivory hair swoop and heavy gold lenses — built first for the iOS/macOS icon grid and a 16px favicon.</p>
+      <code class="file">docs/design/logo-options-v2/option-5-stamp-monogram.svg</code></div></div>
+    <div class="grid">
+      <figure class="tile hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g74" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g74)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<figcaption>Light · ivory</figcaption></figure>
+      <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g75" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g75)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<figcaption>Dark · navy</figcaption></figure>
+      <figure class="tile stack"><div class="row"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g72" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g72)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g73" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g73)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</div><figcaption>64px app icon</figcaption></figure>
+      <figure class="tile stack">
+        <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g76" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g76)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<span class="wm" style="color:#1b2952">Nobi<span class="wm-tax">tax</span></span></div>
+        <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g77" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g77)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<span class="wm" style="color:#faf7f0">Nobi<span class="wm-tax">tax</span></span></div>
+        <figcaption>Header lockup</figcaption></figure>
+      <figure class="tile stack">
+        <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g78" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g78)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g79" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g79)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g80" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g80)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</div>
+        <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g81" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g81)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g82" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g82)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <defs><linearGradient id="n5g83" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26386b"/><stop offset="1" stop-color="#16224a"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#n5g83)"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#faf7f0"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#f6c445" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#f6c445" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#faf7f0" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</div>
+        <figcaption>32 / 24 / 16px</figcaption></figure>
+      <figure class="tile stack"><div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#1b2952"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#ffffff"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#ffffff" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#ffffff" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Nobitax — Nobi stamp icon">
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#faf7f0"/>
+  <g transform="translate(32 35) scale(0.9) translate(-32 -34)">
+    <path d="M11.7 37C10.6 22.5 18.6 11.6 30.6 10.6C39.4 9.9 47.4 12.4 51.2 18.6C53.7 22.6 53.9 29.6 52.5 35.6C50.9 31 48 28.2 43.8 27.4C38.2 26.4 31.4 26 26.6 22.4C25 21.2 23.9 20 23.2 18.4C21.4 24.6 17 30.2 11.7 37Z" fill="#26386b"/>
+    <circle cx="23.6" cy="39.4" r="7.0" fill="none" stroke="#26386b" stroke-width="4.4"/>
+  <circle cx="40.4" cy="39.4" r="7.0" fill="none" stroke="#26386b" stroke-width="4.4"/>
+  <path d="M30.6 38.8Q32 36.2 33.4 38.8" fill="none" stroke="#26386b" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M28.4 50.6Q32 53.4 35.6 50.6" fill="none" stroke="#26386b" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>
+</span></div>
+        <figcaption>Monochrome</figcaption></figure>
+    </div>
+  </section>
+  <p class="notes">All five share one original geometry — head circle, left side-part fringe that sweeps right and tucks at the
+  temple, and twin round lenses on the eye line — so any option can later spawn the others as secondary marks
+  (e.g. 05 as app icon, 01 as header mark). These are original brand drawings, not traced from any existing character artwork.</p>
+</main>
+</body>
+</html>
