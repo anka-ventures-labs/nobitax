@@ -1,6 +1,9 @@
-import type { VisualWalkthroughSpec, WalkthroughField, WalkthroughStep } from "@anka-ventures/expert-react";
+import type { VisualWalkthroughSpec } from "@anka-ventures/expert-react";
 import type { TaxEntityRecord } from "@/lib/db";
 import type { FilingProfile } from "./state";
+
+type WalkthroughStep = VisualWalkthroughSpec["steps"][number];
+type WalkthroughField = NonNullable<WalkthroughStep["fields"]>[number];
 
 export const ILLUSTRATION_CAPTION_VI =
   "Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức";
