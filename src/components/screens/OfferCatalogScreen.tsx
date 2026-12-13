@@ -81,7 +81,7 @@ const PRODUCTS: readonly ProductPresentation[] = [
     badge: "Chuyên sâu",
     title: "Hồ Sơ Gỡ Rối & Giải Trình Thuế",
     kicker: "Đối soát tồn đọng 2025–2026 theo từng kỳ, tính tiền chậm nộp 0,03%/ngày loại trừ ngày nộp & văn bản giải trình điền sẵn.",
-    previewSrc: "/samples/filing-pack-preview.png",
+    previewSrc: "/samples/tax-rescue-preview.png",
     previewAlt: "Ảnh xem trước Hồ Sơ Gỡ Rối & Giải Trình Thuế",
     sampleHref: "/samples/tax-rescue-sample.html",
     sampleLabel: "Xem mẫu hồ sơ gỡ rối",

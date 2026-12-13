@@ -192,6 +192,44 @@ def _eval_simple_excel_formula(wb: Any, ws_name: str, cell_ref: str) -> Any:
         num = _eval_simple_excel_formula(wb, ws_name, m_ratio.group(2))
         return num / denom if denom > 0 else 0
 
+    # IF(A<=B,0,ROUND(C*D,0))
+    m_exempt_vat = re.fullmatch(
+        r"IF\(([A-Z]+\d+)<=([A-Z]+\d+),0,ROUND\(([A-Z]+\d+)\*([A-Z]+\d+),0\)\)",
+        expr,
+    )
+    if m_exempt_vat:
+        rev = _eval_simple_excel_formula(wb, ws_name, m_exempt_vat.group(1))
+        thresh = _eval_simple_excel_formula(wb, ws_name, m_exempt_vat.group(2))
+        if rev <= thresh:
+            return 0
+        return round(
+            _eval_simple_excel_formula(wb, ws_name, m_exempt_vat.group(3))
+            * _eval_simple_excel_formula(wb, ws_name, m_exempt_vat.group(4))
+        )
+
+    # IF(A<=B,0,MAX(0,C-D))
+    m_exempt_prof = re.fullmatch(
+        r"IF\(([A-Z]+\d+)<=([A-Z]+\d+),0,MAX\(0,([A-Z]+\d+)-([A-Z]+\d+)\)\)",
+        expr,
+    )
+    if m_exempt_prof:
+        rev = _eval_simple_excel_formula(wb, ws_name, m_exempt_prof.group(1))
+        thresh = _eval_simple_excel_formula(wb, ws_name, m_exempt_prof.group(2))
+        if rev <= thresh:
+            return 0
+        return max(
+            0,
+            _eval_simple_excel_formula(wb, ws_name, m_exempt_prof.group(3))
+            - _eval_simple_excel_formula(wb, ws_name, m_exempt_prof.group(4)),
+        )
+
+    # MAX(0,A)+MAX(0,B)
+    m_max_add = re.fullmatch(r"MAX\(0,([A-Z]+\d+)\)\+MAX\(0,([A-Z]+\d+)\)", expr)
+    if m_max_add:
+        return max(0, _eval_simple_excel_formula(wb, ws_name, m_max_add.group(1))) + max(
+            0, _eval_simple_excel_formula(wb, ws_name, m_max_add.group(2))
+        )
+
     # Binary/ternary add/sub: A+B, A-B, A-B-C
     m_add = re.fullmatch(r"([A-Z]+\d+)\+([A-Z]+\d+)", expr)
     if m_add:
@@ -343,7 +381,7 @@ def test_penalty_and_pit_workbooks_and_ics_calendar() -> None:
     assert p_out is not None
     p_bytes, p_meta = p_out
     p_wb = load_workbook(io.BytesIO(p_bytes), data_only=False)
-    assert p_wb["Uoc_Tinh_Phat_Cham_Nop"]["F6"].value == "=ROUND(E6*D6*0.0003,0)"
+    assert p_wb["Uoc_Tinh_Phat_Cham_Nop"]["F6"].value == "=ROUND(E6*D6*3/10000,0)"
 
     # PIT summary rejects missing certificate
     with pytest.raises(ValueError, match="certificate"):

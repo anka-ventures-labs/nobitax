@@ -3,73 +3,130 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Mẫu Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế — Nobitax</title>
+<title>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế — HKD Minh An Shop (Bản mẫu)</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #FAF7F0; color: #1B2952; margin: 0; padding: 24px 16px 48px; line-height: 1.55; }
-  .wrap { max-width: 900px; margin: 0 auto; }
+  .wrap { max-width: 940px; margin: 0 auto; }
   .wm { background: #FFF6DC; border: 1px solid #EBD7A0; border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #6B5300; margin-bottom: 16px; }
   .hero { background: #26386B; color: #FFF; border-radius: 18px; padding: 22px 24px; margin-bottom: 18px; }
   .hero h1 { margin: 0 0 6px; font-size: 22px; }
-  .hero p { margin: 0; opacity: 0.88; font-size: 14px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .hero p { margin: 0; opacity: 0.9; font-size: 13.5px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .kpi { background: #FFF; border: 1px solid #E2E6EF; border-radius: 14px; padding: 14px 16px; }
   .kpi .lbl { font-size: 12px; color: #5B6478; }
-  .kpi .val { font-size: 19px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .val { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .card { background: #FFF; border: 1px solid #E2E6EF; border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
   .card h2 { margin: 0 0 10px; font-size: 16.5px; color: #1B2952; }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+  .muted { color: #5B6478; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
   th, td { border: 1px solid #E2E6EF; padding: 8px 10px; text-align: left; }
   th { background: #F4F6FA; font-weight: 600; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .letter { background: #FFFEFB; border: 1.5px solid #26386B; border-radius: 12px; padding: 20px 22px; font-size: 14px; }
-  .qa { background: #F8F9FC; border: 1px solid #E5E9F2; border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+  .letter-page { page-break-before: always; }
+  .letter { background: #FFFEFB; border: 1.5px solid #26386B; border-radius: 12px; padding: 24px 26px; font-size: 14px; }
+  .letter .hdr { text-align: center; font-weight: 700; margin-bottom: 12px; }
+  .qa-item { padding: 10px 12px; border-radius: 10px; background: #F8F9FC; border: 1px solid #E5E9F2; margin-top: 8px; }
+  .qa-q { font-weight: 700; font-size: 13.5px; }
+  .qa-a { font-size: 13.5px; color: #334155; margin-top: 4px; }
+  
+    .vw-wrap { margin: 18px 0; }
+    .vw-header { margin-bottom: 10px; }
+    .vw-portal { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #26386B; }
+    .vw-title { font-size: 16px; font-weight: 700; color: #1B2952; margin: 2px 0 0; }
+    .vw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
+    .vw-card { background: #FFFFFF; border: 1.5px solid #D5DCE6; border-radius: 16px; overflow: hidden; break-inside: avoid; display: flex; flex-direction: column; }
+    .vw-card.phone { border-radius: 22px; border-width: 2px; border-color: #1B2952; }
+    .vw-chrome { background: #1B2952; color: #FFFFFF; padding: 8px 12px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .vw-step-pill { background: #F6C445; color: #1B2952; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .vw-body { padding: 12px; background: #F8FAFC; flex: 1; }
+    .vw-bc { font-size: 11px; color: #5C6475; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #D5DCE6; }
+    .vw-step-title { font-size: 13.5px; font-weight: 700; color: #1B2952; margin: 0 0 8px; }
+    .vw-field { background: #FFFFFF; border: 1px solid #D5DCE6; border-radius: 10px; padding: 7px 10px; margin-bottom: 7px; position: relative; }
+    .vw-field.hl { border: 2px solid #DC2626; background: #FEF2F2; box-shadow: 0 0 0 2px rgba(220,38,38,0.08); }
+    .vw-field-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .vw-field-lbl { font-size: 11px; color: #475569; font-weight: 600; }
+    .vw-field-val { font-size: 13px; font-weight: 700; color: #1B2952; margin-top: 2px; font-variant-numeric: tabular-nums; word-break: break-word; }
+    .vw-field-val.empty-otp { color: #94A3B8; font-style: italic; font-weight: 500; border: 1px dashed #CBD5E1; border-radius: 6px; padding: 3px 6px; margin-top: 4px; background: #FFFFFF; }
+    .vw-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+    .vw-btn { border: 2px solid #DC2626; background: #FEF2F2; color: #991B1B; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12.5px; font-weight: 700; display: flex; align-items: flex-start; gap: 8px; }
+    .vw-btn-note { font-size: 11px; font-weight: 500; color: #475569; margin-top: 4px; }
+    .vw-cap { padding: 8px 12px; font-size: 11px; color: #5C6475; background: #FFFDF8; border-top: 1px solid #E2E6EF; }
+    .sign-here-box { margin-top: 22px; margin-left: auto; width: 320px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 12px 14px; text-align: center; break-inside: avoid; }
+    .sign-here-label { display: inline-block; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.02em; margin-bottom: 6px; }
+    .sign-here-space { min-height: 34mm; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 11px; font-style: italic; }
+    .sign-here-name { font-size: 14px; font-weight: 700; color: #1B2952; margin-top: 4px; }
+    .sign-here-sub { font-size: 11px; color: #5C6475; margin-top: 6px; line-height: 1.4; }
+    .agent-blank-box { margin-top: 12px; border: 1px dashed #94A3B8; border-radius: 10px; padding: 10px 12px; background: #F8FAFC; font-size: 12px; color: #475569; break-inside: avoid; }
+    .escalation-box { background: #FEF2F2; border: 2px solid #DC2626; border-radius: 14px; padding: 14px 16px; margin: 14px 0; break-inside: avoid; }
+    .escalation-box h3 { margin: 0 0 6px; font-size: 14.5px; color: #991B1B; }
+    .escalation-box p { margin: 0; font-size: 13px; color: #7F1D1D; }
+    
+  @media print { body { background: #FFF; padding: 0; } .card, .hero { break-inside: avoid; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="wm">BẢN MẪU MINH HỌA · HỒ SƠ GỠ RỐI &amp; GIẢI TRÌNH THUẾ (590.000đ) · Thông tin tham khảo, không phải tư vấn pháp lý.</div>
+  <div class="wm">BẢN NHÁP THAM KHẢO — NOBITAX (Cập nhật luật đến 2026-12-13 · Kiểm tra lại trước khi nộp) · Phiên bản quy tắc: vset_2026_12_seed_01 · Mã chứng từ: f0e1d2c3b4a5</div>
   <header class="hero">
     <h1>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế Tồn Đọng (2025–2026)</h1>
-    <p>HKD Quán Cà Phê Minh An (Mẫu minh họa) · MST: 0109888666 · Chi cục Thuế Quận 1</p>
+    <p>HKD Minh An Shop (Bản mẫu) · Số định danh / MST: 079092001234 · Cập nhật luật đến 2026-12-13 · Thông tin tham khảo, không phải đại lý thuế hay tư vấn pháp lý chính thức</p>
   </header>
 
+  <div class="escalation-box"><h3>Khuyến nghị làm việc trực tiếp với Đại lý thuế / kế toán hành nghề</h3><p>Hồ sơ có ít nhất một kỳ thuộc diện quá mốc 90 ngày có phát sinh thuế, đã nhận thông báo kiểm tra, hoặc thuộc chế độ thuế khoán trước năm 2026. Bộ tài liệu này giúp bạn chuẩn bị sẵn số liệu đối soát; bạn nên trao đổi cùng Đại lý thuế hoặc kế toán hành nghề trước khi nộp giải trình chính thức.</p></div>
+
   <div class="kpis">
-    <div class="kpi"><div class="lbl">Thuế gốc chênh lệch</div><div class="val">18.450.000đ</div></div>
-    <div class="kpi"><div class="lbl">Tiền chậm nộp 0,03%/ngày (45 ngày)</div><div class="val">249.075đ</div></div>
-    <div class="kpi"><div class="lbl">Khung phạt HC cá nhân (ước tính)</div><div class="val">1.000.000đ – 2.500.000đ</div></div>
-    <div class="kpi"><div class="lbl">Tổng thuế + chậm nộp cần nộp</div><div class="val">18.699.075đ</div></div>
+    <div class="kpi"><div class="lbl">Thuế gốc chênh lệch tham chiếu</div><div class="val">20.000.000đ</div></div>
+    <div class="kpi"><div class="lbl">Tiền chậm nộp tạm tính (409 ngày tính lãi)</div><div class="val">1.899.000đ</div></div>
+    <div class="kpi"><div class="lbl">Khung phạt HC cá nhân (do cơ quan thuế quyết định)</div><div class="val">7.500.000đ – 12.500.000đ</div></div>
+    <div class="kpi"><div class="lbl">Tổng thuế gốc + chậm nộp tạm tính</div><div class="val">21.899.000đ</div></div>
   </div>
 
-  <section class="card">
-    <h2>Nhận định &amp; Chiến lược gỡ rối cá nhân hóa của Nobi</h2>
-    <p>Dựa trên sao kê ngân hàng và báo cáo Shopee/GrabFood đối soát lại, khoản doanh thu sót tập trung ở Quý 4/2025 (áp dụng ngưỡng 100 triệu đồng/năm theo quy định 2025). Ưu tiên số 1 là chủ động nộp tờ khai bổ sung <strong>01/CNKD kèm 01-1/KHBS</strong> và nộp đủ tiền thuế gốc + tiền chậm nộp <strong>trước khi có quyết định kiểm tra</strong> theo Điều 47 Luật Quản lý thuế 38/2019.</p>
-  </section>
+  <div class="section"><h2>Nhận định &amp; Tư vấn chuyên sâu — Chiến lược xử lý tồn đọng 2025-Q3 &amp; 2026-Q1 (tiền chậm nộp tạm tính 1.899.000đ)</h2><p style='margin:0 0 8px;'>Hai kỳ tồn đọng áp dụng hai thủ tục khác nhau: Quý 3/2025 chưa từng nộp tờ khai nên nộp tờ khai lần đầu quá hạn (không dùng 01/KHBS); Quý 1/2026 đã nộp đúng hạn nên thực hiện nộp tờ khai điều chỉnh HKD theo kỳ theo thủ tục 1.008327 mục (i.2).</p><p style='margin:0 0 8px;'>Tiền chậm nộp 0,03%/ngày được tính loại trừ ngày nộp tiền (409 ngày cho 2025-Q3 = 1.227.000đ; 224 ngày cho 2026-Q1 = 672.000đ). Do kỳ 2025-Q3 đã quá mốc 90 ngày có phát sinh thuế, ưu tiên số một là nộp đủ tiền thuế gốc + tiền chậm nộp trước khi có quyết định kiểm tra và nên trao đổi cùng Đại lý thuế.</p><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Những điểm cơ quan thuế thường rà soát trước tiên với hồ sơ này:</div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>1. Xử lý từ kỳ cũ nhất (2025-Q3) trước 2026-Q1</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Nộp tờ khai lần đầu quá hạn kỳ 2025-Q3 trước, sau đó nộp tờ khai điều chỉnh kỳ 2026-Q1.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>2. Nộp đủ 20.000.000đ thuế gốc + tiền chậm nộp sớm</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Lưu biên lai nộp ngân sách nhà nước làm căn cứ ghi nhận tự giác khắc phục.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>3. Chuẩn bị văn bản giải trình &amp; sao kê đối chiếu</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Sử dụng bản dự thảo văn bản giải trình tách riêng trang cuối khi cơ quan thuế quản lý trực tiếp yêu cầu.</div></div></div><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Khuyến nghị xử lý ưu tiên:</div><ul style='margin:6px 0 0;padding-left:20px;font-size:13.5px;'><li style='margin-bottom:5px;'>Mở file Excel Tong_Hop_Nhieu_Nam và cập nhật cột K (Ngày dự kiến nộp tiền) nếu thay đổi ngày nộp.</li><li style='margin-bottom:5px;'>Nộp tờ khai và tiền thuế theo đúng thứ tự sheet Trinh_Tu_Xu_Ly.</li><li style='margin-bottom:5px;'>Trao đổi cùng Đại lý thuế / kế toán hành nghề đối với kỳ quá mốc 90 ngày phát sinh thuế.</li></ul></div></div>
 
   <section class="card">
-    <h2>Bảng đối soát nhiều năm (khớp công thức sống trong file Excel .xlsx đính kèm)</h2>
+    <h2>Bảng đối soát theo từng kỳ tồn đọng</h2>
     <table>
-      <thead><tr><th>Kỳ tồn đọng</th><th>Năm</th><th>Ngưỡng áp dụng</th><th>Doanh thu bổ sung</th><th>Thuế chênh lệch</th><th>Chậm nộp 0,03%/ngày</th></tr></thead>
-      <tbody>
-        <tr><td>Quý 4/2025</td><td class="num">2025</td><td class="num">100.000.000đ</td><td class="num">410.000.000đ</td><td class="num">18.450.000đ</td><td class="num">249.075đ</td></tr>
-      </tbody>
+      <thead>
+        <tr><th>Kỳ</th><th>Năm</th><th>Thủ tục áp dụng</th><th>Hạn sau dời ngày nghỉ</th><th>Thuế gốc</th><th>Số ngày tính lãi</th><th>Tiền chậm nộp tạm tính</th></tr>
+      </thead>
+      <tbody><tr><td><strong>2025-Q3</strong></td><td class='num'>2025</td><td>Nộp tờ khai lần đầu quá hạn (01/CNKD) — không dùng 01/KHBS</td><td class='num'>2025-10-31</td><td class='num'>10.000.000đ</td><td class='num'>409 ngày</td><td class='num'>1.227.000đ</td></tr><tr><td><strong>2026-Q1</strong></td><td class='num'>2026</td><td>Nộp tờ khai điều chỉnh HKD theo kỳ (thủ tục 1.008327 mục i.2)</td><td class='num'>2026-05-04</td><td class='num'>10.000.000đ</td><td class='num'>224 ngày</td><td class='num'>672.000đ</td></tr></tbody>
     </table>
+    <p class="muted" style="margin-top:8px;">Số ngày tính lãi loại trừ ngày nộp tiền (từ ngày kế tiếp sau hạn nộp đến ngày liền trước ngày nộp tiền). Mức phạt hành chính thực tế do cơ quan thuế quản lý trực tiếp quyết định theo tình tiết hồ sơ.</p>
   </section>
 
-  <section class="card">
-    <h2>Chuẩn bị trả lời khi cán bộ thuế liên hệ</h2>
-    <div class="qa"><strong>Hỏi: Vì sao quý 4/2025 kê khai thiếu doanh thu?</strong><br/>Gợi ý: Trình bày trung thực do sót đối chiếu khoản tiền từ app giao đồ ăn về tài khoản phụ; nay hộ kinh doanh đã tự rà soát toàn bộ sao kê, lập 01/KHBS và nộp đủ tiền thuế + tiền chậm nộp.</div>
-    <div class="qa"><strong>Hỏi: Chứng từ đối chiếu ở đâu?</strong><br/>Gợi ý: Xuất trình file Excel đối soát đính kèm cùng sao kê ngân hàng và báo cáo quyết toán sàn đã khớp từng đơn hàng.</div>
-  </section>
+  <section class="section vw-wrap"><div class="vw-header"><div class="vw-portal">Cổng dịch vụ công thuế &amp; eTax Mobile · Hướng dẫn trực quan từng màn hình</div><h2 class="vw-title">Quy trình điều chỉnh hồ sơ HKD &amp; nộp bổ sung nghĩa vụ thuế</h2></div><div class="vw-grid"><div class="vw-card desktop"><div class="vw-chrome"><span>Thủ tục 1.008327 · Mục (i.2)</span><span class="vw-step-pill">Màn hình 1</span></div><div class="vw-body"><div class="vw-step-title">Xác định đúng thủ tục theo kỳ</div><div class="vw-btn"><span class="vw-badge">1</span><div><div>Kỳ 2025-Q3: Nộp tờ khai lần đầu quá hạn → Kỳ 2026-Q1: Nộp tờ khai điều chỉnh HKD</div></div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div><div class="vw-card desktop"><div class="vw-chrome"><span>Cổng thuế điện tử · Số liệu kỳ</span><span class="vw-step-pill">Màn hình 2</span></div><div class="vw-body"><div class="vw-step-title">Đối chiếu số liệu điều chỉnh</div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Thuế gốc chênh lệch tổng hợp</span><span class="vw-badge">1</span></div><div class="vw-field-val">20.000.000đ</div></div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Tiền chậm nộp tạm tính</span><span class="vw-badge">2</span></div><div class="vw-field-val">1.899.000đ</div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div><div class="vw-card phone"><div class="vw-chrome"><span>eTax Mobile · Nộp thuế</span><span class="vw-step-pill">Màn hình 3</span></div><div class="vw-body"><div class="vw-step-title">Nộp tiền thuế &amp; lưu biên lai</div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Mã OTP ngân hàng / eTax</span><span class="vw-badge">1</span></div><div class="vw-field-val empty-otp">(Để trống — bạn tự nhập trên thiết bị của mình)</div></div><div class="vw-btn"><span class="vw-badge">2</span><div><div>Nộp đủ tiền thuế gốc + tiền chậm nộp theo thông báo eTax</div><div class="vw-btn-note">Bạn tự nhập trên điện thoại của mình — Nobi không bao giờ hỏi mã này</div></div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div></div></section>
+  
+        <section class="card">
+          <h2>Chuẩn bị trả lời khi cơ quan thuế liên hệ</h2>
+          <p class="muted">Các câu hỏi thực tế thường gặp khi làm việc về hồ sơ quá hạn hoặc điều chỉnh:</p>
+          <div class='qa-item'><div class='qa-q'>Hỏi: Doanh thu đối chiếu lại lấy từ chứng từ nào?</div><div class='qa-a'>Gợi ý chuẩn bị: Xuất trình bảng Excel Tong_Hop_Nhieu_Nam cùng sao kê ngân hàng và báo cáo sàn Shopee.</div></div><div class='qa-item'><div class='qa-q'>Hỏi: Người nộp thuế đã nộp đủ tiền thuế thiếu và tiền chậm nộp chưa?</div><div class='qa-a'>Gợi ý chuẩn bị: Đính kèm giấy nộp tiền vào ngân sách nhà nước từ eTax Mobile / ngân hàng.</div></div><div class='qa-item'><div class='qa-q'>Hỏi: Vì sao kỳ 2025-Q3 chưa nộp tờ khai đúng hạn?</div><div class='qa-a'>Gợi ý chuẩn bị: Trình bày trung thực, ngắn gọn đúng nguyên nhân thực tế của bạn theo văn bản đã xác nhận.</div></div><div class='qa-item'><div class='qa-q'>Hỏi: Các khoản chuyển khoản không phải doanh thu đã tách chưa?</div><div class='qa-a'>Gợi ý chuẩn bị: Đánh dấu rõ các khoản vay, hoàn tiền, chuyển nội bộ trên sao kê đối chiếu.</div></div>
+        </section>
+        
 
-  <section class="card">
-    <h2>Bản dự thảo Công văn giải trình (điền sẵn 100% — sẵn sàng rà soát, in &amp; ký)</h2>
+  <section class="card letter-page">
+    <h2>Bản dự thảo văn bản giải trình (tách riêng để rà soát, in &amp; tự ký)</h2>
+    <p class="muted">Lưu ý: Văn bản giải trình tự nguyện không thay thế các tờ khai/phụ lục bắt buộc theo quy định. Kiểm tra kỹ từng dòng trước khi ký.</p>
     <div class="letter">
-      <p style="text-align:center;font-weight:700;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br/>Độc lập – Tự do – Hạnh phúc</p>
-      <p style="text-align:center;font-weight:700;">CÔNG VĂN GIẢI TRÌNH VỀ VIỆC KÊ KHAI BỔ SUNG HỒ SƠ THUẾ</p>
-      <p><strong>Kính gửi:</strong> Chi cục Thuế Quận 1</p>
-      <p><strong>Hộ kinh doanh:</strong> HKD Quán Cà Phê Minh An · <strong>MST:</strong> 0109888666<br/><strong>Địa chỉ:</strong> 42 Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh</p>
-      <p>Trong quá trình tự rà soát sổ sách và đối chiếu sao kê ngân hàng Quý 4/2025, hộ kinh doanh phát hiện tổng hợp thiếu doanh thu qua kênh giao đồ ăn là 410.000.000đ (thuế GTGT &amp; TNCN tăng thêm 18.450.000đ, tiền chậm nộp tạm tính 249.075đ). Hộ kinh doanh chủ động lập hồ sơ khai bổ sung 01/CNKD kèm 01-1/KHBS và đã hoàn tất nộp đủ vào Ngân sách Nhà nước. Kính đề nghị Quý Cơ quan thuế xem xét, tiếp nhận hồ sơ tự giác khắc phục.</p>
-      <p style="text-align:right;margin-top:20px;"><strong>ĐẠI DIỆN HỘ KINH DOANH</strong><br/><em>(Ký, ghi rõ họ tên)</em></p>
+      <div class="hdr">
+        CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br/>
+        Độc lập – Tự do – Hạnh phúc<br/>
+        <span style="font-weight:400;">───────────</span>
+      </div>
+      <p style="text-align:right;font-style:italic;">TP. Hồ Chí Minh, ngày 2026-12-15</p>
+      <p style="text-align:center;font-weight:700;font-size:15px;">VĂN BẢN GIẢI TRÌNH VỀ VIỆC ĐIỀU CHỈNH / NỘP CHẬM HỒ SƠ THUẾ (2025-Q3, 2026-Q1)</p>
+      <p><strong>Kính gửi:</strong> Thuế cơ sở Quận 1 — Thuế TP.HCM</p>
+      <p>
+        <strong>Người nộp thuế:</strong> Trần Thị Minh An<br/>
+        <strong>Số định danh cá nhân / Mã số thuế:</strong> 079092001234<br/>
+        <strong>Địa chỉ:</strong> 22 Lê Lợi, Phường Bến Nghé, TP. Hồ Chí Minh
+      </p>
+      <p><strong>1. Trình bày nguyên nhân:</strong><br/>Trong quá trình tự rà soát sao kê ngân hàng và báo cáo sàn Shopee kỳ Quý 3/2025 và Quý 1/2026, tôi phát hiện chưa nộp tờ khai Quý 3/2025 và tổng hợp thiếu doanh thu Quý 1/2026. Nay tôi chủ động khắc phục đầy đủ nghĩa vụ thuế.</p>
+      <p><strong>2. Số liệu tự rà soát theo các kỳ (2025-Q3, 2026-Q1):</strong><br/>
+        - Số thuế gốc chênh lệch tham chiếu: <strong>20.000.000đ</strong><br/>
+        - Tiền chậm nộp tạm tính đến ngày dự kiến nộp: <strong>1.899.000đ</strong>
+      </p>
+      <p><strong>3. Cam kết:</strong> Tôi cam đoan các thông tin và số liệu tự đối chiếu nêu trên là trung thực và tự chịu trách nhiệm trước pháp luật. Kính đề nghị Quý Cơ quan thuế hướng dẫn và tiếp nhận hồ sơ theo đúng quy định.</p>
+      <div class="sign-here-box" data-sign-block="rescue_letter_taxpayer_sign"><div style="font-size:12px;font-style:italic;color:#475569;margin-bottom:6px;">TP. Hồ Chí Minh, ngày 2026-12-15</div><div class="sign-here-label">[KÝ &amp; GHI RÕ HỌ TÊN TẠI ĐÂY]</div><div class="sign-here-space">(Khoảng trống tối thiểu 32mm để ký và ghi rõ họ tên)</div><div class="sign-here-name">Trần Thị Minh An</div><div class="sign-here-sub">Người nộp thuế tự rà soát, ký tên (hộ kinh doanh không có con dấu chỉ cần ký và ghi rõ họ tên) và tự quyết định nộp khi cơ quan thuế yêu cầu.</div></div>
     </div>
   </section>
 </div>

@@ -53,6 +53,7 @@ def test_risk_audit_html_watermark_14_categories_scope_honesty_and_no_disabled_x
                     "due_date": "2026-10-31",
                     "days_late": 42,
                     "tax_amount_vnd": 12_000_000,
+                    "daily_interest_rate": {"num": 3, "den": 10000},
                     "penalty_min_vnd": 2_500_000,
                     "penalty_max_vnd": 4_000_000,
                     "legal_basis": "NĐ 125/2020 Đ.13",

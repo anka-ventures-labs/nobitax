@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Hướng Dẫn Điền Tờ Khai HKD (01/CNKD) — eTax Mobile / HTKK — HKD Tiệm Cà Phê Mây</title>
+  <title>Hướng Dẫn Đối Chiếu Khai Thuế HKD (01/CNKD) — HKD Minh An Shop (Bản mẫu)</title>
   <style>
 :root {
   --sunflower: #F6C445;
@@ -221,6 +221,39 @@ tbody tr:nth-child(even) {
   .page { border: none; box-shadow: none; border-radius: 0; max-width: none; }
   tr, .banner, .scope-box { break-inside: avoid; }
 }
+
+    .vw-wrap { margin: 18px 0; }
+    .vw-header { margin-bottom: 10px; }
+    .vw-portal { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #26386B; }
+    .vw-title { font-size: 16px; font-weight: 700; color: #1B2952; margin: 2px 0 0; }
+    .vw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
+    .vw-card { background: #FFFFFF; border: 1.5px solid #D5DCE6; border-radius: 16px; overflow: hidden; break-inside: avoid; display: flex; flex-direction: column; }
+    .vw-card.phone { border-radius: 22px; border-width: 2px; border-color: #1B2952; }
+    .vw-chrome { background: #1B2952; color: #FFFFFF; padding: 8px 12px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .vw-step-pill { background: #F6C445; color: #1B2952; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .vw-body { padding: 12px; background: #F8FAFC; flex: 1; }
+    .vw-bc { font-size: 11px; color: #5C6475; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #D5DCE6; }
+    .vw-step-title { font-size: 13.5px; font-weight: 700; color: #1B2952; margin: 0 0 8px; }
+    .vw-field { background: #FFFFFF; border: 1px solid #D5DCE6; border-radius: 10px; padding: 7px 10px; margin-bottom: 7px; position: relative; }
+    .vw-field.hl { border: 2px solid #DC2626; background: #FEF2F2; box-shadow: 0 0 0 2px rgba(220,38,38,0.08); }
+    .vw-field-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .vw-field-lbl { font-size: 11px; color: #475569; font-weight: 600; }
+    .vw-field-val { font-size: 13px; font-weight: 700; color: #1B2952; margin-top: 2px; font-variant-numeric: tabular-nums; word-break: break-word; }
+    .vw-field-val.empty-otp { color: #94A3B8; font-style: italic; font-weight: 500; border: 1px dashed #CBD5E1; border-radius: 6px; padding: 3px 6px; margin-top: 4px; background: #FFFFFF; }
+    .vw-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+    .vw-btn { border: 2px solid #DC2626; background: #FEF2F2; color: #991B1B; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12.5px; font-weight: 700; display: flex; align-items: flex-start; gap: 8px; }
+    .vw-btn-note { font-size: 11px; font-weight: 500; color: #475569; margin-top: 4px; }
+    .vw-cap { padding: 8px 12px; font-size: 11px; color: #5C6475; background: #FFFDF8; border-top: 1px solid #E2E6EF; }
+    .sign-here-box { margin-top: 22px; margin-left: auto; width: 320px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 12px 14px; text-align: center; break-inside: avoid; }
+    .sign-here-label { display: inline-block; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.02em; margin-bottom: 6px; }
+    .sign-here-space { min-height: 34mm; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 11px; font-style: italic; }
+    .sign-here-name { font-size: 14px; font-weight: 700; color: #1B2952; margin-top: 4px; }
+    .sign-here-sub { font-size: 11px; color: #5C6475; margin-top: 6px; line-height: 1.4; }
+    .agent-blank-box { margin-top: 12px; border: 1px dashed #94A3B8; border-radius: 10px; padding: 10px 12px; background: #F8FAFC; font-size: 12px; color: #475569; break-inside: avoid; }
+    .escalation-box { background: #FEF2F2; border: 2px solid #DC2626; border-radius: 14px; padding: 14px 16px; margin: 14px 0; break-inside: avoid; }
+    .escalation-box h3 { margin: 0 0 6px; font-size: 14.5px; color: #991B1B; }
+    .escalation-box p { margin: 0; font-size: 13px; color: #7F1D1D; }
+    
 </style>
 </head>
 <body>
@@ -231,22 +264,23 @@ tbody tr:nth-child(even) {
         <div class="brand-row">
           <span class="brand-pill"><svg class="brand-emblem" viewBox="0 0 64 28" width="44" height="20" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><circle cx="17" cy="14" r="10.5" fill="none" stroke="#16224A" stroke-width="2.6"/><circle cx="47" cy="14" r="10.5" fill="none" stroke="#16224A" stroke-width="2.6"/><path d="M27.5 14 Q32 10 36.5 14" fill="none" stroke="#16224A" stroke-width="2.6" stroke-linecap="round"/><line x1="2" y1="13" x2="6.5" y2="14" stroke="#16224A" stroke-width="2.4" stroke-linecap="round"/><line x1="57.5" y1="14" x2="62" y2="13" stroke="#16224A" stroke-width="2.4" stroke-linecap="round"/></svg> Nobitax · Nobi</span>
         </div>
-        <h1>Hướng Dẫn Điền Tờ Khai HKD (01/CNKD) — eTax Mobile / HTKK</h1>
-        <div class="header-meta">Bộ hồ sơ khai thuế Hộ kinh doanh (Thông tư 152/2025 &amp; mẫu tờ khai hiện hành)</div>
+        <h1>Hướng Dẫn Đối Chiếu Khai Thuế HKD (01/CNKD)</h1>
+        <div class="header-meta">Bộ tài liệu tham khảo &amp; bảng đối chiếu số liệu theo tên trường cho Hộ kinh doanh (không thay thế tờ khai chính thức)</div>
       </div>
     </div>
     <div class="meta-grid">
-      <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">HKD Tiệm Cà Phê Mây</div></div>
-      <div class="meta-item"><div class="meta-label">Mẫu tờ khai / Kỳ</div><div class="meta-val">01/CNKD · Quý 4/2026 (tổng hợp lũy kế cả năm 2026)</div></div>
+      <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">HKD Minh An Shop (Bản mẫu)</div></div>
+      <div class="meta-item"><div class="meta-label">Mẫu tờ khai / Kỳ</div><div class="meta-val">01/CNKD · Năm 2026</div></div>
       <div class="meta-item"><div class="meta-label">Cập nhật luật đến</div><div class="meta-val">2026-12-13</div></div>
-      <div class="meta-item"><div class="meta-label">Phiên bản quy tắc</div><div class="meta-val">vs-2026-12-13-dev</div></div>
+      <div class="meta-item"><div class="meta-label">Phiên bản quy tắc</div><div class="meta-val">vset_2026_12_seed_01</div></div>
     </div>
     <div class="content">
+      <div class="section"><h2>Nhận định &amp; Tư vấn chuyên sâu — Lưu ý rà soát trước khi kê khai thuế kỳ 2026 (1.800.000.000đ)</h2><p style='margin:0 0 8px;'>Hồ sơ mẫu đối chiếu đúng nhóm Phân phối, cung cấp hàng hóa (GTGT 1%, TNCN 0,5%): doanh thu năm 1.800.000.000đ, thuế GTGT tham chiếu 18.000.000đ và thuế TNCN sau giảm 30% theo NĐ 398/2026 là 2.800.000đ (giảm 1.200.000đ chỉ áp dụng trên TNCN, giữ nguyên GTGT).</p><p style='margin:0 0 8px;'>Bảng kê doanh thu (định dạng Nobitax) và hướng dẫn từng màn hình eTax Mobile bên dưới đã điền sẵn 100% số liệu để bạn đối chiếu và tự xác nhận OTP.</p><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Những điểm cơ quan thuế thường rà soát trước tiên với hồ sơ này:</div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>1. Xác nhận đúng nhóm ngành Phân phối hàng hóa</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Đảm bảo toàn bộ mặt hàng thương mại bán lẻ được gom đúng nhóm thuế suất GTGT 1%, TNCN 0,5%.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>2. Kiểm tra phần giảm 30% TNCN theo NĐ 398/2026</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Chỉ áp dụng cho cá nhân cư trú có doanh thu năm không vượt 10 tỷ đồng; không giảm trên phần GTGT.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>3. Lưu giữ đầy đủ chứng từ &amp; biên bản tự đối chiếu</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Lưu file Excel công thức sống, bảng tự đối chiếu có chữ ký cá nhân, sao kê và biên lai nộp thuế.</div></div></div><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Khuyến nghị xử lý ưu tiên:</div><ul style='margin:6px 0 0;padding-left:20px;font-size:13.5px;'><li style='margin-bottom:5px;'>Đối chiếu tổng số trên sheet S1a_S2a_Doanh_Thu trước khi nhập trên eTax Mobile.</li><li style='margin-bottom:5px;'>Giữ trống mục Nhân viên Đại lý thuế vì bạn tự kê khai.</li><li style='margin-bottom:5px;'>Nộp tờ khai trước hạn ít nhất 3 ngày làm việc và lưu thông báo tiếp nhận.</li></ul></div></div>
       <div class="section">
         <h2>1. Tóm tắt số liệu đã đối soát</h2>
         <table>
           <thead><tr><th>Chỉ tiêu</th><th class="num">Giá trị</th><th>Căn cứ pháp lý</th></tr></thead>
-          <tbody><tr><td><strong>Doanh thu bán tại quán &amp; chuyển khoản (TCB)</strong></td><td class='num'>1.420.000.000đ</td><td>S2a-HKD / Sao kê TCB</td></tr><tr><td><strong>Doanh thu sàn TMĐT (Shopee / GrabFood)</strong></td><td class='num'>430.000.000đ</td><td>Báo cáo thu nhập sàn</td></tr><tr><td><strong>Tổng doanh thu lũy kế năm 2026</strong></td><td class='num'>1.850.000.000đ</td><td>TT 152/2025/TT-BTC</td></tr><tr><td><strong>Phần doanh thu tính thuế TNCN (sau trừ ngưỡng miễn 1 tỷ)</strong></td><td class='num'>850.000.000đ</td><td>NĐ 141/2026/NĐ-CP Đ.1</td></tr><tr><td><strong>Thuế TNCN gốc (1,5% × 850.000.000đ)</strong></td><td class='num'>12.750.000đ</td><td>Luật 109/2025/QH15 Đ.7</td></tr><tr><td><strong>Giảm 30% thuế TNCN (chỉ áp dụng TNCN, không giảm GTGT)</strong></td><td class='num'>-3.825.000đ</td><td>NĐ 398/2026/NĐ-CP Đ.2</td></tr><tr><td><strong>Thuế GTGT phải nộp (3% × 1.850.000.000đ — dịch vụ ăn uống)</strong></td><td class='num'>55.500.000đ</td><td>Luật GTGT; NĐ 68/2026</td></tr></tbody>
+          <tbody><tr><td><strong>Tổng doanh thu đối chiếu năm 2026</strong></td><td class='num'>1.800.000.000đ</td><td>Bảng kê doanh thu (định dạng Nobitax)</td></tr><tr><td><strong>Thuế GTGT dự kiến (1% nhóm phân phối — không giảm NĐ 398)</strong></td><td class='num'>18.000.000đ</td><td>Luật Thuế GTGT 48/2024/QH15 Đ.12</td></tr><tr><td><strong>Thuế TNCN dự kiến sau giảm 30% NĐ 398/2026 (0,5% phần vượt 1 tỷ)</strong></td><td class='num'>2.800.000đ</td><td>Luật 109/2025 Đ.7; NĐ 398/2026 Đ.2</td></tr></tbody>
         </table>
       </div>
 
@@ -254,35 +288,41 @@ tbody tr:nth-child(even) {
         <h2>2. Dấu vết tối ưu giảm trừ / phương pháp tính thuế</h2>
         <table>
           <thead><tr><th>Bước / Khoản mục</th><th>Diễn giải chi tiết</th><th class="num">Số tiền / Giá trị</th><th>Căn cứ</th></tr></thead>
-          <tbody><tr><td>So sánh % doanh thu vs 15% lợi nhuận</td><td>Với chi phí thực tế 1.420.000.000đ (lợi nhuận 430.000.000đ), tính theo % doanh thu (TNCN gốc 12.750.000đ) lợi hơn 51.750.000đ so với phương pháp 15% lợi nhuận (64.500.000đ).</td><td class='num'>51.750.000đ</td><td>Luật 109/2025 Đ.7.2–7.3</td></tr><tr><td>Áp dụng giảm 30% thuế TNCN năm 2026</td><td>Cá nhân cư trú có tổng doanh thu kinh doanh trong hạn mức được giảm 30% số thuế TNCN phải nộp (không giảm GTGT).</td><td class='num'>3.825.000đ</td><td>NĐ 398/2026/NĐ-CP Đ.2</td></tr><tr><td>Đối trừ thuế sàn đã khấu trừ hộ</td><td>Đã khấu trừ 12.900.000đ GTGT và 6.450.000đ TNCN qua chứng từ sàn — tránh nộp trùng.</td><td class='num'>19.350.000đ</td><td>NĐ 252/2026 Đ.43–45</td></tr></tbody>
+          <tbody><tr><td>Áp dụng giảm 30% thuế TNCN kinh doanh (NĐ 398/2026)</td><td>Cá nhân cư trú, tổng doanh thu ≤ 10 tỷ đồng; chỉ giảm trên TNCN (4.000.000đ × 30%), giữ nguyên GTGT.</td><td class='num'>1.200.000đ</td><td>NĐ 398/2026/NĐ-CP Điều 2</td></tr></tbody>
         </table>
       </div>
 
       <div class="section">
-        <h2>3. Bảng hướng dẫn nhập từng ô trên eTax Mobile / HTKK</h2>
+        <h2>3. Bảng đối chiếu từng trường thông tin trên eTax Mobile</h2>
         <p style="font-size:12.5px;color:#5C6475;margin-top:0;">
-          Toàn bộ thông tin hành chính và số liệu tính thuế đã được điền sẵn đồng bộ từ hồ sơ của bạn
-          (họ tên, MST, địa chỉ, ngày ký) — toàn bộ số liệu tính thuế đã được đối khớp đầy đủ từ hồ sơ.
+          Bảng dưới đây liệt kê theo <strong>tên trường thông tin</strong> để bạn tự kiểm tra và đối chiếu trên cổng thuế chính thức.
+          Mục <em>Đại lý thuế / Nhân viên đại lý thuế</em> luôn để trống vì bạn tự khai.
         </p>
         <table>
           <thead>
             <tr>
-              <th style="width:11%;">Mã chỉ tiêu</th>
-              <th style="width:27%;">Tên chỉ tiêu trên tờ khai</th>
-              <th class="num" style="width:18%;">Giá trị cần nhập</th>
-              <th style="width:22%;">Vị trí trên eTax / HTKK</th>
-              <th style="width:22%;">Lưu ý đối chiếu</th>
+              <th style="width:16%;">Mã trường</th>
+              <th style="width:27%;">Tên trường thông tin</th>
+              <th class="num" style="width:19%;">Giá trị tham chiếu</th>
+              <th style="width:20%;">Vị trí đối chiếu</th>
+              <th style="width:18%;">Ghi chú</th>
             </tr>
           </thead>
-          <tbody><tr><td><code>[04]</code></td><td><strong>Mã số thuế người nộp thuế</strong></td><td class='num'>0109888666</td><td>eTax Mobile → Khai thuế → 01/CNKD → Thông tin chung</td><td></td></tr><tr><td><code>[08]</code></td><td><strong>Địa chỉ kinh doanh</strong></td><td class='num'>42 Lê Lợi, Q.1, TP.HCM</td><td>Thông tin chung</td><td></td></tr><tr><td><code>[28]</code></td><td><strong>Doanh thu tính thuế GTGT (ăn uống/chế biến)</strong></td><td class='num'>1.850.000.000đ</td><td>Mục A · Nhóm ngành 3% GTGT / 1,5% TNCN</td><td></td></tr><tr><td><code>[29]</code></td><td><strong>Số thuế GTGT phát sinh</strong></td><td class='num'>55.500.000đ</td><td>Mục A · Tự động tính kiểm tra lại</td><td></td></tr><tr><td><code>[30]</code></td><td><strong>Doanh thu tính thuế TNCN (sau trừ ngưỡng 1 tỷ)</strong></td><td class='num'>850.000.000đ</td><td>Mục A · Phần TNCN</td><td></td></tr><tr><td><code>[31]</code></td><td><strong>Số thuế TNCN sau giảm NĐ 398/2026</strong></td><td class='num'>8.925.000đ</td><td>Mục A · Đính kèm bảng kê giảm thuế</td><td></td></tr></tbody>
+          <tbody><tr><td><code>taxpayer.id</code></td><td><strong>Số định danh cá nhân / Mã số thuế</strong></td><td class='num'>079092001234</td><td>Thông tin người nộp thuế</td><td></td></tr><tr><td><code>taxpayer.name</code></td><td><strong>Tên người nộp thuế / Hộ kinh doanh</strong></td><td class='num'>Trần Thị Minh An</td><td>Thông tin người nộp thuế</td><td></td></tr><tr><td><code>taxpayer.authority</code></td><td><strong>Cơ quan thuế quản lý trực tiếp</strong></td><td class='num'>Thuế cơ sở Quận 1 — Thuế TP.HCM</td><td>Cơ quan thuế tiếp nhận</td><td></td></tr><tr><td><code>hkd.sector_category</code></td><td><strong>Nhóm ngành nghề kê khai</strong></td><td class='num'>Phân phối, cung cấp hàng hóa (GTGT 1%, TNCN 0,5%)</td><td>Phân nhóm ngành (01/CNKD)</td><td></td></tr><tr><td><code>hkd.total_revenue</code></td><td><strong>Tổng doanh thu đối chiếu năm 2026</strong></td><td class='num'>1.800.000.000đ</td><td>Mục doanh thu (01/CNKD)</td><td></td></tr><tr><td><code>hkd.vat_due</code></td><td><strong>Thuế GTGT dự kiến (không giảm NĐ 398)</strong></td><td class='num'>18.000.000đ</td><td>Mục thuế GTGT theo nhóm ngành</td><td></td></tr><tr><td><code>hkd.pit_due</code></td><td><strong>Thuế TNCN dự kiến sau giảm NĐ 398/2026</strong></td><td class='num'>2.800.000đ</td><td>Mục thuế TNCN theo nhóm ngành</td><td></td></tr></tbody>
         </table>
+        <div class="agent-blank-box">
+          <strong>Mục Nhân viên Đại lý thuế / Chứng chỉ hành nghề số:</strong> <em>Để trống — người nộp thuế tự khai và chịu trách nhiệm. Nobitax không phải Đại lý thuế.</em>
+        </div>
       </div>
+
+      <section class="section vw-wrap"><div class="vw-header"><div class="vw-portal">eTax Mobile · Hướng dẫn trực quan từng màn hình</div><h2 class="vw-title">Hướng dẫn kê khai hộ kinh doanh 01/CNKD (2026)</h2></div><div class="vw-grid"><div class="vw-card phone"><div class="vw-chrome"><span>eTax Mobile · Trang chủ</span><span class="vw-step-pill">Màn hình 1</span></div><div class="vw-body"><div class="vw-bc">Đăng nhập VNeID mức 2 → Trang chủ</div><div class="vw-step-title">Vào phân hệ HKD</div><div class="vw-btn"><span class="vw-badge">1</span><div><div>Khai thuế → Hộ, cá nhân kinh doanh</div></div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div><div class="vw-card phone"><div class="vw-chrome"><span>eTax Mobile · Chọn tờ khai</span><span class="vw-step-pill">Màn hình 2</span></div><div class="vw-body"><div class="vw-step-title">Chọn tờ khai &amp; kỳ kê khai</div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Mẫu tờ khai</span><span class="vw-badge">1</span></div><div class="vw-field-val">01/CNKD</div></div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Kỳ kê khai</span><span class="vw-badge">2</span></div><div class="vw-field-val">Năm 2026</div></div><div class="vw-btn"><span class="vw-badge">3</span><div><div>Tờ khai chính thức → Tiếp tục</div></div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div><div class="vw-card phone"><div class="vw-chrome"><span>eTax Mobile · Doanh thu &amp; Thuế</span><span class="vw-step-pill">Màn hình 3</span></div><div class="vw-body"><div class="vw-step-title">Nhập số liệu nhóm phân phối</div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Doanh thu đối chiếu theo nhóm ngành</span><span class="vw-badge">1</span></div><div class="vw-field-val">1.800.000.000đ</div></div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Thuế GTGT tham chiếu</span><span class="vw-badge">2</span></div><div class="vw-field-val">18.000.000đ</div></div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Thuế TNCN tham chiếu</span><span class="vw-badge">3</span></div><div class="vw-field-val">2.800.000đ</div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div><div class="vw-card phone"><div class="vw-chrome"><span>eTax Mobile · Nộp tờ khai</span><span class="vw-step-pill">Màn hình 4</span></div><div class="vw-body"><div class="vw-step-title">Xác nhận OTP &amp; Nộp thuế</div><div class="vw-field hl"><div class="vw-field-top"><span class="vw-field-lbl">Mã OTP SMS</span><span class="vw-badge">1</span></div><div class="vw-field-val empty-otp">(Để trống — bạn tự nhập trên thiết bị của mình)</div></div><div class="vw-btn"><span class="vw-badge">2</span><div><div>Hoàn thành kê khai → sau đó vào mục [Nộp thuế]</div><div class="vw-btn-note">Bạn tự nhập trên điện thoại của mình — Nobi không bao giờ hỏi mã này</div></div></div></div><div class="vw-cap">Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức</div></div></div></section>
 
       <div class="section">
         <div class="scope-box">
-          <h3>4. Danh sách kiểm tra trước khi bấm Nộp tờ khai</h3>
-          <ol style="margin:0;padding-left:20px;"><li>Đối chiếu lại họ tên, mã số thuế (MST), địa chỉ và kỳ kê khai trước khi ký gửi trên eTax Mobile / HTKK.</li><li>Kiểm tra khớp số tổng doanh thu / thu nhập với sao kê ngân hàng, báo cáo sàn và chứng từ khấu trừ gốc.</li><li>Lưu trữ bản xuất PDF/Excel cùng toàn bộ hóa đơn, chứng từ ít nhất 5 năm theo quy định.</li></ol>
+          <h3>4. Biên bản tự đối chiếu &amp; danh sách kiểm tra trước khi nộp</h3>
+          <ol style="margin:0;padding-left:20px;"><li>Đối chiếu lại họ tên, số định danh cá nhân / MST, địa chỉ kinh doanh và nhóm ngành nghề trước khi gửi trên eTax Mobile.</li><li>Kiểm tra khớp số tổng doanh thu với sao kê ngân hàng, báo cáo sàn TMĐT và hóa đơn điện tử gốc.</li><li>Lưu giữ Bảng kê doanh thu Excel, bảng tự đối chiếu này cùng chứng từ gốc theo quy định lưu trữ hồ sơ kế toán.</li></ol>
         </div>
+        <div class="sign-here-box" data-sign-block="self_reconciliation_sign"><div style="font-size:12px;font-style:italic;color:#475569;margin-bottom:6px;">TP. Hồ Chí Minh, ngày 2026-12-15</div><div class="sign-here-label">[KÝ &amp; GHI RÕ HỌ TÊN — LƯU HỒ SƠ CÁ NHÂN]</div><div class="sign-here-space">(Khoảng trống tối thiểu 32mm để ký và ghi rõ họ tên)</div><div class="sign-here-name">Trần Thị Minh An</div><div class="sign-here-sub">Biên bản tự đối chiếu để người nộp thuế tự lưu cùng sao kê và chứng từ gốc. Khi nộp điện tử trên eTax Mobile không cần ký tay bản giấy này.</div></div>
       </div>
 
       <div class="disclaimer-footer">

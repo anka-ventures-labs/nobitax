@@ -798,15 +798,22 @@ describe("Codex Sol R2 — Pre-Deploy P0/P1/P2 Hardening Regressions", () => {
     const user = await setupUser("xlsx.fail@nobitax.test", "HKD XLSX");
     await completeEvidence(user.rawToken, user.entity.id);
     const profRes = await checklistPost(
-      authedRequest("http://localhost:3000/api/checklist", user.rawToken, {
-        action: "set_filing_profile",
-        entityId: user.entity.id,
-        taxpayerName: "Nguyễn Văn A",
-        taxCode: "079092001234",
-        businessAddress: "12 Nguyễn Huệ, TP.HCM",
-        taxAuthority: "Thuế cơ sở Quận 1 — Thuế TP.HCM",
-        hkdCategory: "distribution",
-        resident: true,
+      new Request("http://localhost:3000/api/checklist", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `nobitax_session=${user.rawToken}`,
+        },
+        body: JSON.stringify({
+          action: "set_filing_profile",
+          entityId: user.entity.id,
+          taxpayerName: "Nguyễn Văn A",
+          taxCode: "079092001234",
+          businessAddress: "12 Nguyễn Huệ, TP.HCM",
+          taxAuthority: "Thuế cơ sở Quận 1 — Thuế TP.HCM",
+          hkdCategory: "distribution",
+          resident: true,
+        }),
       }),
     );
     expect(profRes.status).toBe(200);

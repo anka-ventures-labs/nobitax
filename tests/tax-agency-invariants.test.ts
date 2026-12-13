@@ -402,11 +402,31 @@ describe("Tax-Agency Experience Invariants (TA-1..TA-12 / F-TA-01..23)", () => {
     });
     expect(validateTaxId("12345")).toMatchObject({ valid: false });
 
-    const login = await devLoginWithEmail("gate.test@nobitax.test", "Gate User", repo);
-    await recordBaselineConsent({ accountId: login.account.id, surface: "web", locale: "vi" }, repo);
-    await recordScopedDocumentConsent({ accountId: login.account.id, surface: "web", locale: "vi" }, repo);
-    const entity = await createSelfTaxEntity(
-      { accountId: login.account.id, entityType: "hkd", customName: "Shop Distribution" },
+    const login = await devLoginWithEmail({ email: "gate.test@nobitax.test", displayName: "Gate User" }, repo);
+    await recordBaselineConsent(
+      {
+        accountId: login.account.id,
+        surface: "web",
+        locale: "vi",
+        coreAccepted: true,
+        adultAccepted: true,
+        termsAccepted: true,
+      },
+      repo,
+    );
+    await recordScopedDocumentConsent(
+      { accountId: login.account.id, surface: "web", locale: "vi", action: "grant" },
+      repo,
+    );
+    const { entity } = await createSelfTaxEntity(
+      {
+        accountId: login.account.id,
+        entityType: "hkd",
+        customName: "Shop Distribution",
+        softwareStack: ["bank"],
+        taxYear: 2026,
+        activate: true,
+      },
       repo,
     );
 
@@ -417,7 +437,13 @@ describe("Tax-Agency Experience Invariants (TA-1..TA-12 / F-TA-01..23)", () => {
         entityId: entity.id,
         sourceKind: "bank_statement",
         periods: ["Q1", "Q2", "Q3", "Q4"],
-        csvText: "date,description,inflow,outflow\n2026-03-10,Shopee payout,900000000,0\n2026-09-10,Shopee payout,900000000,0\n",
+        csvText: [
+          "Ngay giao dich,Noi dung chuyen khoan,Phat sinh Co",
+          "2026-02-10,THANH TOAN DON HANG POS,450000000",
+          "2026-05-12,THANH TOAN DON HANG POS,450000000",
+          "2026-08-15,THANH TOAN DON HANG POS,450000000",
+          "2026-11-18,THANH TOAN DON HANG POS,450000000",
+        ].join("\n"),
       }),
     );
     expect(parseRes.status).toBe(200);
@@ -468,10 +494,27 @@ describe("Tax-Agency Experience Invariants (TA-1..TA-12 / F-TA-01..23)", () => {
   });
 
   it("S5 / F-TA-19..21: Walkthrough triggers ignore model reply, persist zero PII, hydrate identically on GET/POST/replay, and strip profile on commerce-free", async () => {
-    const login = await devLoginWithEmail("walkthrough.test@nobitax.test", "Walkthrough User", repo);
-    await recordBaselineConsent({ accountId: login.account.id, surface: "web", locale: "vi" }, repo);
-    const entity = await createSelfTaxEntity(
-      { accountId: login.account.id, entityType: "hkd", customName: "Shop eTax" },
+    const login = await devLoginWithEmail({ email: "walkthrough.test@nobitax.test", displayName: "Walkthrough User" }, repo);
+    await recordBaselineConsent(
+      {
+        accountId: login.account.id,
+        surface: "web",
+        locale: "vi",
+        coreAccepted: true,
+        adultAccepted: true,
+        termsAccepted: true,
+      },
+      repo,
+    );
+    const { entity } = await createSelfTaxEntity(
+      {
+        accountId: login.account.id,
+        entityType: "hkd",
+        customName: "Shop eTax",
+        softwareStack: ["bank"],
+        taxYear: 2026,
+        activate: true,
+      },
       repo,
     );
     await saveEntityFilingProfileAsync(entity, {
