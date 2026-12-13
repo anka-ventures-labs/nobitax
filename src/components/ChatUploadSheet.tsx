@@ -8,6 +8,7 @@ import { ScopedDocConsent } from "./ScopedDocConsent";
 import { useShell } from "./ShellContext";
 import {
   ApiError,
+  getChecklist,
   getConsent,
   parseUploadedDoc,
   putUploadBytes,
@@ -117,31 +118,33 @@ export function ChatUploadSheet({
         filename: file.name,
         mimeType,
         sizeBytes: file.size,
+        entityId: activeEntity?.id,
       });
-      await putUploadBytes(slot.uploadUrl, file, mimeType);
+      await putUploadBytes(slot.upload.url, file);
 
       setStatusText("Nobi đang đọc và đối chiếu chứng từ...");
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-      const isText = ext === "csv" || ext === "xml";
-      const contentText = isText ? await file.text() : undefined;
+      const text = ext === "csv" || ext === "xml" ? await file.text() : undefined;
       const sourceKind = inferSourceKind(file.name);
 
-      const parsed = await parseUploadedDoc({
+      await parseUploadedDoc({
         entityId: activeEntity?.id,
         documentId: slot.document.id,
         sourceKind,
-        contentText,
-        declaredPeriods: periods.length > 0 ? periods : ["Q1", "Q2", "Q3", "Q4"],
+        periods: periods.length > 0 ? periods : ["Q1", "Q2", "Q3", "Q4"],
+        csvText: ext === "csv" ? text : undefined,
+        xmlText: sourceKind === "einvoice_xml" ? text : undefined,
       });
 
+      const checklist = await getChecklist(activeEntity?.id);
       toast(`Đã tải và đọc xong ${file.name}`);
       onUploaded({
         filename: file.name,
         sizeBytes: file.size,
-        doneCount: parsed.checklist.doneCount,
-        totalCount: parsed.checklist.totalCount,
-        missingSummaryList: parsed.checklist.missingSummaryList,
-        complete: parsed.checklist.complete,
+        doneCount: checklist.doneCount,
+        totalCount: checklist.totalCount,
+        missingSummaryList: checklist.missingSummaryList,
+        complete: checklist.complete,
       });
       onClose();
     } catch (err) {
