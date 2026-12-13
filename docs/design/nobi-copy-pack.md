@@ -101,7 +101,7 @@
 - **Drawer & Panel Navigation (`AppShell` parity):**
   - `Kho hồ sơ` — *Báo cáo đã lưu & các chủ thể thuế của bạn* (`/kho-ho-so`)
   - `Tải chứng từ` — *Gửi sao kê, Excel sàn, hóa đơn điện tử* (`/tai-lieu`)
-  - `Đèn giao thông rủi ro` — *Rà soát 14 hạng mục tuân thủ thuế* (`/rui-ro`)
+  - `Kiểm tra rủi ro` — *Rà soát 14 hạng mục tuân thủ thuế* (`/rui-ro`)
   - `Quyền riêng tư & Dữ liệu` — *Đồng thuận, tự động xóa file & xuất dữ liệu* (`/profile/privacy`)
 - **Moon-Exact Composer Dock & `+` Popover (`ChatPlusMenu` parity):**
   - Starter strip label: `Bắt đầu bằng`
@@ -127,7 +127,7 @@
     - `freelancer` — **Freelancer / Đa nguồn thu** *(Khấu trừ 10%, thu nhập nước ngoài, Upwork/YouTube/KOL, đầu tư)*
     - `hkd` — **Hộ kinh doanh / Bán hàng online** *(Cửa hàng, F&B, Shopee/TikTok Shop, dịch vụ cá nhân)*
     - `rental` — **Cho thuê nhà / mặt bằng** *(Hợp đồng thuê, tờ khai cho thuê tài sản, mốc miễn thuế theo kỳ)*
-    - `sme` — **Doanh nghiệp nhỏ / Công ty (SME)** *(Hiện hỗ trợ tra cứu luật tham khảo — chưa áp dụng Đèn giao thông hay gói hồ sơ TNDN ở bản v1)*
+    - `sme` — **Doanh nghiệp nhỏ / Công ty (SME)** *(Hiện hỗ trợ tra cứu luật tham khảo — chưa áp dụng kiểm tra rủi ro hay gói hồ sơ TNDN ở bản v1)*
   - Name placeholder: `Đặt tên dễ nhớ (vd: "HKD Tiệm Cà Phê Mây" hoặc "Lương & Freelance của mình")`
   - Scope note (v1): `Bản hiện tại hỗ trợ các hồ sơ thuế đứng tên chính bạn (lương, freelance, một hoặc nhiều HKD, nhà cho thuê). Tính năng quản lý hồ sơ hộ người thân sẽ mở sau khi có luồng ủy quyền riêng.`
   - Quick link: `+ Mình có nhiều hơn 1 hồ sơ (tạo thêm ngay sau bước này)`
@@ -311,7 +311,7 @@
 - **`msg_pack_s` — Gói 40 tin nhắn:**
   - First-time offer badge: `-53% Lần đầu` · Crossed catalog: `150.000đ` · Final price: **`70.000đ`**
   - Repeat catalog: **`150.000đ`**
-- **`monthly_pass` — Nobi Đồng Hành 30 Ngày (200 tin nhắn):** **`350.000đ`** · Subcopy: `~1.750đ/lượt hỏi · Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng`
+- **`monthly_pass` — Nobi Đồng Hành 30 Ngày (200 tin nhắn):** **`350.000đ`** · Subcopy: `Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng`
 
 ### PayOS QR Payment Sheet
 - Title: `Quét mã VietQR để kích hoạt ngay`

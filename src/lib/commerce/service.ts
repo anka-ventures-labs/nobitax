@@ -70,6 +70,8 @@ export interface CatalogItemView {
 export interface CatalogResponseView {
   commerceFree: boolean;
   neutralReaderCard?: string;
+  /** True only while user has never purchased any paid SKU yet (Moon unlock gate parity). */
+  unlockGateActive: boolean;
   firstTimeOfferAvailable: boolean;
   paidBalance: AccountPaidBalance;
   items: CatalogItemView[];
@@ -88,6 +90,7 @@ export async function buildCatalogForAccount(
     return {
       commerceFree: true,
       neutralReaderCard: CHAT_COPY.commerceFreeReaderCard,
+      unlockGateActive: false,
       firstTimeOfferAvailable: false,
       paidBalance,
       items: [],
@@ -104,7 +107,9 @@ export async function buildCatalogForAccount(
 
   const evaluated = entity ? await evaluateEntityEvidence(entity, repo) : null;
   const intakeState = entity ? getOrCreateEntityIntakeState(entity) : null;
-  const lookupPaid = async () => listAccountPaidSkusAsync(input.accountId, repo);
+  const paidSkus = await listAccountPaidSkusAsync(input.accountId, repo);
+  const unlockGateActive = paidSkus.length === 0;
+  const lookupPaid = async () => paidSkus;
 
   const items: CatalogItemView[] = [];
   let firstTimeOfferAvailable = false;
@@ -118,6 +123,8 @@ export async function buildCatalogForAccount(
     }
 
     if (cfg.kind !== "anchor") {
+      // Moon parity: msg_pack_unlock_mini is strictly one-time for first-time (un-unlocked) users only.
+      const unlockEligible = !cfg.unlockGateOnly || unlockGateActive;
       items.push({
         sku,
         name: cfg.name,
@@ -131,8 +138,14 @@ export async function buildCatalogForAccount(
         tagline: cfg.tagline,
         bullets: cfg.bullets,
         sellable: cfg.sellable,
-        eligible: true,
-        checkoutAllowed: true,
+        eligible: unlockEligible,
+        checkoutAllowed: unlockEligible,
+        ...(unlockEligible
+          ? {}
+          : {
+              blockReasonCode: "unlock_pack_already_used",
+              blockDetail: "Gói mở khóa nhanh chỉ áp dụng một lần cho người dùng mới.",
+            }),
       });
       continue;
     }
@@ -209,6 +222,7 @@ export async function buildCatalogForAccount(
 
   return {
     commerceFree: false,
+    unlockGateActive,
     firstTimeOfferAvailable,
     paidBalance,
     items,
@@ -330,6 +344,21 @@ export async function createCheckout(
         let taxYear: number | null = null;
         let evidenceRevision: number | null = null;
         let evidenceSnapshotHash: string | null = null;
+
+        // Moon parity: msg_pack_unlock_mini is strictly one-time for first-time (un-unlocked) users only.
+        if (cfg.unlockGateOnly) {
+          const existingPaid = await listAccountPaidSkusAsync(request.accountId, repo);
+          if (existingPaid.length > 0) {
+            return {
+              kind: "refused" as const,
+              reason: {
+                code: "sku_not_sellable" as const,
+                httpStatus: 403,
+                message: "Gói mở khóa nhanh chỉ áp dụng một lần cho người dùng mới.",
+              },
+            };
+          }
+        }
 
         // Verify current commerce eligibility & evidence completeness BEFORE replaying or creating!
         if (cfg.kind === "anchor") {

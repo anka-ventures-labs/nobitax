@@ -212,7 +212,7 @@ export function ChatUploadSheet({
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           >
-            {busy ? <span className="nx-spin" aria-hidden /> : <Icon name="upload" />}
+            {busy ? <span className="nx-spin" aria-hidden /> : <Icon name="upload-simple" />}
             {busy ? statusText || "Đang xử lý..." : "Chọn file hoặc ảnh chứng từ"}
           </button>
 

@@ -10,12 +10,13 @@ import { ChatUploadSheet, type ChatUploadResult } from "../ChatUploadSheet";
 import { GlassesMark } from "../GlassesMark";
 import { Icon } from "../Icon";
 import { MstLookupSheet } from "../MstLookupSheet";
+import { PayosSheet } from "../PayosSheet";
 import { ReplyText } from "../ReplyText";
 import { useShell } from "../ShellContext";
-import { ApiError, sendChat, type ChatCitation } from "../client/api";
+import { ApiError, getCatalog, sendChat, type CatalogItemView, type CatalogView, type ChatCitation } from "../client/api";
 import { readQueryParam } from "../client/hooks";
-import { DRAFT_UI, LOCKED_CATALOG, fill } from "../copy/ui-copy";
-import { newRequestKey } from "../format";
+import { DRAFT_UI, fill } from "../copy/ui-copy";
+import { formatVnd, newRequestKey } from "../format";
 
 type Refusal = "starter_exhausted" | "consent_required" | "no_active_entity" | "other";
 
@@ -54,6 +55,8 @@ export function ChatScreen() {
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   const [mstOpen, setMstOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [gateCatalog, setGateCatalog] = useState<CatalogView | null>(null);
+  const [payingItem, setPayingItem] = useState<CatalogItemView | null>(null);
   const [dockHeight, setDockHeight] = useState(140);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -148,6 +151,9 @@ export function ChatScreen() {
                 : api && api.status >= 400 && api.status < 500 && api.status !== 408
                   ? "other"
                   : null;
+        if (refusal === "starter_exhausted") {
+          void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
+        }
         setItems((prev) =>
           prev.map((it) =>
             it.id === assistantId
@@ -161,7 +167,7 @@ export function ChatScreen() {
         setPending(false);
       }
     },
-    [],
+    [activeEntity?.id],
   );
 
   const send = useCallback(
@@ -236,8 +242,8 @@ export function ChatScreen() {
   };
 
   const welcomeText = activeEntity
-    ? `Chào bạn, mình là Nobi 👓 Mình đang xem cùng bạn hồ sơ ${activeEntity.customName} (${activeEntity.taxYear}). Bạn cứ nhắn tự nhiên tình hình hoặc câu hỏi thuế 2026 — hoặc bấm nút 📎 ngay bên dưới để gửi sao kê, bảng bán hàng hay ảnh chụp hóa đơn ngay trong khung chat này nhé.`
-    : CHAT_COPY.welcome.vi;
+    ? `Chào bạn, mình là Nobi 👓 Bạn muốn hỏi gì về ${activeEntity.customName}? Cứ nhắn tự nhiên hoặc bấm 📎 gửi sao kê, hóa đơn ngay tại đây nhé.`
+    : "Chào bạn, mình là Nobi 👓 Cứ nhắn câu hỏi thuế hoặc bấm 📎 gửi sao kê, hóa đơn ngay tại đây nhé.";
 
   return (
     <>
@@ -321,7 +327,14 @@ export function ChatScreen() {
                 ) : null}
 
                 {it.state === "done" && it.refusal ? (
-                  <RefusalCard refusal={it.refusal} message={it.text} commerceFree={commerceFree} />
+                  <RefusalCard
+                    refusal={it.refusal}
+                    message={it.text}
+                    commerceFree={commerceFree}
+                    catalog={gateCatalog}
+                    onPay={(item) => setPayingItem(item)}
+                    onUpload={() => setUploadOpen(true)}
+                  />
                 ) : null}
 
                 {it.state === "failed" ? (
@@ -404,6 +417,16 @@ export function ChatScreen() {
       <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
       <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
       <ChatUploadSheet open={uploadOpen} onClose={() => setUploadOpen(false)} onUploaded={handleInlineUpload} />
+      <PayosSheet
+        item={payingItem}
+        onClose={() => {
+          setPayingItem(null);
+          void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
+        }}
+        onRefused={() => {
+          void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
+        }}
+      />
     </>
   );
 }
@@ -412,34 +435,109 @@ function RefusalCard({
   refusal,
   message,
   commerceFree,
+  catalog,
+  onPay,
+  onUpload,
 }: {
   refusal: Refusal;
   message: string;
   commerceFree: boolean;
+  catalog: CatalogView | null;
+  onPay: (item: CatalogItemView) => void;
+  onUpload: () => void;
 }) {
   if (refusal === "starter_exhausted") {
+    if (commerceFree) {
+      return (
+        <div className="nx-acard">
+          <div className="t">{CHAT_COPY.commerceFreeReaderCard}</div>
+        </div>
+      );
+    }
+    const unlockActive = catalog ? catalog.unlockGateActive : true;
+    const packSku = unlockActive ? "msg_pack_unlock_mini" : "msg_pack_s";
+    const packItem = catalog?.items.find((i) => i.sku === packSku) ?? null;
+    const auditItem = catalog?.items.find((i) => i.sku === "risk_audit") ?? null;
+
     return (
       <div className="nx-acard">
-        <div className="nx-eyebrow">{CHAT_COPY.starterAllowanceLabel}</div>
-        <div className="t">{commerceFree ? CHAT_COPY.commerceFreeReaderCard : CHAT_COPY.outOfStarterHeading}</div>
-        {!commerceFree ? (
-          <>
-            <div className="mt-2 flex items-baseline justify-between gap-3">
-              <b style={{ fontSize: 15 }}>{LOCKED_CATALOG.packs[0].name}</b>
-              <b className="tabular-nums" style={{ fontSize: 17 }}>
-                {LOCKED_CATALOG.packs[0].price}
-              </b>
+        <div className="t">Chọn gói để tiếp tục trò chuyện cùng Nobi</div>
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {/* Card 1: Message pack (Mở khóa nhanh 20 tin for first-time, Gói 40 tin for returning) */}
+          <div
+            className="flex flex-col justify-between rounded-xl p-3"
+            style={{ border: "1px solid var(--line)", background: "var(--surf2)" }}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="nx-bdg warn">
+                  {unlockActive ? "Bắt đầu nhanh" : packItem?.firstTimeApplied ? "-53% Lần đầu" : "Nạp tin nhắn"}
+                </span>
+                <b className="tabular-nums" style={{ fontSize: 16 }}>
+                  {packItem ? formatVnd(packItem.finalPriceVnd) : "70.000đ"}
+                </b>
+              </div>
+              <div className="mt-2 font-semibold" style={{ fontSize: 14 }}>
+                {packItem?.name ?? (unlockActive ? "Mở khóa nhanh" : "Gói 40 tin nhắn")}
+              </div>
+              <p className="nx-cap mt-1">
+                {unlockActive ? "20 tin nhắn để tiếp tục hỏi Nobi." : "40 tin nhắn không hết hạn."}
+              </p>
             </div>
-            <div className="s">{LOCKED_CATALOG.packs[0].sub}</div>
-            <Link href="/goi-ho-so#goi-tin-nhan" className="nx-btn nx-btn-p block sm mt-3">
-              <Icon name="coins" size="sm" />
-              {DRAFT_UI.offersTitle}
-            </Link>
-            <Link href="/chinh-sach/chinh-sach-ve-gia" className="nx-btn nx-btn-q block sm mt-1">
-              {DRAFT_UI.pricingLink}
-            </Link>
-          </>
-        ) : null}
+            {packItem ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn-p block sm mt-3"
+                onClick={() => onPay(packItem)}
+              >
+                Chọn gói này
+              </button>
+            ) : (
+              <Link href="/nap-tin-nhan" className="nx-btn nx-btn-p block sm mt-3">
+                Nạp tin nhắn
+              </Link>
+            )}
+          </div>
+
+          {/* Card 2: Reading-type anchor product (Rà Soát Rủi Ro 14 Hạng Mục — 190k + 20 tin) */}
+          <div
+            className="flex flex-col justify-between rounded-xl p-3"
+            style={{ border: "1px solid var(--line)", background: "var(--surf2)" }}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="nx-bdg navy">Trọn gói</span>
+                <b className="tabular-nums" style={{ fontSize: 16 }}>
+                  {auditItem ? formatVnd(auditItem.finalPriceVnd) : "190.000đ"}
+                </b>
+              </div>
+              <div className="mt-2 font-semibold" style={{ fontSize: 14 }}>
+                Rà Soát Rủi Ro 14 Hạng Mục
+              </div>
+              <p className="nx-cap mt-1">
+                Báo cáo kiểm tra 14 mục rủi ro + lịch thuế .ics + tặng 20 tin nhắn.
+              </p>
+            </div>
+            {auditItem?.checkoutAllowed ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn-s block sm mt-3"
+                onClick={() => onPay(auditItem)}
+              >
+                Tạo báo cáo · {formatVnd(auditItem.finalPriceVnd)}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="nx-btn nx-btn-o block sm mt-3"
+                onClick={onUpload}
+              >
+                <Icon name="paperclip" size="sm" />
+                Gửi chứng từ để mở gói
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }

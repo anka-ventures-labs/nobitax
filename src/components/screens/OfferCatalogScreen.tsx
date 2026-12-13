@@ -107,7 +107,13 @@ export function OfferCatalogScreen() {
   }
 
   const anchors = catalog.items.filter((i) => i.kind === "anchor");
-  const packs = catalog.items.filter((i) => i.kind !== "anchor");
+  const unlockActive = Boolean(catalog.unlockGateActive);
+  // Moon parity: NEVER show 20-msg unlock mini pack next to 40-msg first-topup discount pack.
+  const packs = catalog.items.filter((i) => {
+    if (i.kind === "anchor") return false;
+    if (unlockActive) return i.sku === "msg_pack_unlock_mini" || i.sku === "monthly_pass";
+    return i.sku === "msg_pack_s" || i.sku === "monthly_pass";
+  });
   // One filled sunflower CTA per screen: the first payable anchor, otherwise the first gate's upload link.
   const primarySku =
     anchors.find((a) => a.checkoutAllowed)?.sku ?? anchors.find((a) => a.intakeGateMessage)?.sku ?? null;
@@ -235,7 +241,6 @@ export function OfferCatalogScreen() {
       <h2 id="goi-tin-nhan" className="nx-h2 mt-8" style={{ scrollMarginTop: 90 }}>
         {DRAFT_UI.offersPacksTitle}
       </h2>
-      <p className="nx-cap">{CHAT_COPY.starterAllowanceLabel}</p>
       <ul className="mt-3 grid gap-3">
         {packs.map((item) => {
           const locked = lockedPack(item.sku);

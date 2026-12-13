@@ -38,8 +38,8 @@ export const LOCKED_NAV = [
   },
   {
     href: "/rui-ro",
-    label: "Đèn giao thông rủi ro",
-    desc: "Rà soát 14 hạng mục tuân thủ thuế",
+    label: "Kiểm tra rủi ro",
+    desc: "14 hạng mục tuân thủ thuế",
     icon: "signal",
   },
   {
@@ -74,7 +74,7 @@ export const LOCKED_ONBOARDING = {
     freelancer: "Khấu trừ 10%, thu nhập nước ngoài, Upwork/YouTube/KOL, đầu tư",
     hkd: "Cửa hàng, F&B, Shopee/TikTok Shop, dịch vụ cá nhân",
     rental: "Hợp đồng thuê, tờ khai cho thuê tài sản, mốc miễn thuế theo kỳ",
-    sme: "Hiện hỗ trợ tra cứu luật tham khảo — chưa áp dụng Đèn giao thông hay gói hồ sơ TNDN ở bản v1",
+    sme: "Hiện hỗ trợ tra cứu luật tham khảo — chưa áp dụng kiểm tra rủi ro hay gói hồ sơ TNDN ở bản v1",
   } satisfies Record<EntityType, string>,
   namePlaceholder:
     'Đặt tên dễ nhớ (vd: "HKD Tiệm Cà Phê Mây" hoặc "Lương & Freelance của mình")',
@@ -214,9 +214,9 @@ export const LOCKED_CATALOG = {
   packs: [
     {
       sku: "msg_pack_unlock_mini",
-      name: "Gói mở khóa 20 tin nhắn",
+      name: "Mở khóa nhanh",
       price: "70.000đ",
-      sub: "Mở khóa trò chuyện cùng Nobi · Không ảnh hưởng ưu đãi lần đầu cho gói 40 tin",
+      sub: "20 tin nhắn để tiếp tục hỏi Nobi",
     },
     {
       sku: "msg_pack_s",
@@ -229,7 +229,7 @@ export const LOCKED_CATALOG = {
       sku: "monthly_pass",
       name: "Nobi Đồng Hành 30 Ngày (200 tin nhắn)",
       price: "350.000đ",
-      sub: "~1.750đ/lượt hỏi · Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng",
+      sub: "Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng",
     },
   ],
   reassurance: "Tự động mở hồ sơ ngay sau khi chuyển khoản · Không cần gửi ảnh chụp biên lai.",
@@ -375,7 +375,7 @@ export const DRAFT_UI = {
   fileFailed: "Chưa tải lên được",
   copied: "Đã chép vào bộ nhớ tạm",
   hrTab: "eTax Mobile",
-  riskTitle: "Đèn giao thông rủi ro",
+  riskTitle: "Kiểm tra rủi ro",
   riskPreRun:
     "Chưa có lần rà soát nào cho hồ sơ này. Bạn chạy kiểm tra nhanh trong chat hoặc tải thêm chứng từ để Nobi có đủ dữ liệu đối chiếu.",
   riskUnchecked: "Phạm vi chưa kiểm tra",
@@ -385,7 +385,7 @@ export const DRAFT_UI = {
     "Các hồ sơ chủ thể thuế khác của bạn được rà soát riêng.",
   ],
   riskFreeTag: "Rà nhanh miễn phí",
-  riskLegend: "Cách đọc Đèn giao thông",
+  riskLegend: "Cách đọc mức độ rủi ro",
   privacyConsentSection: "Tùy chọn đồng thuận",
   privacyDocSection: "Xử lý chứng từ tài chính",
   privacyDocOn: "Đang bật",

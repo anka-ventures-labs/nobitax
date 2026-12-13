@@ -75,7 +75,7 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
   },
   msg_pack_unlock_mini: {
     sku: "msg_pack_unlock_mini",
-    name: "Gói mở khóa 20 tin nhắn",
+    name: "Mở khóa nhanh",
     basePriceVnd: 70_000,
     compactPrice: "70k",
     bonusMessages: 20,
@@ -83,8 +83,8 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     sellable: true,
     rolloutStage: "stage_1",
     unlockGateOnly: true,
-    consumesFirstTimeOffer: false, // Moon pricing-v2 parity: unlock gate mini pack does NOT burn first-time 40-msg discount!
-    tagline: "Mở khóa trò chuyện cùng Nobi · Không ảnh hưởng ưu đãi lần đầu cho gói 40 tin",
+    consumesFirstTimeOffer: false, // Moon pricing-v2 parity: one-time unlock pack for first-time users; does NOT burn first-time 40-msg discount!
+    tagline: "20 tin nhắn để tiếp tục hỏi Nobi",
     bullets: ["20 lượt hỏi đáp cùng Nobi, không hết hạn"],
   },
   msg_pack_s: {
@@ -112,7 +112,7 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     rolloutStage: "stage_1",
     durationDays: 30,
     consumesFirstTimeOffer: true, // Moon pricing-v2 parity: paid monthly_pass consumes first-time eligibility
-    tagline: "~1.750đ/lượt hỏi · Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng",
+    tagline: "Nhắc hạn thuế, rà hóa đơn và hỏi Nobi suốt tháng",
     bullets: ["200 lượt hỏi đáp trong 30 ngày kể từ lúc thanh toán"],
   },
 });

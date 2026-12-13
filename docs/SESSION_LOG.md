@@ -42,3 +42,8 @@
   - Fixed mobile scroll-to-top on stage/step transitions (`EntryFlow.tsx`, `EntityOnboarding.tsx`) and initial empty `/chat` load (`ChatScreen.tsx`).
   - Dropped the 5-free-message counter pill (`nx-quota`) and `"Bắt đầu bằng"` starter chips strip (`nx-starters`) from `/chat`.
   - Built inline chat-first upload sheet (`ChatUploadSheet.tsx`) wired to both composer 📎 and `+` → upload (handles scoped document consent in-place, uploads & parses, and posts Nobi's confirmation right in chat) and rewrote `lc2-pipeline.ts` offline next-step prompts so Nobi guides users to tap 📎 inside chat instead of leaving for Kho hồ sơ.
+- **20:48 ICT (`13:48 UTC`) — Moon-Exact Sidebar, Account Management (`/profile`), Dedicated `/nap-tin-nhan`, 2-Card In-Chat Gate & Copy Polish:**
+  - Replaced `"Đèn giao thông rủi ro"` → `"Kiểm tra rủi ro"` and removed `~1.750đ/lượt hỏi` unit-math copy everywhere (re-stamped `NOBI_COPY_PACK_SHA256`).
+  - Rebuilt sidebar in `AppShell.tsx` to match Moon's exact hierarchy (`Chủ đạo`: Chat, Kho hồ sơ; `Tính năng`: Gói hồ sơ, Kiểm tra rủi ro, Chứng từ; Footer: `Nạp tin nhắn` → `/nap-tin-nhan` + clickable header avatar → `/profile`).
+  - Added `/profile` (`ProfileScreen.tsx`) account management page and `/nap-tin-nhan` (`TopUpScreen.tsx`) top-up page.
+  - Enforced Moon `unlockGateActive` separation on server & UI (`msg_pack_unlock_mini` 20-msg 70k is one-time-only for first-time users and NEVER appears next to `msg_pack_s` 40-msg 70k first-topup discount) and upgraded `/chat` out-of-messages gate to Moon's 2-card side-by-side layout (Message Pack + `Rà Soát Rủi Ro 14 Hạng Mục` with inline `PayosSheet`).

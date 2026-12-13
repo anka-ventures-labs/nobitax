@@ -21,12 +21,11 @@ import {
   activateEntity,
   getSession,
   listEntities,
-  logout,
   type SessionView,
   type TaxEntity,
 } from "./client/api";
 import { useDismiss } from "./client/hooks";
-import { DRAFT_UI, LOCKED_NAV } from "./copy/ui-copy";
+import { DRAFT_UI } from "./copy/ui-copy";
 import { initials } from "./format";
 import { POLICY_PAGES } from "./policies";
 
@@ -117,24 +116,17 @@ export function AppShell({
 
   useEffect(() => {
     if (variant !== "chat") return;
-    try {
-      setDark(window.localStorage.getItem(THEME_KEY) === "dark");
-    } catch {
-      setDark(false);
-    }
-  }, [variant]);
-
-  const toggleDark = useCallback(() => {
-    setDark((prev) => {
-      const next = !prev;
+    const syncTheme = () => {
       try {
-        window.localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+        setDark(window.localStorage.getItem(THEME_KEY) === "dark");
       } catch {
-        /* per-viewer convenience only */
+        setDark(false);
       }
-      return next;
-    });
-  }, []);
+    };
+    syncTheme();
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
+  }, [variant]);
 
   const switchEntity = useCallback(
     async (id: string) => {
@@ -192,11 +184,6 @@ export function AppShell({
     guard === "none" ||
     (status === "ready" &&
       (guard === "session" || (session?.consent.baselineGranted && activeEntity)));
-
-  const signOut = async () => {
-    await logout().catch(() => undefined);
-    router.replace("/");
-  };
 
   const showChrome = status === "ready" && session;
 
@@ -300,9 +287,15 @@ export function AppShell({
                 <span className="font-display" style={{ font: "600 19px/1 var(--font-literata)", color: "var(--nobitax-navy)" }}>
                   {DRAFT_UI.brand}
                 </span>
-                <span className="nx-md-av" title={session.account.displayName}>
+                <Link
+                  href="/profile"
+                  className="nx-md-av"
+                  title={`${session.account.displayName} · Tài khoản`}
+                  aria-label="Tài khoản"
+                  style={{ textDecoration: "none" }}
+                >
                   {initials(session.account.displayName)}
-                </span>
+                </Link>
                 <button
                   type="button"
                   className="nx-round"
@@ -314,61 +307,79 @@ export function AppShell({
                 </button>
               </div>
               <div className="nx-md-nav">
+                <div className="nx-md-sec">Chủ đạo</div>
                 <Link href="/chat" className={`nx-md-it${pathname === "/chat" ? " on" : ""}`}>
                   <span className="nx-md-ic">
                     <Icon name="chat" size="sm" />
                   </span>
                   <span className="min-w-0">
-                    <b>{DRAFT_UI.chatNav}</b>
-                    <small>{DRAFT_UI.chatNavDesc}</small>
+                    <b>Chat</b>
+                    <small>Hỏi Nobi</small>
                   </span>
                 </Link>
-                <div className="nx-md-sec">{DRAFT_UI.navSection}</div>
-                {[
-                  ...LOCKED_NAV.slice(0, 3),
-                  // Commerce entry: web / non-reader surfaces only (never on commerce-free sessions).
-                  ...(session.session.commerceFree
-                    ? []
-                    : [{ href: "/goi-ho-so", label: DRAFT_UI.offersNav, desc: DRAFT_UI.offersNavDesc, icon: "coins" as const }]),
-                  ...LOCKED_NAV.slice(3),
-                ].map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`nx-md-it${pathname?.startsWith(item.href) ? " on" : ""}`}
-                  >
+                <Link
+                  href="/kho-ho-so"
+                  className={`nx-md-it${pathname?.startsWith("/kho-ho-so") || pathname?.startsWith("/ho-so/") ? " on" : ""}`}
+                >
+                  <span className="nx-md-ic">
+                    <Icon name="archive" size="sm" />
+                  </span>
+                  <span className="min-w-0">
+                    <b>Kho hồ sơ</b>
+                    <small>Hồ sơ thuế &amp; báo cáo đã tạo</small>
+                  </span>
+                </Link>
+
+                <div className="nx-md-sec">Tính năng</div>
+                {!session.session.commerceFree ? (
+                  <Link href="/goi-ho-so" className={`nx-md-it${pathname?.startsWith("/goi-ho-so") ? " on" : ""}`}>
                     <span className="nx-md-ic">
-                      <Icon name={item.icon} size="sm" />
+                      <Icon name="shield-check" size="sm" />
                     </span>
                     <span className="min-w-0">
-                      <b>{item.label}</b>
-                      <small>{item.desc}</small>
+                      <b>Gói hồ sơ</b>
+                      <small>Rà soát rủi ro &amp; bộ khai thuế</small>
                     </span>
                   </Link>
-                ))}
+                ) : null}
+                <Link href="/rui-ro" className={`nx-md-it${pathname?.startsWith("/rui-ro") ? " on" : ""}`}>
+                  <span className="nx-md-ic">
+                    <Icon name="signal" size="sm" />
+                  </span>
+                  <span className="min-w-0">
+                    <b>Kiểm tra rủi ro</b>
+                    <small>14 hạng mục tuân thủ thuế</small>
+                  </span>
+                </Link>
+                <Link href="/tai-lieu" className={`nx-md-it${pathname?.startsWith("/tai-lieu") ? " on" : ""}`}>
+                  <span className="nx-md-ic">
+                    <Icon name="upload-simple" size="sm" />
+                  </span>
+                  <span className="min-w-0">
+                    <b>Chứng từ</b>
+                    <small>Sao kê, file bán hàng &amp; hóa đơn</small>
+                  </span>
+                </Link>
               </div>
               <div className="nx-md-f">
-                {variant === "chat" ? (
-                  <label className="nx-sw" style={{ padding: "8px 12px" }}>
-                    <span className="flex items-center gap-2" style={{ fontSize: 14 }}>
-                      <Icon name={dark ? "moon" : "sun"} size="sm" />
-                      {DRAFT_UI.darkChat}
-                    </span>
-                    <input type="checkbox" role="switch" checked={dark} onChange={toggleDark} />
-                  </label>
+                {!session.session.commerceFree ? (
+                  <Link href="/nap-tin-nhan" className="nx-btn nx-btn-p block sm">
+                    <Icon name="chat" size="sm" />
+                    Nạp tin nhắn
+                  </Link>
                 ) : null}
-                <Link href="/chinh-sach" className="nx-md-it">
+                <Link
+                  href="/profile"
+                  className={`nx-md-it mt-1${pathname?.startsWith("/profile") ? " on" : ""}`}
+                >
                   <span className="nx-md-ic">
-                    <Icon name="book-open" size="sm" />
+                    <Icon name="user" size="sm" />
                   </span>
-                  <b>{DRAFT_UI.policies}</b>
+                  <b>Tài khoản</b>
                 </Link>
-                <button type="button" className="nx-md-it" onClick={signOut}>
-                  <span className="nx-md-ic">
-                    <Icon name="logout" size="sm" />
-                  </span>
-                  <b>{DRAFT_UI.signOut}</b>
-                </button>
+                <p className="nx-cap mt-2 text-center" style={{ color: "var(--tx3)" }}>
+                  Nobitax · Atum Platform
+                </p>
               </div>
             </nav>
           </>

@@ -6,7 +6,7 @@
 export const NOBI_COPY_PACK_VERSION = "v0.5" as const;
 export const NOBI_COPY_PACK_PATH = "docs/design/nobi-copy-pack.md" as const;
 export const NOBI_COPY_PACK_SHA256 =
-  "9f9a55b602440725cdd6956217a49a31513aed411ec2802123fc064679b47b3b" as const;
+  "2f090a82af499ece2fd2b8852897df94cec39e1b277fb9809d699dd1c6485634" as const;
 
 export const CONSENT_NOTICE_VERSION = "2026-12-v4" as const;
 export const TERMS_VERSION = "2026-12-v4" as const;
