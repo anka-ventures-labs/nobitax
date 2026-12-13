@@ -1180,12 +1180,15 @@ describe("Codex Sol R2 — Pre-Deploy P0/P1/P2 Hardening Regressions", () => {
       rmSync(migDir, { recursive: true, force: true });
     }
 
-    // Verify deploy-dev.sh pid_belongs_to_nobitax requires exact APP_DIR match!
+    // Verify deploy-dev.sh pid_belongs_to_nobitax uses /proc/<pid>/cwd + start_time + port ownership (Next.js 15 overwrites argv[0] to "next-server")
     const deploySrc = readFileSync(
       path.join(REPO_ROOT, "infra/asus/deploy-dev.sh"),
       "utf8",
     );
-    expect(deploySrc).toContain('if [[ "$cmdline" != *"${APP_DIR}"* ]]; then');
+    expect(deploySrc).toContain('readlink -f "/proc/${pid}/cwd"');
+    expect(deploySrc).toContain("proc_start_time");
+    expect(deploySrc).toContain("verify_pid_owns_port");
+    expect(deploySrc).toContain('"$cmdline" == *"next-server"*');
     // Execute a small bash check exercising the exact matching logic
     const checkOut = execFileSync(
       "bash",
