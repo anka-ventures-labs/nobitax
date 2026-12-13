@@ -316,10 +316,12 @@ export interface OutboxDeliveryRecord {
   linkEpoch: number;
   bindingRevision: number;
   consentEpoch: number;
+  adultConsentEpoch?: number;
   payload: Record<string, unknown>;
   status: "pending" | "sending" | "delivered" | "blocked_stale_epoch" | "cancelled";
   attempts: number;
   createdAt: string;
+  updatedAt?: string;
   deliveredAt: string | null;
 }
 

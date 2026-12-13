@@ -212,7 +212,11 @@ function buildTestFixtureZipXlsxBytes(markerText: string): Buffer {
   return Buffer.concat([localHeader, filename, content, centralHeader, filename, eocd]);
 }
 
-function validateWorkerArtifacts(artifacts: WorkerArtifactDescriptor[]): void {
+function validateWorkerArtifacts(
+  artifacts: WorkerArtifactDescriptor[],
+  kind: "risk_audit" | "filing_pack",
+): void {
+  let validXlsxCount = 0;
   for (const art of artifacts) {
     const isXlsx =
       art.filename.toLowerCase().endsWith(".xlsx") ||
@@ -229,6 +233,14 @@ function validateWorkerArtifacts(artifacts: WorkerArtifactDescriptor[]): void {
         `Worker returned invalid .xlsx artifact (${art.filename}) without PKZIP header.`,
       );
     }
+    validXlsxCount += 1;
+  }
+
+  if (kind === "filing_pack" && validXlsxCount === 0) {
+    throw new WorkerRenderError(
+      "worker_xlsx_missing",
+      "Worker returned filing_pack response without any valid .xlsx workbook.",
+    );
   }
 }
 
@@ -430,7 +442,7 @@ export async function renderDeliverableWithWorker(
       );
     }
     const json = (await res.json()) as Omit<WorkerRenderResponse, "renderedBy">;
-    validateWorkerArtifacts(json.artifacts ?? []);
+    validateWorkerArtifacts(json.artifacts ?? [], payload.kind);
     return {
       ...json,
       renderedBy: "python_worker",

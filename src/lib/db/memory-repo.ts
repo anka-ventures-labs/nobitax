@@ -958,15 +958,23 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   async enqueueOutboxDelivery(
     delivery: OutboxDeliveryRecord,
   ): Promise<OutboxDeliveryRecord> {
-    this.outboxDeliveries.set(delivery.id, { ...delivery });
-    return { ...delivery };
+    const stored: OutboxDeliveryRecord = {
+      ...delivery,
+      updatedAt: delivery.updatedAt ?? delivery.createdAt,
+    };
+    this.outboxDeliveries.set(stored.id, stored);
+    return { ...stored };
   }
 
   async updateOutboxDelivery(
     delivery: OutboxDeliveryRecord,
   ): Promise<OutboxDeliveryRecord> {
-    this.outboxDeliveries.set(delivery.id, { ...delivery });
-    return { ...delivery };
+    const stored: OutboxDeliveryRecord = {
+      ...delivery,
+      updatedAt: new Date().toISOString(),
+    };
+    this.outboxDeliveries.set(stored.id, stored);
+    return { ...stored };
   }
 
   async findOutboxDeliveryByTurnId(

@@ -58,6 +58,13 @@ ALTER TABLE turns
 ALTER TABLE starter_message_reservations
   ADD COLUMN IF NOT EXISTS surface TEXT NOT NULL DEFAULT 'web';
 
+-- Backfill migrated reservations from their parent turn's actual surface so Atum rows are never mislabeled 'web'
+UPDATE starter_message_reservations r
+SET surface = t.surface
+FROM turns t
+WHERE r.turn_id = t.id
+  AND r.surface <> t.surface;
+
 DO $$
 DECLARE
   con_rec RECORD;
@@ -136,6 +143,10 @@ BEGIN
 END
 $$;
 
+ALTER TABLE outbox_deliveries
+  ADD COLUMN IF NOT EXISTS adult_consent_epoch INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- 4. Monotonic PayOS order_code sequence (survives process restarts)
 CREATE SEQUENCE IF NOT EXISTS payos_order_code_seq
   START WITH 100001
@@ -160,7 +171,7 @@ ALTER TABLE entitlements
 
 CREATE TABLE IF NOT EXISTS commerce_operation_claims (
   operation_key TEXT PRIMARY KEY,
-  account_id TEXT,
+  account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
   status TEXT NOT NULL CHECK (status IN ('claimed', 'settled', 'compensated')),
   output_json JSONB,
   receipt_json JSONB,
@@ -234,13 +245,13 @@ CREATE INDEX IF NOT EXISTS idx_deliverable_runs_account_entity
   ON deliverable_runs(account_id, entity_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS deliverable_workflow_leases (
-  run_id TEXT PRIMARY KEY,
+  run_id TEXT PRIMARY KEY REFERENCES deliverable_runs(id) ON DELETE CASCADE,
   lease_token TEXT NOT NULL,
   acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS deliverable_workflow_checkpoints (
-  run_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES deliverable_runs(id) ON DELETE CASCADE,
   stage_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('acquired', 'cached')),
   claim_token TEXT NOT NULL,
@@ -250,7 +261,7 @@ CREATE TABLE IF NOT EXISTS deliverable_workflow_checkpoints (
 );
 
 CREATE TABLE IF NOT EXISTS deliverable_workflow_publications (
-  run_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES deliverable_runs(id) ON DELETE CASCADE,
   publication_key TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('acquired', 'cached')),
   claim_token TEXT NOT NULL,
@@ -261,7 +272,7 @@ CREATE TABLE IF NOT EXISTS deliverable_workflow_publications (
 
 CREATE TABLE IF NOT EXISTS deliverable_workflow_holds (
   id BIGSERIAL PRIMARY KEY,
-  run_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES deliverable_runs(id) ON DELETE CASCADE,
   phase TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('acquired', 'uncertain')),
   reason TEXT NOT NULL,
@@ -270,7 +281,7 @@ CREATE TABLE IF NOT EXISTS deliverable_workflow_holds (
 
 CREATE TABLE IF NOT EXISTS deliverable_external_call_intents (
   idempotency_key TEXT PRIMARY KEY,
-  run_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES deliverable_runs(id) ON DELETE CASCADE,
   phase TEXT NOT NULL CHECK (phase IN ('interpret', 'publish')),
   request_hash TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('started', 'acknowledged', 'reconciled_not_happened', 'needs_operator')),
@@ -278,3 +289,64 @@ CREATE TABLE IF NOT EXISTS deliverable_external_call_intents (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Ensure cascading FKs exist on hosts that ran an earlier revision of 006
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_commerce_claims_account'
+  ) THEN
+    DELETE FROM commerce_operation_claims
+      WHERE account_id IS NOT NULL
+        AND account_id NOT IN (SELECT id FROM accounts);
+    ALTER TABLE commerce_operation_claims
+      ADD CONSTRAINT fk_commerce_claims_account
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_dw_leases_run'
+  ) THEN
+    DELETE FROM deliverable_workflow_leases WHERE run_id NOT IN (SELECT id FROM deliverable_runs);
+    ALTER TABLE deliverable_workflow_leases
+      ADD CONSTRAINT fk_dw_leases_run
+      FOREIGN KEY (run_id) REFERENCES deliverable_runs(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_dw_checkpoints_run'
+  ) THEN
+    DELETE FROM deliverable_workflow_checkpoints WHERE run_id NOT IN (SELECT id FROM deliverable_runs);
+    ALTER TABLE deliverable_workflow_checkpoints
+      ADD CONSTRAINT fk_dw_checkpoints_run
+      FOREIGN KEY (run_id) REFERENCES deliverable_runs(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_dw_publications_run'
+  ) THEN
+    DELETE FROM deliverable_workflow_publications WHERE run_id NOT IN (SELECT id FROM deliverable_runs);
+    ALTER TABLE deliverable_workflow_publications
+      ADD CONSTRAINT fk_dw_publications_run
+      FOREIGN KEY (run_id) REFERENCES deliverable_runs(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_dw_holds_run'
+  ) THEN
+    DELETE FROM deliverable_workflow_holds WHERE run_id NOT IN (SELECT id FROM deliverable_runs);
+    ALTER TABLE deliverable_workflow_holds
+      ADD CONSTRAINT fk_dw_holds_run
+      FOREIGN KEY (run_id) REFERENCES deliverable_runs(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'fk_dw_ext_intents_run'
+  ) THEN
+    DELETE FROM deliverable_external_call_intents WHERE run_id NOT IN (SELECT id FROM deliverable_runs);
+    ALTER TABLE deliverable_external_call_intents
+      ADD CONSTRAINT fk_dw_ext_intents_run
+      FOREIGN KEY (run_id) REFERENCES deliverable_runs(id) ON DELETE CASCADE;
+  END IF;
+END
+$$;

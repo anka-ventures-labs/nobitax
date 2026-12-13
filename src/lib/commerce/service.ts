@@ -24,13 +24,13 @@ import {
   findEntitlementByPurchaseIdAsync,
   findPurchaseByIdAsync,
   findPurchaseByOrderCodeAsync,
-  getCommerceClaimAsync,
   listAccountPaidSkusAsync,
   nextPayosOrderCodeAsync,
   recordWebhookReceiptHashAsync,
   saveEntitlementAsync,
   savePurchaseAsync,
   setCommerceClaimAsync,
+  tryAcquireCommerceClaimAsync,
   type EntitlementRecord,
   type PurchaseRecord,
 } from "./store";
@@ -387,13 +387,17 @@ export async function createCheckout(
           evidenceSnapshotHash = evaluated.evidenceSnapshotHash;
         }
 
-        const existing = await getCommerceClaimAsync(opKey, repo);
-        if (existing?.status === "settled" && existing.output && existing.receipt) {
-          const savedPurchase = existing.output as PurchaseRecord;
+        const acquired = await tryAcquireCommerceClaimAsync(
+          opKey,
+          request.accountId,
+          repo,
+        );
+        if (acquired.kind === "settled" && acquired.record.output && acquired.record.receipt) {
+          const savedPurchase = acquired.record.output as PurchaseRecord;
           if (
             savedPurchase.accountId !== request.accountId ||
             savedPurchase.sku !== request.sku ||
-            (request.entityId && savedPurchase.entityId !== request.entityId)
+            savedPurchase.entityId !== entityId
           ) {
             return {
               kind: "refused" as const,
@@ -410,11 +414,11 @@ export async function createCheckout(
             saved: {
               kind: "settled" as const,
               output: savedPurchase,
-              receipt: existing.receipt as { purchaseId: string },
+              receipt: acquired.record.receipt as { purchaseId: string },
             },
           };
         }
-        if (existing?.status === "claimed") {
+        if (acquired.kind === "busy" || acquired.kind === "settled") {
           return { kind: "busy" as const };
         }
 
@@ -422,14 +426,6 @@ export async function createCheckout(
           listAccountPaidSkusAsync(request.accountId, repo),
         );
 
-        await setCommerceClaimAsync(
-          {
-            operationKey: opKey,
-            accountId: request.accountId,
-            status: "claimed",
-          },
-          repo,
-        );
         return {
           kind: "acquired" as const,
           claim: {
@@ -657,22 +653,6 @@ export async function confirmPurchasePayment(
     { code: "purchase_not_found" | "payment_failed"; message: string }
   > = {
     async claim() {
-      const existing = await getCommerceClaimAsync(opKey, repo);
-      if (existing?.status === "settled" && existing.output && existing.receipt) {
-        const savedOut = existing.output as ConfirmPaymentOutput;
-        return {
-          kind: "replay",
-          saved: {
-            kind: "settled",
-            output: { ...savedOut, replayed: true },
-            receipt: existing.receipt as { purchaseId: string; receiptHash: string },
-          },
-        };
-      }
-      if (existing?.status === "claimed") {
-        return { kind: "busy" };
-      }
-
       const fresh = await findPurchaseByIdAsync(purchase.id, repo);
       if (!fresh) {
         return {
@@ -681,14 +661,26 @@ export async function confirmPurchasePayment(
         };
       }
 
-      await setCommerceClaimAsync(
-        {
-          operationKey: opKey,
-          accountId: fresh.accountId,
-          status: "claimed",
-        },
+      const acquired = await tryAcquireCommerceClaimAsync(
+        opKey,
+        fresh.accountId,
         repo,
       );
+      if (acquired.kind === "settled" && acquired.record.output && acquired.record.receipt) {
+        const savedOut = acquired.record.output as ConfirmPaymentOutput;
+        return {
+          kind: "replay",
+          saved: {
+            kind: "settled",
+            output: { ...savedOut, replayed: true },
+            receipt: acquired.record.receipt as { purchaseId: string; receiptHash: string },
+          },
+        };
+      }
+      if (acquired.kind === "busy" || acquired.kind === "settled") {
+        return { kind: "busy" };
+      }
+
       return {
         kind: "acquired",
         claim: { operationKey: opKey, purchase: fresh },
@@ -783,6 +775,10 @@ export async function confirmPurchasePayment(
                 repo,
               );
             } else {
+              // Persist a single deterministic runId on the entitlement BEFORE executing the workflow
+              // so crash recovery / concurrent retries always target the exact same deliverable run.
+              const persistentRunId =
+                existingEnt?.deliverableRunId ?? `run_${randomUUID()}`;
               entitlement = await saveEntitlementAsync(
                 {
                   id: entId,
@@ -791,17 +787,17 @@ export async function confirmPurchasePayment(
                   entityId: paidPurchase.entityId,
                   taxYear: paidPurchase.taxYear,
                   sku: paidPurchase.sku,
-                  status: "admitted",
+                  status: existingEnt?.status === "published" ? "published" : "admitted",
                   holdReason: null,
                   holdMessage: null,
-                  deliverableRunId: existingEnt?.deliverableRunId ?? null,
+                  deliverableRunId: persistentRunId,
                   createdAt: existingEnt?.createdAt ?? now,
                   updatedAt: now,
                 },
                 repo,
               );
               shouldAdmit = Boolean(
-                request.onAdmitDeliverable && !entitlement.deliverableRunId,
+                request.onAdmitDeliverable && entitlement.status !== "published",
               );
             }
           }

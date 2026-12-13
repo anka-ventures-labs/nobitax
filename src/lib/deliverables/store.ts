@@ -80,7 +80,7 @@ interface PublicationRecord {
 
 interface DeliverablesStoreState {
   runsById: Map<string, DeliverableRunRecord>;
-  activeLeases: Map<string, string>; // runId -> leaseToken
+  activeLeases: Map<string, { leaseToken: string; acquiredAtMs: number }>; // runId -> lease info
   checkpoints: Map<string, CheckpointRecord>; // `${runId}:${stageId}`
   publications: Map<string, PublicationRecord>; // `${runId}:${publicationKey}`
   holds: Array<{
@@ -343,24 +343,34 @@ export async function saveExternalCallIntentAsync(
 
 // ===== PG-backed durable workflow lease, checkpoint, publication & hold ports =====
 
+const DEFAULT_WORKFLOW_LEASE_TTL_MS = 120_000;
+
 export async function claimWorkflowLeaseAsync(
   runId: string,
   leaseToken: string,
   repo?: NobitaxRepository,
+  leaseTtlMs = DEFAULT_WORKFLOW_LEASE_TTL_MS,
 ): Promise<boolean> {
   const pg = resolvePgExecutor(repo);
   if (!pg) {
     const internals = getStore();
-    if (internals.activeLeases.has(runId)) return false;
-    internals.activeLeases.set(runId, leaseToken);
+    const existing = internals.activeLeases.get(runId);
+    const nowMs = Date.now();
+    if (existing && nowMs - existing.acquiredAtMs < leaseTtlMs) {
+      return false;
+    }
+    internals.activeLeases.set(runId, { leaseToken, acquiredAtMs: nowMs });
     return true;
   }
   const res = await pg.query(
-    `INSERT INTO deliverable_workflow_leases (run_id, lease_token)
-     VALUES ($1, $2)
-     ON CONFLICT (run_id) DO NOTHING
+    `INSERT INTO deliverable_workflow_leases (run_id, lease_token, acquired_at)
+     VALUES ($1, $2, NOW())
+     ON CONFLICT (run_id) DO UPDATE SET
+       lease_token = EXCLUDED.lease_token,
+       acquired_at = NOW()
+     WHERE deliverable_workflow_leases.acquired_at < NOW() - ($3 * INTERVAL '1 millisecond')
      RETURNING run_id`,
-    [runId, leaseToken],
+    [runId, leaseToken, leaseTtlMs],
   );
   return (res.rowCount ?? res.rows.length) > 0;
 }
@@ -373,7 +383,7 @@ export async function releaseWorkflowLeaseAsync(
   const pg = resolvePgExecutor(repo);
   if (!pg) {
     const internals = getStore();
-    if (internals.activeLeases.get(runId) === leaseToken) {
+    if (internals.activeLeases.get(runId)?.leaseToken === leaseToken) {
       internals.activeLeases.delete(runId);
     }
     return;
@@ -391,7 +401,7 @@ export async function verifyWorkflowLeaseAsync(
 ): Promise<boolean> {
   const pg = resolvePgExecutor(repo);
   if (!pg) {
-    return getStore().activeLeases.get(runId) === leaseToken;
+    return getStore().activeLeases.get(runId)?.leaseToken === leaseToken;
   }
   const res = await pg.query(
     "SELECT lease_token FROM deliverable_workflow_leases WHERE run_id = $1 LIMIT 1",

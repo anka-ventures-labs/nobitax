@@ -1508,10 +1508,11 @@ export class PgNobitaxRepository implements NobitaxRepository {
   async enqueueOutboxDelivery(
     delivery: OutboxDeliveryRecord,
   ): Promise<OutboxDeliveryRecord> {
+    const updatedAt = delivery.updatedAt ?? delivery.createdAt;
     await this.executor.query(
       `INSERT INTO outbox_deliveries
-        (id, turn_id, account_id, surface, target_chat_id, link_epoch, binding_revision, consent_epoch, payload_json, status, attempts, created_at, delivered_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13)`,
+        (id, turn_id, account_id, surface, target_chat_id, link_epoch, binding_revision, consent_epoch, adult_consent_epoch, payload_json, status, attempts, created_at, updated_at, delivered_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15)`,
       [
         delivery.id,
         delivery.turnId,
@@ -1521,26 +1522,29 @@ export class PgNobitaxRepository implements NobitaxRepository {
         delivery.linkEpoch,
         delivery.bindingRevision,
         delivery.consentEpoch,
+        delivery.adultConsentEpoch ?? 0,
         JSON.stringify(delivery.payload),
         delivery.status,
         delivery.attempts,
         delivery.createdAt,
+        updatedAt,
         delivery.deliveredAt,
       ],
     );
-    return { ...delivery };
+    return { ...delivery, updatedAt };
   }
 
   async updateOutboxDelivery(
     delivery: OutboxDeliveryRecord,
   ): Promise<OutboxDeliveryRecord> {
+    const updatedAt = new Date().toISOString();
     await this.executor.query(
       `UPDATE outbox_deliveries
-       SET status = $2, attempts = $3, delivered_at = $4
+       SET status = $2, attempts = $3, delivered_at = $4, updated_at = $5
        WHERE id = $1`,
-      [delivery.id, delivery.status, delivery.attempts, delivery.deliveredAt],
+      [delivery.id, delivery.status, delivery.attempts, delivery.deliveredAt, updatedAt],
     );
-    return { ...delivery };
+    return { ...delivery, updatedAt };
   }
 
   async findOutboxDeliveryByTurnId(
@@ -1561,10 +1565,12 @@ export class PgNobitaxRepository implements NobitaxRepository {
       linkEpoch: Number(r.link_epoch),
       bindingRevision: Number(r.binding_revision),
       consentEpoch: Number(r.consent_epoch),
+      adultConsentEpoch: Number(r.adult_consent_epoch ?? 0),
       payload: r.payload_json ?? {},
       status: r.status,
       attempts: Number(r.attempts),
       createdAt: toIso(r.created_at),
+      updatedAt: toIso(r.updated_at ?? r.created_at),
       deliveredAt: toNullableIso(r.delivered_at),
     };
   }
@@ -1585,10 +1591,12 @@ export class PgNobitaxRepository implements NobitaxRepository {
       linkEpoch: Number(r.link_epoch),
       bindingRevision: Number(r.binding_revision),
       consentEpoch: Number(r.consent_epoch),
+      adultConsentEpoch: Number(r.adult_consent_epoch ?? 0),
       payload: r.payload_json ?? {},
       status: r.status,
       attempts: Number(r.attempts),
       createdAt: toIso(r.created_at),
+      updatedAt: toIso(r.updated_at ?? r.created_at),
       deliveredAt: toNullableIso(r.delivered_at),
     }));
   }
@@ -1769,6 +1777,20 @@ export class PgNobitaxRepository implements NobitaxRepository {
     );
     const purgedStorageKeys = docsRes.rows.map((r) => String(r.storage_key));
 
+    // Also collect rendered deliverable artifact storage keys before deleting deliverable_runs
+    const runsRes = await this.executor.query(
+      "SELECT id, artifacts_json FROM deliverable_runs WHERE account_id = $1",
+      [accountId],
+    );
+    for (const row of runsRes.rows) {
+      const arts = Array.isArray(row.artifacts_json) ? row.artifacts_json : [];
+      for (const art of arts) {
+        if (art && typeof art === "object" && typeof art.storageKey === "string") {
+          purgedStorageKeys.push(art.storageKey);
+        }
+      }
+    }
+
     // Archive unlinked minimal payment receipts before cascading delete
     await this.executor.query(
       `INSERT INTO payment_receipt_archive (receipt_id, purchase_id, sku, amount_vnd, paid_at, retained_until)
@@ -1776,6 +1798,33 @@ export class PgNobitaxRepository implements NobitaxRepository {
        FROM purchases
        WHERE account_id = $1 AND status = 'paid'
        ON CONFLICT (purchase_id) DO NOTHING`,
+      [accountId],
+    );
+
+    // Belt-and-suspenders: explicitly purge dependent workflow & commerce claim rows
+    // (in addition to ON DELETE CASCADE FKs in migration 006) so zero personal data survives erasure.
+    await this.executor.query(
+      "DELETE FROM deliverable_workflow_leases WHERE run_id IN (SELECT id FROM deliverable_runs WHERE account_id = $1)",
+      [accountId],
+    );
+    await this.executor.query(
+      "DELETE FROM deliverable_workflow_checkpoints WHERE run_id IN (SELECT id FROM deliverable_runs WHERE account_id = $1)",
+      [accountId],
+    );
+    await this.executor.query(
+      "DELETE FROM deliverable_workflow_publications WHERE run_id IN (SELECT id FROM deliverable_runs WHERE account_id = $1)",
+      [accountId],
+    );
+    await this.executor.query(
+      "DELETE FROM deliverable_workflow_holds WHERE run_id IN (SELECT id FROM deliverable_runs WHERE account_id = $1)",
+      [accountId],
+    );
+    await this.executor.query(
+      "DELETE FROM deliverable_external_call_intents WHERE run_id IN (SELECT id FROM deliverable_runs WHERE account_id = $1)",
+      [accountId],
+    );
+    await this.executor.query(
+      "DELETE FROM commerce_operation_claims WHERE account_id = $1",
       [accountId],
     );
 

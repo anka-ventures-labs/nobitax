@@ -156,8 +156,8 @@ check_http_service() {
   local running=false
 
   if [[ -f "$pidfile" ]]; then
-    local pid
-    pid="$(tr -d '[:space:]' < "$pidfile")"
+    local pid=""
+    read -r pid _ < "$pidfile" || true
     if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
       running=true
     fi

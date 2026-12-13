@@ -181,9 +181,14 @@ PG_BIN="${PG_BIN:-/usr/lib/postgresql/17/bin}"
 
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH}"
 
-# 1. Ensure PG17 :55433 and vault dirs are up.
-if [[ ! -f "$ENV_FILE" ]] || ! "${PG_BIN}/pg_isready" -h 127.0.0.1 -p 55433 >/dev/null 2>&1; then
-  echo "[deploy-dev] Bootstrapping PostgreSQL 17 and vault..."
+# 1. Ensure PG17 :55433, vault dirs, and required runtime/worker env credentials are provisioned.
+if [[ ! -f "$ENV_FILE" ]] \
+  || ! "${PG_BIN}/pg_isready" -h 127.0.0.1 -p 55433 >/dev/null 2>&1 \
+  || ! grep -q '^NOBITAX_WORKER_HMAC_SECRET=.\+' "$ENV_FILE" \
+  || ! grep -q '^NOBITAX_WORKER_URL=.\+' "$ENV_FILE" \
+  || ! grep -q '^NOBITAX_SESSION_SECRET=.\+' "$ENV_FILE" \
+  || ! grep -q '^NOBITAX_STORAGE_SIGNING_KEY=.\+' "$ENV_FILE"; then
+  echo "[deploy-dev] Bootstrapping PostgreSQL 17, vault, and runtime credentials..."
   "${BIN_DIR}/bootstrap-pg17.sh" --local
 fi
 
@@ -198,11 +203,49 @@ APP_PORT="${APP_PORT:-3100}"
 WORKER_HOST="${WORKER_HOST:-127.0.0.1}"
 WORKER_PORT="${WORKER_PORT:-3101}"
 
-# Helper: inspect a PID's command line before signalling so we NEVER kill an unrelated recycled PID.
-# Requires exact APP_DIR (`services/nobitax`) path match so unrelated Next.js/Uvicorn processes are NEVER matched.
+# Helper: extract process start time (field 22 of /proc/<pid>/stat, parsed safely after last ')').
+proc_start_time() {
+  local pid="$1"
+  if [[ -r "/proc/${pid}/stat" ]]; then
+    awk '{ sub(/^.*\)[[:space:]]+/, ""); print $20 }' "/proc/${pid}/stat" 2>/dev/null || true
+  fi
+}
+
+# Helper: write "<pid> <start_time>" to a PID file so recycled PIDs are never confused with ours.
+write_pidfile() {
+  local pid="$1"
+  local pidfile="$2"
+  local st
+  st="$(proc_start_time "$pid")"
+  if [[ -n "$st" ]]; then
+    printf '%s %s\n' "$pid" "$st" > "$pidfile"
+  else
+    printf '%s\n' "$pid" > "$pidfile"
+  fi
+}
+
+# Helper: inspect a PID's start time, canonical /proc/<pid>/cwd, and process title/cmdline before signalling
+# so we NEVER kill an unrelated recycled PID AND we properly recognize Next.js 15 (which rewrites argv[0] to "next-server (...)").
 pid_belongs_to_nobitax() {
   local pid="$1"
   local expected_kind="$2"
+  local expected_start="${3:-}"
+
+  if [[ -n "$expected_start" ]]; then
+    local actual_start
+    actual_start="$(proc_start_time "$pid")"
+    if [[ -n "$actual_start" && "$actual_start" != "$expected_start" ]]; then
+      return 1
+    fi
+  fi
+
+  local cwd=""
+  if [[ -L "/proc/${pid}/cwd" ]]; then
+    cwd="$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)"
+  fi
+  local app_real
+  app_real="$(readlink -f "$APP_DIR" 2>/dev/null || printf '%s' "$APP_DIR")"
+
   local cmdline=""
   if [[ -r "/proc/${pid}/cmdline" ]]; then
     cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
@@ -212,15 +255,25 @@ pid_belongs_to_nobitax() {
   if [[ -z "$cmdline" ]]; then
     return 1
   fi
-  if [[ "$cmdline" != *"${APP_DIR}"* ]]; then
+
+  # Verify ownership via canonical cwd inside APP_DIR (works even when Next.js overwrites process.title)
+  # OR explicit APP_DIR substring in cmdline as fallback when /proc/<pid>/cwd is unavailable.
+  local path_ok=false
+  if [[ -n "$cwd" && ( "$cwd" == "$app_real" || "$cwd" == "${app_real}/"* ) ]]; then
+    path_ok=true
+  elif [[ "$cmdline" == *"${APP_DIR}"* || "$cmdline" == *"${app_real}"* ]]; then
+    path_ok=true
+  fi
+  if [[ "$path_ok" != true ]]; then
     return 1
   fi
+
   case "$expected_kind" in
     nobitax-web)
-      [[ "$cmdline" == *"next"* ]]
+      [[ "$cmdline" == *"next-server"* || "$cmdline" == *"next"* || "$cmdline" == *"node"* ]]
       ;;
     nobitax-worker)
-      [[ "$cmdline" == *"uvicorn"* || "$cmdline" == *"main.py"* ]]
+      [[ "$cmdline" == *"uvicorn"* || "$cmdline" == *"main.py"* || "$cmdline" == *"python"* ]]
       ;;
     *)
       return 0
@@ -233,11 +286,11 @@ stop_pidfile() {
   local name="$1"
   local pidfile="$2"
   if [[ -f "$pidfile" ]]; then
-    local pid
-    pid="$(tr -d '[:space:]' < "$pidfile")"
+    local pid="" recorded_start=""
+    read -r pid recorded_start < "$pidfile" || true
     if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-      if ! pid_belongs_to_nobitax "$pid" "$name"; then
-        echo "[deploy-dev] WARNING: Refusing to signal PID ${pid} from ${pidfile}; process cmdline does not belong to ${name}." >&2
+      if ! pid_belongs_to_nobitax "$pid" "$name" "$recorded_start"; then
+        echo "[deploy-dev] WARNING: Refusing to signal PID ${pid} from ${pidfile}; process cwd/start_time/cmdline does not belong to ${name}." >&2
         rm -f "$pidfile"
         return 0
       fi
@@ -249,13 +302,42 @@ stop_pidfile() {
         fi
         sleep 0.5
       done
-      if kill -0 "$pid" 2>/dev/null && pid_belongs_to_nobitax "$pid" "$name"; then
+      if kill -0 "$pid" 2>/dev/null && pid_belongs_to_nobitax "$pid" "$name" "$recorded_start"; then
         echo "[deploy-dev] Force-stopping ${name} (PID ${pid})..."
         kill -9 "$pid" 2>/dev/null || true
       fi
     fi
     rm -f "$pidfile"
   fi
+}
+
+# Helper: verify that the newly started PID (or a direct child of it) actually owns the listening TCP port.
+verify_pid_owns_port() {
+  local pid="$1"
+  local port="$2"
+  local name="$3"
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "ERROR: ${name} (PID ${pid}) exited immediately after launch." >&2
+    return 1
+  fi
+  if command -v ss >/dev/null 2>&1; then
+    local ss_out
+    ss_out="$(ss -ltnp "sport = :${port}" 2>/dev/null || true)"
+    if [[ "$ss_out" == *"pid=${pid},"* ]]; then
+      return 0
+    fi
+    # Check direct child PIDs (e.g. if next wrapper spawned next-server child)
+    local child_pid
+    for child_pid in $(pgrep -P "$pid" 2>/dev/null || true); do
+      if [[ "$ss_out" == *"pid=${child_pid},"* ]]; then
+        return 0
+      fi
+    done
+    echo "ERROR: ${name} (PID ${pid}) does not own listening port :${port}! Listener state:" >&2
+    echo "$ss_out" >&2
+    return 1
+  fi
+  return 0
 }
 
 # 2. Verify portable vendored SDK tarballs before installing.
@@ -377,9 +459,9 @@ if [[ "$SKIP_WEB" == false && "$HAS_WEB" == true ]]; then
     else
       NODE_OPTIONS="$run_node_opts" setsid nohup npx --prefix "$APP_DIR" next start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
     fi
-    echo "$!" > "$WEB_PIDFILE"
+    write_pidfile "$!" "$WEB_PIDFILE"
   )
-  echo "[deploy-dev] Started nobitax-web (PID $(cat "$WEB_PIDFILE"), log: ${WEB_LOG})."
+  echo "[deploy-dev] Started nobitax-web (PID $(awk '{print $1}' "$WEB_PIDFILE"), log: ${WEB_LOG})."
 fi
 
 # 6. Restart Python worker (:3101) if present.
@@ -407,22 +489,38 @@ if [[ "$SKIP_WORKER" == false && -n "$WORKER_DIR" ]]; then
       echo "WARNING: Worker directory found (${WORKER_DIR}) but no runnable entrypoint (main.py / uvicorn)." >&2
       exit 0
     fi
-    echo "$!" > "$WORKER_PIDFILE"
+    write_pidfile "$!" "$WORKER_PIDFILE"
   )
   if [[ -f "$WORKER_PIDFILE" ]]; then
-    echo "[deploy-dev] Started nobitax-worker (PID $(cat "$WORKER_PIDFILE"), log: ${WORKER_LOG})."
+    echo "[deploy-dev] Started nobitax-worker (PID $(awk '{print $1}' "$WORKER_PIDFILE"), log: ${WORKER_LOG})."
   fi
 fi
 
-# 8. Wait briefly for listeners, then run strict healthcheck.
-if [[ -x "${BIN_DIR}/healthcheck.sh" ]]; then
-  echo ""
+# 8. Wait briefly for listeners, confirm new PIDs own their ports, then run strict healthcheck.
+if [[ "$SKIP_WEB" == false && "$HAS_WEB" == true && -f "${RUN_DIR}/web.pid" ]]; then
+  NEW_WEB_PID="$(awk '{print $1}' "${RUN_DIR}/web.pid")"
   for _ in $(seq 1 15); do
     if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:${APP_PORT}/api/health" 2>/dev/null; then
       break
     fi
     sleep 1
   done
+  verify_pid_owns_port "$NEW_WEB_PID" "$APP_PORT" "nobitax-web"
+fi
+
+if [[ "$SKIP_WORKER" == false && -n "$WORKER_DIR" && -f "${RUN_DIR}/worker.pid" ]]; then
+  NEW_WORKER_PID="$(awk '{print $1}' "${RUN_DIR}/worker.pid")"
+  for _ in $(seq 1 10); do
+    if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:${WORKER_PORT}/health" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+  verify_pid_owns_port "$NEW_WORKER_PID" "$WORKER_PORT" "nobitax-worker"
+fi
+
+if [[ -x "${BIN_DIR}/healthcheck.sh" ]]; then
+  echo ""
   HC_FLAGS=(--local --strict)
   if [[ "$SKIP_WORKER" == true || -z "$WORKER_DIR" ]]; then
     HC_FLAGS+=(--no-worker)

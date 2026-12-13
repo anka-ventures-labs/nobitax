@@ -327,8 +327,10 @@ export async function handleAtumBotUpdate(
     };
 
     // P1.6: Atomically claim/recheck outbox under account lock:
-    // Verify exact binding_revision, linkEpoch, AND baseline consent (core + adult),
-    // and transition outbox row `pending` -> `sending` under the SAME lock before calling sendMessage!
+    // Verify exact binding_revision, linkEpoch, AND exact baseline consent epochs (core + adult),
+    // and transition outbox row `pending` (or stale `sending` after crash lease timeout) -> `sending`
+    // under the SAME lock before calling sendMessage with deterministic idempotency key `nobitax:${turnId}`!
+    const OUTBOX_SENDING_LEASE_MS = 30_000;
     const claimResult = await repo.withAccountLock(
       botBinding.accountId,
       async () => {
@@ -337,7 +339,14 @@ export async function handleAtumBotUpdate(
           return { state: "already_delivered" as const, outboxRow };
         }
         if (outboxRow?.status === "sending") {
-          return { state: "busy" as const, outboxRow };
+          const updatedMs = Date.parse(outboxRow.updatedAt ?? outboxRow.createdAt);
+          const isStaleSending =
+            Number.isFinite(updatedMs) &&
+            Date.now() - updatedMs >= OUTBOX_SENDING_LEASE_MS;
+          if (!isStaleSending) {
+            return { state: "busy" as const, outboxRow };
+          }
+          // Crash recovery: stale `sending` row is reclaimable and will retry with the same provider idempotency key.
         }
         if (
           outboxRow &&
@@ -373,13 +382,20 @@ export async function handleAtumBotUpdate(
               undefined,
               repo,
             );
-            const [curCore, curAdult] = await Promise.all([
+            const [curCore, curAdult, savedTurn] = await Promise.all([
               repo.getConsentEpoch(botBinding.accountId, "core"),
               repo.getConsentEpoch(botBinding.accountId, "adult"),
+              repo.findTurnById(result.turnId),
             ]);
+            const expectedCoreEpoch =
+              outboxRow?.consentEpoch ?? savedTurn?.consentEpoch ?? 0;
+            const expectedAdultEpoch =
+              outboxRow?.adultConsentEpoch ?? savedTurn?.adultConsentEpoch ?? 0;
             if (
               curCore?.currentAction !== "grant" ||
-              curAdult?.currentAction !== "grant"
+              curAdult?.currentAction !== "grant" ||
+              (expectedCoreEpoch > 0 && curCore.epoch !== expectedCoreEpoch) ||
+              (expectedAdultEpoch > 0 && curAdult.epoch !== expectedAdultEpoch)
             ) {
               allowed = false;
             }
@@ -389,7 +405,10 @@ export async function handleAtumBotUpdate(
         }
 
         if (!allowed) {
-          if (outboxRow && outboxRow.status === "pending") {
+          if (
+            outboxRow &&
+            (outboxRow.status === "pending" || outboxRow.status === "sending")
+          ) {
             const blockedRow = await repo.updateOutboxDelivery({
               ...outboxRow,
               status: "blocked_stale_epoch",

@@ -1107,10 +1107,12 @@ export async function executePrivateVerifiedTurn(
         linkEpoch: turn.linkEpoch,
         bindingRevision: turn.bindingRevision,
         consentEpoch: turn.consentEpoch,
+        adultConsentEpoch: adultEpoch,
         payload: { messageId, text: canonicalText },
         status: deliveredToSurface ? "pending" : "blocked_stale_epoch",
         attempts: 0,
         createdAt: now,
+        updatedAt: now,
         deliveredAt: null,
       });
     }

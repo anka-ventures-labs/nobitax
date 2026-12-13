@@ -50,6 +50,7 @@ export interface CommerceOperationClaimRecord {
   status: "claimed" | "settled" | "compensated";
   output?: unknown;
   receipt?: unknown;
+  updatedAt?: string;
 }
 
 interface CommerceStoreState {
@@ -466,6 +467,80 @@ export async function getCommerceClaimAsync(
     status: r.status,
     output: r.output_json ?? undefined,
     receipt: r.receipt_json ?? undefined,
+    updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
+  };
+}
+
+const DEFAULT_COMMERCE_CLAIM_STALE_MS = 60_000;
+
+/**
+ * Atomically acquire a commerce operation claim.
+ * - Inserts a new `claimed` row when absent.
+ * - Reclaims a stale `claimed` row (older than `staleAfterMs`) so process exits never strand payment confirmations.
+ * - Never overwrites a `settled` row or an active in-flight `claimed` row.
+ */
+export async function tryAcquireCommerceClaimAsync(
+  operationKey: string,
+  accountId: string | null,
+  repo?: NobitaxRepository,
+  staleAfterMs = DEFAULT_COMMERCE_CLAIM_STALE_MS,
+): Promise<
+  | { kind: "acquired" }
+  | { kind: "settled"; record: CommerceOperationClaimRecord }
+  | { kind: "busy"; record: CommerceOperationClaimRecord }
+> {
+  const pg = resolvePgExecutor(repo);
+  if (!pg) {
+    const existing = getCommerceClaim(operationKey);
+    if (existing?.status === "settled") {
+      return { kind: "settled", record: existing };
+    }
+    if (existing?.status === "claimed") {
+      const updatedMs = existing.updatedAt ? Date.parse(existing.updatedAt) : Date.now();
+      const isStale =
+        Number.isFinite(updatedMs) && Date.now() - updatedMs >= staleAfterMs;
+      if (!isStale) {
+        return { kind: "busy", record: existing };
+      }
+    }
+    setCommerceClaim({
+      operationKey,
+      accountId,
+      status: "claimed",
+      updatedAt: new Date().toISOString(),
+    });
+    return { kind: "acquired" };
+  }
+
+  const res = await pg.query(
+    `INSERT INTO commerce_operation_claims
+      (operation_key, account_id, status, updated_at)
+     VALUES ($1, $2, 'claimed', NOW())
+     ON CONFLICT (operation_key) DO UPDATE SET
+       account_id = COALESCE(EXCLUDED.account_id, commerce_operation_claims.account_id),
+       status = 'claimed',
+       updated_at = NOW()
+     WHERE commerce_operation_claims.status = 'claimed'
+       AND commerce_operation_claims.updated_at < NOW() - ($3 * INTERVAL '1 millisecond')
+     RETURNING operation_key`,
+    [operationKey, accountId, staleAfterMs],
+  );
+
+  if ((res.rowCount ?? res.rows.length) > 0) {
+    return { kind: "acquired" };
+  }
+
+  const current = await getCommerceClaimAsync(operationKey, repo);
+  if (current?.status === "settled") {
+    return { kind: "settled", record: current };
+  }
+  return {
+    kind: "busy",
+    record: current ?? {
+      operationKey,
+      accountId,
+      status: "claimed",
+    },
   };
 }
 

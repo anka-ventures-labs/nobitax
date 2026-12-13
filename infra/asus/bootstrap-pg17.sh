@@ -112,35 +112,51 @@ chmod 700 "$PGSOCK" "$VAULT_DIR" \
   "$VAULT_DIR/packs" \
   "$VAULT_DIR/exports"
 
-# Preserve existing password on re-runs; otherwise generate a URL-safe random secret.
-PG_PASS=""
-WORKER_HMAC_SECRET=""
-if [[ -f "$ENV_FILE" ]]; then
-  PG_PASS="$(awk -F= '/^PGPASSWORD=/{sub(/^[^=]*=/, ""); print; exit}' "$ENV_FILE" | tr -d '\r\n')"
-  WORKER_HMAC_SECRET="$(awk -F= '/^NOBITAX_WORKER_HMAC_SECRET=/{sub(/^[^=]*=/, ""); print; exit}' "$ENV_FILE" | tr -d '\r\n')"
-fi
+# Helper: generate a cryptographically strong hex secret (bytes * 2 hex chars).
+gen_secret() {
+  local bytes="${1:-32}"
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex "$bytes"
+  else
+    python3 -c "import secrets; print(secrets.token_hex(${bytes}))"
+  fi
+}
+
+# Helper: read an existing env var value from $ENV_FILE if present.
+read_existing_env() {
+  local key="$1"
+  if [[ -f "$ENV_FILE" ]]; then
+    awk -F= -v k="$key" '$1 == k {sub(/^[^=]*=/, ""); print; exit}' "$ENV_FILE" | tr -d '\r\n'
+  fi
+}
+
+# Preserve existing secrets on re-runs; otherwise generate URL-safe random secrets (stored only in .env.dev mode 600).
+PG_PASS="$(read_existing_env PGPASSWORD)"
+WORKER_HMAC_SECRET="$(read_existing_env NOBITAX_WORKER_HMAC_SECRET)"
+SESSION_SECRET="$(read_existing_env NOBITAX_SESSION_SECRET)"
+STORAGE_SIGNING_KEY="$(read_existing_env NOBITAX_STORAGE_SIGNING_KEY)"
+OPERATOR_TOKEN="$(read_existing_env NOBITAX_OPERATOR_TOKEN)"
+PAYOS_CHECKSUM_KEY_VAL="$(read_existing_env PAYOS_CHECKSUM_KEY)"
+DEV_AUTH_VAL="$(read_existing_env NOBITAX_DEV_AUTH)"
+DEV_PAYOS_MOCK_VAL="$(read_existing_env NOBITAX_DEV_PAYOS_MOCK)"
 
 if [[ -z "$PG_PASS" ]]; then
-  if command -v openssl >/dev/null 2>&1; then
-    PG_PASS="$(openssl rand -hex 24)"
-  else
-    PG_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
-  fi
+  PG_PASS="$(gen_secret 24)"
   echo "[bootstrap-pg17] Generated new PostgreSQL password (stored only in ${ENV_FILE}, mode 600)."
 else
   echo "[bootstrap-pg17] Preserving existing PostgreSQL password from ${ENV_FILE}."
 fi
 
 if [[ -z "$WORKER_HMAC_SECRET" ]]; then
-  if command -v openssl >/dev/null 2>&1; then
-    WORKER_HMAC_SECRET="$(openssl rand -hex 32)"
-  else
-    WORKER_HMAC_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-  fi
+  WORKER_HMAC_SECRET="$(gen_secret 32)"
   echo "[bootstrap-pg17] Generated new NOBITAX_WORKER_HMAC_SECRET (stored only in ${ENV_FILE}, mode 600)."
-else
-  echo "[bootstrap-pg17] Preserving existing NOBITAX_WORKER_HMAC_SECRET from ${ENV_FILE}."
 fi
+[[ -z "$SESSION_SECRET" ]] && SESSION_SECRET="$(gen_secret 32)"
+[[ -z "$STORAGE_SIGNING_KEY" ]] && STORAGE_SIGNING_KEY="$(gen_secret 32)"
+[[ -z "$OPERATOR_TOKEN" ]] && OPERATOR_TOKEN="$(gen_secret 24)"
+[[ -z "$PAYOS_CHECKSUM_KEY_VAL" ]] && PAYOS_CHECKSUM_KEY_VAL="$(gen_secret 24)"
+[[ -z "$DEV_AUTH_VAL" ]] && DEV_AUTH_VAL="1"
+[[ -z "$DEV_PAYOS_MOCK_VAL" ]] && DEV_PAYOS_MOCK_VAL="1"
 
 # Detect active LAN and Tailscale IPs so listen_addresses never fails if an interface is down.
 LISTEN_LIST="127.0.0.1"
@@ -183,11 +199,17 @@ write_env_file() {
     printf 'WORKER_URL=http://127.0.0.1:%s\n' "$WORKER_PORT"
     printf 'NOBITAX_WORKER_URL=http://127.0.0.1:%s\n' "$WORKER_PORT"
     printf 'NOBITAX_WORKER_HMAC_SECRET=%s\n' "$WORKER_HMAC_SECRET"
+    printf 'NOBITAX_SESSION_SECRET=%s\n' "$SESSION_SECRET"
+    printf 'NOBITAX_STORAGE_SIGNING_KEY=%s\n' "$STORAGE_SIGNING_KEY"
+    printf 'NOBITAX_OPERATOR_TOKEN=%s\n' "$OPERATOR_TOKEN"
+    printf 'PAYOS_CHECKSUM_KEY=%s\n' "$PAYOS_CHECKSUM_KEY_VAL"
+    printf 'NOBITAX_DEV_AUTH=%s\n' "$DEV_AUTH_VAL"
+    printf 'NOBITAX_DEV_PAYOS_MOCK=%s\n' "$DEV_PAYOS_MOCK_VAL"
   } > "$tmp_env"
 
   # Preserve any extra user-added variables from a previous .env.dev (e.g. API keys).
   if [[ -f "$ENV_FILE" ]]; then
-    grep -Ev '^(#|$|NOBITAX_ENV=|NOBITAX_HOME=|NOBITAX_VAULT_DIR=|PGHOST=|PGPORT=|PGDATABASE=|PGUSER=|PGPASSWORD=|DATABASE_URL=|APP_HOST=|APP_PORT=|NEXT_PUBLIC_APP_URL=|WORKER_HOST=|WORKER_PORT=|WORKER_URL=|NOBITAX_WORKER_URL=|NOBITAX_WORKER_HMAC_SECRET=)' "$ENV_FILE" >> "$tmp_env" || true
+    grep -Ev '^(#|$|NOBITAX_ENV=|NOBITAX_HOME=|NOBITAX_VAULT_DIR=|PGHOST=|PGPORT=|PGDATABASE=|PGUSER=|PGPASSWORD=|DATABASE_URL=|APP_HOST=|APP_PORT=|NEXT_PUBLIC_APP_URL=|WORKER_HOST=|WORKER_PORT=|WORKER_URL=|NOBITAX_WORKER_URL=|NOBITAX_WORKER_HMAC_SECRET=|NOBITAX_SESSION_SECRET=|NOBITAX_STORAGE_SIGNING_KEY=|NOBITAX_OPERATOR_TOKEN=|PAYOS_CHECKSUM_KEY=|NOBITAX_DEV_AUTH=|NOBITAX_DEV_PAYOS_MOCK=)' "$ENV_FILE" >> "$tmp_env" || true
   fi
 
   mv "$tmp_env" "$ENV_FILE"
