@@ -1,0 +1,473 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
+import { ArticleDrawer } from "../ArticleDrawer";
+import { ChatPlusMenu } from "../ChatPlusMenu";
+import { GlassesMark } from "../GlassesMark";
+import { Icon } from "../Icon";
+import { ReplyText } from "../ReplyText";
+import { useShell } from "../ShellContext";
+import { ApiError, sendChat, type ChatCitation } from "../client/api";
+import { readQueryParam } from "../client/hooks";
+import { DRAFT_UI, fill, type PlusMenuAction } from "../copy/ui-copy";
+import { newRequestKey } from "../format";
+
+type Refusal = "starter_exhausted" | "consent_required" | "no_active_entity" | "other";
+
+interface ChatItem {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  requestKey?: string;
+  state?: "pending" | "failed" | "done";
+  pills?: string[];
+  citations?: ChatCitation[];
+  refusal?: Refusal;
+  retrying?: boolean;
+}
+
+const RISK_STARTER = CHAT_COPY.starterChips[0];
+const UPLOAD_STARTER_ID = "starter_upload_docs";
+const STARTER_TOTAL = 5;
+
+/** Live status pills shown while the private-verified turn runs (completion-only, no draft bytes). */
+function expectedPills(text: string): string[] {
+  const t = text.toLowerCase();
+  const p = CHAT_COPY.statusPills;
+  if (t.includes("rủi ro") || t.includes("phạt")) return [p.quickSnapshot, p.legalSearch, p.citationCheck];
+  if (t.includes("mst") || t.includes("mã số thuế")) return [p.publicSearch, p.legalSearch];
+  if (t.includes("sao kê") || t.includes("chứng từ")) return [p.completeness, p.legalSearch, p.citationCheck];
+  return [p.legalSearch, p.citationCheck];
+}
+
+export function ChatScreen() {
+  const router = useRouter();
+  const { session, activeEntity, entityEpoch, setEntityMenuOpen } = useShell();
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const [pillStep, setPillStep] = useState(0);
+  const [starterRemaining, setStarterRemaining] = useState<number | null>(null);
+  const [citation, setCitation] = useState<ChatCitation | null>(null);
+  const [switchNote, setSwitchNote] = useState<string | null>(null);
+  const [dockHeight, setDockHeight] = useState(200);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const epochRef = useRef(entityEpoch);
+  const commerceFree = Boolean(session?.session.commerceFree);
+
+  // Entity switch → fresh thread (the server already started a fresh conversation context).
+  useEffect(() => {
+    if (epochRef.current === entityEpoch) return;
+    epochRef.current = entityEpoch;
+    setItems([]);
+    setPending(false);
+    setSwitchNote(activeEntity ? fill(DRAFT_UI.entitySwitched, { name: activeEntity.customName }) : null);
+  }, [entityEpoch, activeEntity]);
+
+  // Deep links from other screens prefill (never auto-send — a turn may consume a starter message).
+  useEffect(() => {
+    const starter = readQueryParam("starter");
+    const q = readQueryParam("q");
+    const chip = CHAT_COPY.starterChips.find((c) => c.id === starter);
+    const text = chip?.text ?? q;
+    if (text) {
+      setDraft(text);
+      window.history.replaceState(null, "", "/chat");
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = dockRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setDockHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [items, pending, dockHeight]);
+
+  useEffect(() => {
+    if (!pending) return;
+    setPillStep(0);
+    const timer = setInterval(() => setPillStep((s) => s + 1), 1400);
+    return () => clearInterval(timer);
+  }, [pending]);
+
+  // auto-grow composer
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft]);
+
+  const runTurn = useCallback(
+    async (text: string, requestKey: string, assistantId: string) => {
+      setPending(true);
+      try {
+        const res = await sendChat({ message: text, requestKey, locale: "vi" });
+        setStarterRemaining(res.starterRemaining);
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === assistantId
+              ? {
+                  ...it,
+                  text: res.text,
+                  state: "done",
+                  pills: res.statusPills,
+                  citations: res.citations,
+                  retrying: false,
+                }
+              : it,
+          ),
+        );
+      } catch (err) {
+        const api = err instanceof ApiError ? err : null;
+        if (api && typeof api.body.starterRemaining === "number") {
+          setStarterRemaining(api.body.starterRemaining);
+        }
+        const refusal: Refusal | null =
+          api?.code === "starter_exhausted"
+            ? "starter_exhausted"
+            : api?.code === "consent_required"
+              ? "consent_required"
+              : api?.code === "no_active_entity"
+                ? "no_active_entity"
+                : api && api.status >= 400 && api.status < 500 && api.status !== 408
+                  ? "other"
+                  : null;
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === assistantId
+              ? refusal
+                ? { ...it, state: "done", refusal, text: api?.message ?? "", retrying: false }
+                : { ...it, state: "failed", text: DRAFT_UI.genericError, retrying: false }
+              : it,
+          ),
+        );
+      } finally {
+        setPending(false);
+      }
+    },
+    [],
+  );
+
+  const send = useCallback(
+    (raw: string) => {
+      const text = raw.trim();
+      if (!text || pending) return;
+      const requestKey = newRequestKey();
+      const userId = `u_${requestKey}`;
+      const assistantId = `a_${requestKey}`;
+      setSwitchNote(null);
+      setItems((prev) => [
+        ...prev,
+        { id: userId, role: "user", text },
+        {
+          id: assistantId,
+          role: "assistant",
+          text: "",
+          requestKey,
+          state: "pending",
+          pills: expectedPills(text),
+        },
+      ]);
+      setDraft("");
+      void runTurn(text, requestKey, assistantId);
+    },
+    [pending, runTurn],
+  );
+
+  /** Retry with the SAME request key → the executor replays the committed turn without re-debiting. */
+  const retry = useCallback(
+    (assistantId: string) => {
+      const idx = items.findIndex((it) => it.id === assistantId);
+      const userItem = idx > 0 ? items[idx - 1] : null;
+      const target = items[idx];
+      if (!userItem || !target?.requestKey || pending) return;
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === assistantId
+            ? { ...it, state: "pending", retrying: true, pills: [CHAT_COPY.replayRecovery] }
+            : it,
+        ),
+      );
+      void runTurn(userItem.text, target.requestKey, assistantId);
+    },
+    [items, pending, runTurn],
+  );
+
+  const onPlus = (action: PlusMenuAction) => {
+    if (action === "upload") router.push("/tai-lieu");
+    else if (action === "switch") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setEntityMenuOpen(true);
+    } else if (action === "risk") send(RISK_STARTER.text);
+    else if (action === "mst") {
+      setDraft(DRAFT_UI.mstPrefill);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
+  const hasUserTurns = items.some((it) => it.role === "user");
+  const quotaText =
+    starterRemaining === null
+      ? CHAT_COPY.starterAllowanceLabel
+      : `${CHAT_COPY.starterAllowanceLabel} · ${fill(DRAFT_UI.starterRemaining, {
+          n: Math.max(0, Math.min(STARTER_TOTAL, starterRemaining)),
+        })}`;
+
+  return (
+    <>
+      <main
+        className="mx-auto w-full px-3.5"
+        style={{
+          maxWidth: 760,
+          paddingTop: "calc(max(10px, env(safe-area-inset-top)) + 64px)",
+          paddingBottom: dockHeight + 24,
+        }}
+        aria-live="polite"
+        aria-busy={pending}
+      >
+        <div className="nx-cap my-1 text-center" style={{ color: "var(--tx3)" }}>
+          {DRAFT_UI.today}
+        </div>
+
+        {switchNote ? (
+          <div className="nx-banner info my-3" role="status">
+            <Icon name="refresh" />
+            <span>{switchNote}</span>
+          </div>
+        ) : null}
+
+        <div className="nx-msg">
+          <div className="nx-av" aria-hidden>
+            <GlassesMark width={20} />
+          </div>
+          <div className="col">
+            <div className="nx-bub">{CHAT_COPY.welcome.vi}</div>
+          </div>
+        </div>
+
+        {items.map((it) =>
+          it.role === "user" ? (
+            <div key={it.id} className="nx-msg me">
+              <div className="nx-bub">{it.text}</div>
+            </div>
+          ) : (
+            <div key={it.id} className="nx-msg">
+              <div className="nx-av" aria-hidden>
+                <GlassesMark width={20} />
+              </div>
+              <div className="col">
+                {it.state === "pending" ? (
+                  <div className="flex flex-col gap-1.5">
+                    {(it.pills ?? [])
+                      .slice(0, it.retrying ? 1 : Math.min((it.pills ?? []).length, pillStep + 1))
+                      .map((pill, pi, arr) => {
+                        const active = pi === arr.length - 1;
+                        return (
+                          <span key={pill} className={`nx-tool${active ? "" : " done"}`}>
+                            {active ? (
+                              <span className="nx-spin" aria-hidden />
+                            ) : (
+                              <Icon name="check" size="sm" className="text-[var(--okT)]" />
+                            )}
+                            {pill}
+                          </span>
+                        );
+                      })}
+                  </div>
+                ) : null}
+
+                {it.state === "done" && !it.refusal ? (
+                  <>
+                    {it.pills && it.pills.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {it.pills.map((pill) => (
+                          <span key={pill} className="nx-tool done">
+                            <Icon name="check" size="sm" className="text-[var(--okT)]" />
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="nx-bub">
+                      <ReplyText text={it.text} citations={it.citations} onCite={setCitation} />
+                    </div>
+                  </>
+                ) : null}
+
+                {it.state === "done" && it.refusal ? (
+                  <RefusalCard refusal={it.refusal} message={it.text} commerceFree={commerceFree} />
+                ) : null}
+
+                {it.state === "failed" ? (
+                  <div className="nx-acard" role="alert">
+                    <div className="flex items-start gap-2" style={{ color: "var(--rT)" }}>
+                      <Icon name="warning-circle" />
+                      <span className="s" style={{ marginTop: 0, color: "var(--tx)" }}>
+                        {it.text}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="nx-btn nx-btn-o sm mt-3"
+                      disabled={pending}
+                      onClick={() => retry(it.id)}
+                    >
+                      <Icon name="refresh" size="sm" />
+                      {DRAFT_UI.waitingRetry}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ),
+        )}
+        <div ref={endRef} />
+      </main>
+
+      <div className="nx-dock" ref={dockRef}>
+        <div className="nx-dock-inner">
+          {!commerceFree ? (
+            <span className="nx-quota tabular-nums">
+              <Icon name="info" size="sm" />
+              {quotaText}
+            </span>
+          ) : null}
+
+          {!hasUserTurns ? (
+            <div className="nx-starters" role="group" aria-label={CHAT_COPY.starterStripLabel}>
+              <span className="lbl0">{CHAT_COPY.starterStripLabel}</span>
+              {CHAT_COPY.starterChips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className="nx-chip"
+                  disabled={pending}
+                  onClick={() => (chip.id === UPLOAD_STARTER_ID ? router.push("/tai-lieu") : send(chip.text))}
+                >
+                  <Icon name={chip.icon} size="sm" />
+                  {chip.text}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <form
+            className="flex items-end gap-2.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(draft);
+            }}
+          >
+            <ChatPlusMenu onAction={onPlus} disabled={pending} />
+            <div className="nx-cmp">
+              <label htmlFor="nx-composer" className="sr-only-x">
+                {CHAT_COPY.composerPlaceholder}
+              </label>
+              <textarea
+                id="nx-composer"
+                ref={inputRef}
+                rows={1}
+                value={draft}
+                maxLength={8000}
+                placeholder={CHAT_COPY.composerPlaceholder}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send(draft);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="nx-act ghost"
+                aria-label={DRAFT_UI.attachLabel}
+                onClick={() => router.push("/tai-lieu")}
+              >
+                <Icon name="paperclip" />
+              </button>
+              <button
+                type="submit"
+                className="nx-act"
+                aria-label={DRAFT_UI.sendLabel}
+                disabled={pending || !draft.trim()}
+              >
+                {pending ? <span className="nx-spin" style={{ borderTopColor: "#fff" }} aria-hidden /> : <Icon name="send" size="sm" />}
+              </button>
+            </div>
+          </form>
+          <p className="nx-foot-note">{CHAT_COPY.composerFooter}</p>
+        </div>
+      </div>
+
+      <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
+    </>
+  );
+}
+
+function RefusalCard({
+  refusal,
+  message,
+  commerceFree,
+}: {
+  refusal: Refusal;
+  message: string;
+  commerceFree: boolean;
+}) {
+  if (refusal === "starter_exhausted") {
+    return (
+      <div className="nx-acard">
+        <div className="nx-eyebrow">{CHAT_COPY.starterAllowanceLabel}</div>
+        <div className="t">{commerceFree ? CHAT_COPY.commerceFreeReaderCard : CHAT_COPY.outOfStarterHeading}</div>
+        {!commerceFree ? (
+          <Link href="/chinh-sach/chinh-sach-ve-gia" className="nx-btn nx-btn-p block sm mt-3">
+            {DRAFT_UI.pricingLink}
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
+  if (refusal === "consent_required") {
+    return (
+      <div className="nx-acard">
+        <div className="t">{CONSENT_COPY.vi.title}</div>
+        <div className="s">{CONSENT_COPY.vi.subtitle}</div>
+        <Link href="/" className="nx-btn nx-btn-p block sm mt-3">
+          {CONSENT_COPY.vi.primaryCta}
+        </Link>
+      </div>
+    );
+  }
+  if (refusal === "no_active_entity") {
+    return (
+      <div className="nx-acard">
+        <div className="t">{DRAFT_UI.noEntityTitle}</div>
+        <Link href="/kho-ho-so?tab=entities&add=1" className="nx-btn nx-btn-p block sm mt-3">
+          {DRAFT_UI.noEntityCta}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="nx-acard">
+      <div className="flex items-start gap-2">
+        <Icon name="info" />
+        <span className="s" style={{ marginTop: 0 }}>
+          {message || CHAT_COPY.honestFallbackVi}
+        </span>
+      </div>
+    </div>
+  );
+}
