@@ -69,6 +69,15 @@ export interface Lc2PipelineOutput {
   mode: "openrouter" | "deterministic_offline";
 }
 
+export class ConsentWithdrawnMidTurnError extends Error {
+  readonly code = "stale_consent_epoch" as const;
+
+  constructor(message = "Baseline consent withdrawn before outbound model dispatch.") {
+    super(message);
+    this.name = "ConsentWithdrawnMidTurnError";
+  }
+}
+
 export interface Lc2PipelineInput {
   userText: string;
   history: Array<{ role: "user" | "assistant"; content: string }>;
@@ -78,6 +87,7 @@ export interface Lc2PipelineInput {
   locale: CopyLocale;
   repo: NobitaxRepository;
   signal?: AbortSignal;
+  checkConsentStillCurrent?: () => Promise<boolean>;
   resolveDeliverableStatus?: ToolExecutionContext["resolveDeliverableStatus"];
 }
 
@@ -791,6 +801,9 @@ export async function runLc2WriterPipeline(
   if (input.signal?.aborted) {
     throw new Error("turn_aborted");
   }
+  if (input.checkConsentStillCurrent && !(await input.checkConsentStillCurrent())) {
+    throw new ConsentWithdrawnMidTurnError();
+  }
   const jevHint = classifyIntentDeterministically(input.userText);
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const offlineForced = process.env.NOBITAX_OFFLINE_MODE === "1";
@@ -833,6 +846,12 @@ export async function runLc2WriterPipeline(
   for (let step = 0; step < 4; step += 1) {
     if (input.signal?.aborted) {
       throw new Error("turn_aborted");
+    }
+    if (
+      input.checkConsentStillCurrent &&
+      !(await input.checkConsentStillCurrent())
+    ) {
+      throw new ConsentWithdrawnMidTurnError();
     }
     const reqPayload = buildOpenRouterRequestConfig({
       model: writerModel,
@@ -911,9 +930,16 @@ export async function runLc2Localizer(params: {
   draftVi: string;
   locale: CopyLocale;
   signal?: AbortSignal;
+  checkConsentStillCurrent?: () => Promise<boolean>;
 }): Promise<string> {
   if (params.signal?.aborted) {
     throw new Error("turn_aborted");
+  }
+  if (
+    params.checkConsentStillCurrent &&
+    !(await params.checkConsentStillCurrent())
+  ) {
+    throw new ConsentWithdrawnMidTurnError();
   }
   if (params.locale === "vi") {
     return params.draftVi;
@@ -948,6 +974,12 @@ export async function runLc2Localizer(params: {
       { role: "user", content: params.draftVi },
     ],
   });
+  if (
+    params.checkConsentStillCurrent &&
+    !(await params.checkConsentStillCurrent())
+  ) {
+    throw new ConsentWithdrawnMidTurnError();
+  }
   const resp = await callOpenRouterApi(reqPayload, apiKey, params.signal);
   return (resp.choices?.[0]?.message?.content ?? "").trim();
 }

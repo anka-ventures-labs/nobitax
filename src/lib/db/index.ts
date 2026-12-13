@@ -1,5 +1,9 @@
 import { MemoryNobitaxRepository } from "./memory-repo";
-import { PgNobitaxRepository } from "./pg-repo";
+import {
+  getActivePgTxClient,
+  PgNobitaxRepository,
+  type PgQueryExecutor,
+} from "./pg-repo";
 import type { NobitaxRepository } from "./types";
 
 declare global {
@@ -24,6 +28,26 @@ export function getRepository(): NobitaxRepository {
   return repo;
 }
 
+export function resolvePgExecutor(
+  repo?: NobitaxRepository,
+): PgQueryExecutor | null {
+  if (repo) {
+    if (repo instanceof PgNobitaxRepository) {
+      return repo;
+    }
+    return null;
+  }
+  const txClient = getActivePgTxClient();
+  if (txClient) {
+    return txClient;
+  }
+  const activeRepo = getRepository();
+  if (activeRepo instanceof PgNobitaxRepository) {
+    return activeRepo;
+  }
+  return null;
+}
+
 export function setRepository(repo: NobitaxRepository): void {
   globalThis.__nobitaxRepository = repo;
 }
@@ -41,4 +65,8 @@ export {
   MemoryNobitaxRepository,
   UniqueConstraintError,
 } from "./memory-repo";
-export { PgNobitaxRepository } from "./pg-repo";
+export {
+  getActivePgTxClient,
+  PgNobitaxRepository,
+  type PgQueryExecutor,
+} from "./pg-repo";

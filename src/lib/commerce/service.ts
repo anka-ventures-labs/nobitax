@@ -15,22 +15,22 @@ import {
   type ResolvedPriceResult,
 } from "./catalog";
 import {
-  getAccountPaidBalance,
-  grantMessagesOnce,
+  getAccountPaidBalanceAsync,
+  grantMessagesOnceAsync,
   type AccountPaidBalance,
 } from "./ledger";
 import {
-  deleteCommerceClaim,
-  findEntitlementByPurchaseId,
-  findPurchaseById,
-  findPurchaseByOrderCode,
-  getCommerceClaim,
-  listAccountPaidSkus,
-  nextPayosOrderCode,
-  recordWebhookReceiptHash,
-  saveEntitlement,
-  savePurchase,
-  setCommerceClaim,
+  deleteCommerceClaimAsync,
+  findEntitlementByPurchaseIdAsync,
+  findPurchaseByIdAsync,
+  findPurchaseByOrderCodeAsync,
+  getCommerceClaimAsync,
+  listAccountPaidSkusAsync,
+  nextPayosOrderCodeAsync,
+  recordWebhookReceiptHashAsync,
+  saveEntitlementAsync,
+  savePurchaseAsync,
+  setCommerceClaimAsync,
   type EntitlementRecord,
   type PurchaseRecord,
 } from "./store";
@@ -83,7 +83,7 @@ export async function buildCatalogForAccount(
   },
   repo: NobitaxRepository = getRepository(),
 ): Promise<CatalogResponseView> {
-  const paidBalance = getAccountPaidBalance(input.accountId);
+  const paidBalance = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
   if (input.commerceFree) {
     return {
       commerceFree: true,
@@ -104,7 +104,7 @@ export async function buildCatalogForAccount(
 
   const evaluated = entity ? await evaluateEntityEvidence(entity, repo) : null;
   const intakeState = entity ? getOrCreateEntityIntakeState(entity) : null;
-  const lookupPaid = async () => listAccountPaidSkus(input.accountId);
+  const lookupPaid = async () => listAccountPaidSkusAsync(input.accountId, repo);
 
   const items: CatalogItemView[] = [];
   let firstTimeOfferAvailable = false;
@@ -234,6 +234,7 @@ export interface CheckoutRefusal {
     | "needs_business_entity"
     | "entity_type"
     | "rule_under_review"
+    | "idempotency_key_conflict"
     | "unknown_sku";
   httpStatus: number;
   message: string;
@@ -258,6 +259,8 @@ export type CreateCheckoutResult =
  * - Reader / commerce-free surface -> `403 commerce_free_surface`
  * - Server-side SKU eligibility (`F1.5-08`) -> `422`
  * - Server-side intake-first completeness gate (`F1.5-09`) -> `422 evidence_incomplete` (zero purchase created!)
+ * - Sol R2: Idempotency key strictly scoped to `(account_id, idempotency_key)` with full ownership,
+ *   commerce-free, SKU, eligibility, and current evidence completeness verification BEFORE replay!
  */
 export async function createCheckout(
   input: CreateCheckoutInput,
@@ -283,22 +286,6 @@ export async function createCheckout(
     CheckoutRefusal
   > = {
     async claim({ request }) {
-      const opKey = `checkout:${idempKey}`;
-      const existing = getCommerceClaim(opKey);
-      if (existing?.status === "settled" && existing.output && existing.receipt) {
-        return {
-          kind: "replay",
-          saved: {
-            kind: "settled",
-            output: existing.output as PurchaseRecord,
-            receipt: existing.receipt as { purchaseId: string },
-          },
-        };
-      }
-      if (existing?.status === "claimed") {
-        return { kind: "busy" };
-      }
-
       const cfg = PRODUCT_CATALOG[request.sku];
       if (!cfg) {
         return {
@@ -335,12 +322,16 @@ export async function createCheckout(
         };
       }
 
+      // Scope checkout idempotency strictly to (account_id, idempotency_key)
+      const opKey = `checkout:${request.accountId}:${idempKey}`;
+
       return repo.withAccountLock(request.accountId, async () => {
         let entityId: string | null = null;
         let taxYear: number | null = null;
         let evidenceRevision: number | null = null;
         let evidenceSnapshotHash: string | null = null;
 
+        // Verify current commerce eligibility & evidence completeness BEFORE replaying or creating!
         if (cfg.kind === "anchor") {
           const entity = request.entityId
             ? await repo.findTaxEntityById(request.accountId, request.entityId)
@@ -396,11 +387,49 @@ export async function createCheckout(
           evidenceSnapshotHash = evaluated.evidenceSnapshotHash;
         }
 
+        const existing = await getCommerceClaimAsync(opKey, repo);
+        if (existing?.status === "settled" && existing.output && existing.receipt) {
+          const savedPurchase = existing.output as PurchaseRecord;
+          if (
+            savedPurchase.accountId !== request.accountId ||
+            savedPurchase.sku !== request.sku ||
+            (request.entityId && savedPurchase.entityId !== request.entityId)
+          ) {
+            return {
+              kind: "refused" as const,
+              reason: {
+                code: "idempotency_key_conflict" as const,
+                httpStatus: 409,
+                message:
+                  "Idempotency key was already used for a different SKU or entity.",
+              },
+            };
+          }
+          return {
+            kind: "replay" as const,
+            saved: {
+              kind: "settled" as const,
+              output: savedPurchase,
+              receipt: existing.receipt as { purchaseId: string },
+            },
+          };
+        }
+        if (existing?.status === "claimed") {
+          return { kind: "busy" as const };
+        }
+
         const resolvedPrice = await resolvePurchasePrice(request.sku, async () =>
-          listAccountPaidSkus(request.accountId),
+          listAccountPaidSkusAsync(request.accountId, repo),
         );
 
-        setCommerceClaim({ operationKey: opKey, status: "claimed" });
+        await setCommerceClaimAsync(
+          {
+            operationKey: opKey,
+            accountId: request.accountId,
+            status: "claimed",
+          },
+          repo,
+        );
         return {
           kind: "acquired" as const,
           claim: {
@@ -416,7 +445,7 @@ export async function createCheckout(
     },
 
     async execute({ request, claim }) {
-      const orderCode = nextPayosOrderCode();
+      const orderCode = await nextPayosOrderCodeAsync(repo);
       const now = Date.now();
       const purchaseId = `pur_${randomUUID()}`;
       const transferNote = `NOBITAX ${orderCode}`;
@@ -446,23 +475,27 @@ export async function createCheckout(
     },
 
     async persist({ output }) {
-      savePurchase(output);
+      await savePurchaseAsync(output, repo);
       return { kind: "persisted" };
     },
 
     async settle({ claim, output }) {
       const receipt = { purchaseId: output.id };
-      setCommerceClaim({
-        operationKey: claim.operationKey,
-        status: "settled",
-        output,
-        receipt,
-      });
+      await setCommerceClaimAsync(
+        {
+          operationKey: claim.operationKey,
+          accountId: output.accountId,
+          status: "settled",
+          output,
+          receipt,
+        },
+        repo,
+      );
       return { kind: "settled", receipt };
     },
 
     async compensate({ claim }) {
-      deleteCommerceClaim(claim.operationKey);
+      await deleteCommerceClaimAsync(claim.operationKey, repo);
       return { kind: "compensated" };
     },
   };
@@ -489,16 +522,42 @@ export async function createCheckout(
   };
 }
 
-// ===== PayOS HMAC-SHA256 Signing & Verification =====
+// ===== PayOS HMAC-SHA256 Signing & Verification (Fail-Closed outside tests!) =====
+
+export class PayosUnconfiguredError extends Error {
+  readonly code = "payos_unconfigured" as const;
+  readonly httpStatus = 503 as const;
+
+  constructor(message = "PAYOS_CHECKSUM_KEY is not configured.") {
+    super(message);
+    this.name = "PayosUnconfiguredError";
+  }
+}
+
+export function resolvePayosChecksumKey(): string | null {
+  const configured = process.env.PAYOS_CHECKSUM_KEY?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "test") {
+    return "dev-payos-checksum-key";
+  }
+  return null;
+}
 
 export function getPayosChecksumKey(): string {
-  return process.env.PAYOS_CHECKSUM_KEY?.trim() || "dev-payos-checksum-key";
+  const key = resolvePayosChecksumKey();
+  if (!key) {
+    throw new PayosUnconfiguredError();
+  }
+  return key;
 }
 
 export function computePayosWebhookSignature(
   data: Record<string, unknown>,
-  checksumKey: string = getPayosChecksumKey(),
+  checksumKey?: string,
 ): string {
+  const resolvedKey = checksumKey?.trim() || getPayosChecksumKey();
   const sortedKeys = Object.keys(data).sort();
   const canonical = sortedKeys
     .map((k) => {
@@ -512,18 +571,22 @@ export function computePayosWebhookSignature(
       return `${k}=${str}`;
     })
     .join("&");
-  return createHmac("sha256", checksumKey).update(canonical).digest("hex");
+  return createHmac("sha256", resolvedKey).update(canonical).digest("hex");
 }
 
 export function verifyPayosWebhookSignature(
   data: Record<string, unknown>,
   providedSignature: string,
-  checksumKey: string = getPayosChecksumKey(),
+  checksumKey?: string,
 ): boolean {
+  const resolvedKey = checksumKey?.trim() || resolvePayosChecksumKey();
+  if (!resolvedKey) {
+    return false;
+  }
   if (!providedSignature || !/^[0-9a-f]{64}$/i.test(providedSignature.trim())) {
     return false;
   }
-  const expected = computePayosWebhookSignature(data, checksumKey);
+  const expected = computePayosWebhookSignature(data, resolvedKey);
   const a = Buffer.from(providedSignature.trim().toLowerCase(), "utf8");
   const b = Buffer.from(expected.toLowerCase(), "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
@@ -563,9 +626,9 @@ export async function confirmPurchasePayment(
   repo: NobitaxRepository = getRepository(),
 ): Promise<ConfirmPaymentResult> {
   const purchase = input.purchaseId
-    ? findPurchaseById(input.purchaseId)
+    ? await findPurchaseByIdAsync(input.purchaseId, repo)
     : input.payosOrderCode
-      ? findPurchaseByOrderCode(input.payosOrderCode)
+      ? await findPurchaseByOrderCodeAsync(input.payosOrderCode, repo)
       : null;
 
   if (!purchase) {
@@ -594,7 +657,7 @@ export async function confirmPurchasePayment(
     { code: "purchase_not_found" | "payment_failed"; message: string }
   > = {
     async claim() {
-      const existing = getCommerceClaim(opKey);
+      const existing = await getCommerceClaimAsync(opKey, repo);
       if (existing?.status === "settled" && existing.output && existing.receipt) {
         const savedOut = existing.output as ConfirmPaymentOutput;
         return {
@@ -610,7 +673,7 @@ export async function confirmPurchasePayment(
         return { kind: "busy" };
       }
 
-      const fresh = findPurchaseById(purchase.id);
+      const fresh = await findPurchaseByIdAsync(purchase.id, repo);
       if (!fresh) {
         return {
           kind: "refused",
@@ -618,7 +681,14 @@ export async function confirmPurchasePayment(
         };
       }
 
-      setCommerceClaim({ operationKey: opKey, status: "claimed" });
+      await setCommerceClaimAsync(
+        {
+          operationKey: opKey,
+          accountId: fresh.accountId,
+          status: "claimed",
+        },
+        repo,
+      );
       return {
         kind: "acquired",
         claim: { operationKey: opKey, purchase: fresh },
@@ -629,7 +699,14 @@ export async function confirmPurchasePayment(
       const lockedRes = await repo.withAccountLock(
         claim.purchase.accountId,
         async () => {
-          recordWebhookReceiptHash(receiptHash);
+          await recordWebhookReceiptHashAsync(
+            receiptHash,
+            {
+              purchaseId: claim.purchase.id,
+              payosOrderCode: claim.purchase.payosOrderCode,
+            },
+            repo,
+          );
           const now = new Date().toISOString();
           const cfg = PRODUCT_CATALOG[claim.purchase.sku];
 
@@ -639,7 +716,7 @@ export async function confirmPurchasePayment(
             receiptHash,
             paidAt: claim.purchase.paidAt ?? now,
           };
-          savePurchase(paidPurchase);
+          await savePurchaseAsync(paidPurchase, repo);
 
           // Grant messages strictly ONCE keyed by purchase.id (F1.5-10, F1.5-12)
           const sourceKind =
@@ -648,20 +725,26 @@ export async function confirmPurchasePayment(
             cfg.kind === "pass" && cfg.durationDays
               ? new Date(Date.now() + cfg.durationDays * 86_400_000).toISOString()
               : null;
-          const grantRes = grantMessagesOnce({
-            accountId: paidPurchase.accountId,
-            amount: cfg.bonusMessages,
-            sourceKind,
-            sourceRef: paidPurchase.id,
-            expiresAt,
-          });
+          const grantRes = await grantMessagesOnceAsync(
+            {
+              accountId: paidPurchase.accountId,
+              amount: cfg.bonusMessages,
+              sourceKind,
+              sourceRef: paidPurchase.id,
+              expiresAt,
+            },
+            repo,
+          );
 
           let entitlement: EntitlementRecord | null = null;
           let shouldAdmit = false;
           let heldForEvidence = false;
 
           if (cfg.kind === "anchor" && paidPurchase.entityId && paidPurchase.taxYear) {
-            const existingEnt = findEntitlementByPurchaseId(paidPurchase.id);
+            const existingEnt = await findEntitlementByPurchaseIdAsync(
+              paidPurchase.id,
+              repo,
+            );
             const entity = await repo.findTaxEntityById(
               paidPurchase.accountId,
               paidPurchase.entityId,
@@ -679,38 +762,44 @@ export async function confirmPurchasePayment(
               const missingStr =
                 evaluated?.gapAnalysis.missingSummaryList.join("; ") ||
                 "Chứng từ chưa đầy đủ";
-              entitlement = saveEntitlement({
-                id: entId,
-                purchaseId: paidPurchase.id,
-                accountId: paidPurchase.accountId,
-                entityId: paidPurchase.entityId,
-                taxYear: paidPurchase.taxYear,
-                sku: paidPurchase.sku,
-                status: "held_for_evidence",
-                holdReason: "evidence_changed_after_checkout",
-                holdMessage: POST_PAYMENT_HOLD_COPY_TEMPLATE.replace(
-                  "{MissingList}",
-                  missingStr,
-                ),
-                deliverableRunId: null,
-                createdAt: existingEnt?.createdAt ?? now,
-                updatedAt: now,
-              });
+              entitlement = await saveEntitlementAsync(
+                {
+                  id: entId,
+                  purchaseId: paidPurchase.id,
+                  accountId: paidPurchase.accountId,
+                  entityId: paidPurchase.entityId,
+                  taxYear: paidPurchase.taxYear,
+                  sku: paidPurchase.sku,
+                  status: "held_for_evidence",
+                  holdReason: "evidence_changed_after_checkout",
+                  holdMessage: POST_PAYMENT_HOLD_COPY_TEMPLATE.replace(
+                    "{MissingList}",
+                    missingStr,
+                  ),
+                  deliverableRunId: null,
+                  createdAt: existingEnt?.createdAt ?? now,
+                  updatedAt: now,
+                },
+                repo,
+              );
             } else {
-              entitlement = saveEntitlement({
-                id: entId,
-                purchaseId: paidPurchase.id,
-                accountId: paidPurchase.accountId,
-                entityId: paidPurchase.entityId,
-                taxYear: paidPurchase.taxYear,
-                sku: paidPurchase.sku,
-                status: "admitted",
-                holdReason: null,
-                holdMessage: null,
-                deliverableRunId: existingEnt?.deliverableRunId ?? null,
-                createdAt: existingEnt?.createdAt ?? now,
-                updatedAt: now,
-              });
+              entitlement = await saveEntitlementAsync(
+                {
+                  id: entId,
+                  purchaseId: paidPurchase.id,
+                  accountId: paidPurchase.accountId,
+                  entityId: paidPurchase.entityId,
+                  taxYear: paidPurchase.taxYear,
+                  sku: paidPurchase.sku,
+                  status: "admitted",
+                  holdReason: null,
+                  holdMessage: null,
+                  deliverableRunId: existingEnt?.deliverableRunId ?? null,
+                  createdAt: existingEnt?.createdAt ?? now,
+                  updatedAt: now,
+                },
+                repo,
+              );
               shouldAdmit = Boolean(
                 request.onAdmitDeliverable && !entitlement.deliverableRunId,
               );
@@ -737,12 +826,18 @@ export async function confirmPurchasePayment(
         request.onAdmitDeliverable
       ) {
         deliverableRunId = await request.onAdmitDeliverable(finalEntitlement);
-        const latestEnt = findEntitlementByPurchaseId(lockedRes.paidPurchase.id);
-        finalEntitlement = saveEntitlement({
-          ...(latestEnt ?? finalEntitlement),
-          deliverableRunId,
-          updatedAt: new Date().toISOString(),
-        });
+        const latestEnt = await findEntitlementByPurchaseIdAsync(
+          lockedRes.paidPurchase.id,
+          repo,
+        );
+        finalEntitlement = await saveEntitlementAsync(
+          {
+            ...(latestEnt ?? finalEntitlement),
+            deliverableRunId,
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
       }
 
       const output: ConfirmPaymentOutput = {
@@ -763,17 +858,21 @@ export async function confirmPurchasePayment(
 
     async settle({ claim, output }) {
       const receipt = { purchaseId: output.purchase.id, receiptHash };
-      setCommerceClaim({
-        operationKey: claim.operationKey,
-        status: "settled",
-        output,
-        receipt,
-      });
+      await setCommerceClaimAsync(
+        {
+          operationKey: claim.operationKey,
+          accountId: output.purchase.accountId,
+          status: "settled",
+          output,
+          receipt,
+        },
+        repo,
+      );
       return { kind: "settled", receipt };
     },
 
     async compensate({ claim }) {
-      deleteCommerceClaim(claim.operationKey);
+      await deleteCommerceClaimAsync(claim.operationKey, repo);
       return { kind: "compensated" };
     },
   };
@@ -819,7 +918,7 @@ export async function resumeHeldEntitlement(
   | { ok: false; code: "not_found" | "still_incomplete"; message: string }
 > {
   const check = await repo.withAccountLock(input.accountId, async () => {
-    const ent = findEntitlementByPurchaseId(input.purchaseId);
+    const ent = await findEntitlementByPurchaseIdAsync(input.purchaseId, repo);
     if (!ent || ent.accountId !== input.accountId) {
       return {
         kind: "err" as const,
@@ -855,13 +954,16 @@ export async function resumeHeldEntitlement(
       };
     }
 
-    const admitted = saveEntitlement({
-      ...ent,
-      status: "admitted",
-      holdReason: null,
-      holdMessage: null,
-      updatedAt: new Date().toISOString(),
-    });
+    const admitted = await saveEntitlementAsync(
+      {
+        ...ent,
+        status: "admitted",
+        holdReason: null,
+        holdMessage: null,
+        updatedAt: new Date().toISOString(),
+      },
+      repo,
+    );
     return { kind: "admit" as const, entitlement: admitted };
   });
 
@@ -878,11 +980,16 @@ export async function resumeHeldEntitlement(
 
   // Admit & run workflow outside the account lock
   const runId = await input.onAdmitDeliverable(check.entitlement);
-  const latest = findEntitlementByPurchaseId(input.purchaseId) ?? check.entitlement;
-  const updated = saveEntitlement({
-    ...latest,
-    deliverableRunId: runId,
-    updatedAt: new Date().toISOString(),
-  });
+  const latest =
+    (await findEntitlementByPurchaseIdAsync(input.purchaseId, repo)) ??
+    check.entitlement;
+  const updated = await saveEntitlementAsync(
+    {
+      ...latest,
+      deliverableRunId: runId,
+      updatedAt: new Date().toISOString(),
+    },
+    repo,
+  );
   return { ok: true, entitlement: updated, deliverableRunId: runId };
 }

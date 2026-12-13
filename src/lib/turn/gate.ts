@@ -316,10 +316,14 @@ export function scrubTurnPii(text: string): TurnPiiScrubResult {
     .replace(VN_PHONE_PII_RE, "[PHONE_MASKED]")
     .replace(LONG_UNFORMATTED_ID_RE, "[TAX_OR_ACCT_MASKED]");
 
-  // If `scrubOutboundQuery` detected a 9-digit standalone CMND/ID not covered above, mask it too
-  // only when preceded by digits-only personal ID patterns (preserving normal tax amounts).
-  if (personalPiiTypes.includes("cmnd_9_digit") && sanitized === text) {
-    sanitized = sanitized.replace(/\b\d{9}\b/g, "[CMND_MASKED]");
+  // P1.9: Redact standalone 9-digit CMND IDs whenever `scrubOutboundQuery` detected `cmnd_9_digit`,
+  // EVEN if another identifier (email, phone, CCCD, bank acct) was already redacted earlier in the string.
+  // Avoids touching formatted numbers (`1.850.000.000`) or explicit VND currency amounts (`150000000đ`).
+  if (personalPiiTypes.includes("cmnd_9_digit")) {
+    sanitized = sanitized.replace(
+      /(?<!\d)(?<!\d[.,])\d{9}(?!\d|[.,]\d|\s*(?:đ|₫|vnd|vnđ|đồng)(?![\p{L}\d]))/giu,
+      "[CMND_MASKED]",
+    );
   }
 
   return {

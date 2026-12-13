@@ -34,5 +34,8 @@ export async function POST(request: Request) {
     skipRemoteSend: process.env.NOBITAX_BOT_SKIP_REMOTE_SEND === "1",
     signal: request.signal,
   });
+  if (!result.ok || result.action === "delivery_failed") {
+    return NextResponse.json(result, { status: 503 });
+  }
   return NextResponse.json(result);
 }

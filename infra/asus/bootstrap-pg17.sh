@@ -114,8 +114,10 @@ chmod 700 "$PGSOCK" "$VAULT_DIR" \
 
 # Preserve existing password on re-runs; otherwise generate a URL-safe random secret.
 PG_PASS=""
+WORKER_HMAC_SECRET=""
 if [[ -f "$ENV_FILE" ]]; then
   PG_PASS="$(awk -F= '/^PGPASSWORD=/{sub(/^[^=]*=/, ""); print; exit}' "$ENV_FILE" | tr -d '\r\n')"
+  WORKER_HMAC_SECRET="$(awk -F= '/^NOBITAX_WORKER_HMAC_SECRET=/{sub(/^[^=]*=/, ""); print; exit}' "$ENV_FILE" | tr -d '\r\n')"
 fi
 
 if [[ -z "$PG_PASS" ]]; then
@@ -127,6 +129,17 @@ if [[ -z "$PG_PASS" ]]; then
   echo "[bootstrap-pg17] Generated new PostgreSQL password (stored only in ${ENV_FILE}, mode 600)."
 else
   echo "[bootstrap-pg17] Preserving existing PostgreSQL password from ${ENV_FILE}."
+fi
+
+if [[ -z "$WORKER_HMAC_SECRET" ]]; then
+  if command -v openssl >/dev/null 2>&1; then
+    WORKER_HMAC_SECRET="$(openssl rand -hex 32)"
+  else
+    WORKER_HMAC_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+  fi
+  echo "[bootstrap-pg17] Generated new NOBITAX_WORKER_HMAC_SECRET (stored only in ${ENV_FILE}, mode 600)."
+else
+  echo "[bootstrap-pg17] Preserving existing NOBITAX_WORKER_HMAC_SECRET from ${ENV_FILE}."
 fi
 
 # Detect active LAN and Tailscale IPs so listen_addresses never fails if an interface is down.
@@ -168,11 +181,13 @@ write_env_file() {
     printf 'WORKER_HOST=127.0.0.1\n'
     printf 'WORKER_PORT=%s\n' "$WORKER_PORT"
     printf 'WORKER_URL=http://127.0.0.1:%s\n' "$WORKER_PORT"
+    printf 'NOBITAX_WORKER_URL=http://127.0.0.1:%s\n' "$WORKER_PORT"
+    printf 'NOBITAX_WORKER_HMAC_SECRET=%s\n' "$WORKER_HMAC_SECRET"
   } > "$tmp_env"
 
   # Preserve any extra user-added variables from a previous .env.dev (e.g. API keys).
   if [[ -f "$ENV_FILE" ]]; then
-    grep -Ev '^(#|$|NOBITAX_ENV=|NOBITAX_HOME=|NOBITAX_VAULT_DIR=|PGHOST=|PGPORT=|PGDATABASE=|PGUSER=|PGPASSWORD=|DATABASE_URL=|APP_HOST=|APP_PORT=|NEXT_PUBLIC_APP_URL=|WORKER_HOST=|WORKER_PORT=|WORKER_URL=)' "$ENV_FILE" >> "$tmp_env" || true
+    grep -Ev '^(#|$|NOBITAX_ENV=|NOBITAX_HOME=|NOBITAX_VAULT_DIR=|PGHOST=|PGPORT=|PGDATABASE=|PGUSER=|PGPASSWORD=|DATABASE_URL=|APP_HOST=|APP_PORT=|NEXT_PUBLIC_APP_URL=|WORKER_HOST=|WORKER_PORT=|WORKER_URL=|NOBITAX_WORKER_URL=|NOBITAX_WORKER_HMAC_SECRET=)' "$ENV_FILE" >> "$tmp_env" || true
   fi
 
   mv "$tmp_env" "$ENV_FILE"

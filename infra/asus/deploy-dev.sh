@@ -199,6 +199,7 @@ WORKER_HOST="${WORKER_HOST:-127.0.0.1}"
 WORKER_PORT="${WORKER_PORT:-3101}"
 
 # Helper: inspect a PID's command line before signalling so we NEVER kill an unrelated recycled PID.
+# Requires exact APP_DIR (`services/nobitax`) path match so unrelated Next.js/Uvicorn processes are NEVER matched.
 pid_belongs_to_nobitax() {
   local pid="$1"
   local expected_kind="$2"
@@ -211,15 +212,18 @@ pid_belongs_to_nobitax() {
   if [[ -z "$cmdline" ]]; then
     return 1
   fi
+  if [[ "$cmdline" != *"${APP_DIR}"* ]]; then
+    return 1
+  fi
   case "$expected_kind" in
     nobitax-web)
-      [[ "$cmdline" == *"next"* || "$cmdline" == *"services/nobitax"* ]]
+      [[ "$cmdline" == *"next"* ]]
       ;;
     nobitax-worker)
-      [[ "$cmdline" == *"uvicorn"* || "$cmdline" == *"services/nobitax"* || "$cmdline" == *"main.py"* ]]
+      [[ "$cmdline" == *"uvicorn"* || "$cmdline" == *"main.py"* ]]
       ;;
     *)
-      [[ "$cmdline" == *"services/nobitax"* || "$cmdline" == *"next"* || "$cmdline" == *"uvicorn"* ]]
+      return 0
       ;;
   esac
 }
@@ -364,10 +368,14 @@ if [[ "$SKIP_WEB" == false && "$HAS_WEB" == true ]]; then
     export HOSTNAME="$APP_HOST"
     export PORT="$APP_PORT"
     run_node_opts="${NODE_OPTIONS:---max-old-space-size=768}"
-    if [[ -f pnpm-lock.yaml ]] && command -v pnpm >/dev/null 2>&1; then
-      NODE_OPTIONS="$run_node_opts" setsid nohup pnpm exec next start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
+    if [[ -x "${APP_DIR}/node_modules/.bin/next" ]]; then
+      NODE_OPTIONS="$run_node_opts" setsid nohup "${APP_DIR}/node_modules/.bin/next" start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
+    elif [[ -f "${APP_DIR}/node_modules/next/dist/bin/next" ]]; then
+      NODE_OPTIONS="$run_node_opts" setsid nohup node "${APP_DIR}/node_modules/next/dist/bin/next" start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
+    elif [[ -f pnpm-lock.yaml ]] && command -v pnpm >/dev/null 2>&1; then
+      NODE_OPTIONS="$run_node_opts" setsid nohup pnpm --dir "$APP_DIR" exec next start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
     else
-      NODE_OPTIONS="$run_node_opts" setsid nohup npx next start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
+      NODE_OPTIONS="$run_node_opts" setsid nohup npx --prefix "$APP_DIR" next start -H "$APP_HOST" -p "$APP_PORT" </dev/null >>"$WEB_LOG" 2>&1 &
     fi
     echo "$!" > "$WEB_PIDFILE"
   )
@@ -386,15 +394,15 @@ if [[ "$SKIP_WORKER" == false && -n "$WORKER_DIR" ]]; then
     export WORKER_HOST="$WORKER_HOST"
     export WORKER_PORT="$WORKER_PORT"
     if [[ -x "${WORKER_DIR}/.venv/bin/uvicorn" ]]; then
-      setsid nohup "${WORKER_DIR}/.venv/bin/uvicorn" main:app --host "$WORKER_HOST" --port "$WORKER_PORT" </dev/null >>"$WORKER_LOG" 2>&1 &
+      setsid nohup "${WORKER_DIR}/.venv/bin/uvicorn" main:app --app-dir "$WORKER_DIR" --host "$WORKER_HOST" --port "$WORKER_PORT" </dev/null >>"$WORKER_LOG" 2>&1 &
     elif [[ -x "${APP_DIR}/.venv/bin/uvicorn" ]]; then
-      setsid nohup "${APP_DIR}/.venv/bin/uvicorn" main:app --host "$WORKER_HOST" --port "$WORKER_PORT" </dev/null >>"$WORKER_LOG" 2>&1 &
+      setsid nohup "${APP_DIR}/.venv/bin/uvicorn" main:app --app-dir "$WORKER_DIR" --host "$WORKER_HOST" --port "$WORKER_PORT" </dev/null >>"$WORKER_LOG" 2>&1 &
     elif [[ -x "${WORKER_DIR}/.venv/bin/python" && -f "${WORKER_DIR}/main.py" ]]; then
-      setsid nohup "${WORKER_DIR}/.venv/bin/python" main.py </dev/null >>"$WORKER_LOG" 2>&1 &
+      setsid nohup "${WORKER_DIR}/.venv/bin/python" "${WORKER_DIR}/main.py" </dev/null >>"$WORKER_LOG" 2>&1 &
     elif [[ -x "${APP_DIR}/.venv/bin/python" && -f "${WORKER_DIR}/main.py" ]]; then
-      setsid nohup "${APP_DIR}/.venv/bin/python" main.py </dev/null >>"$WORKER_LOG" 2>&1 &
+      setsid nohup "${APP_DIR}/.venv/bin/python" "${WORKER_DIR}/main.py" </dev/null >>"$WORKER_LOG" 2>&1 &
     elif [[ -f "${WORKER_DIR}/main.py" ]]; then
-      setsid nohup python3 main.py </dev/null >>"$WORKER_LOG" 2>&1 &
+      setsid nohup python3 "${WORKER_DIR}/main.py" </dev/null >>"$WORKER_LOG" 2>&1 &
     else
       echo "WARNING: Worker directory found (${WORKER_DIR}) but no runnable entrypoint (main.py / uvicorn)." >&2
       exit 0

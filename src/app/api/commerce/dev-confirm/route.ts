@@ -3,7 +3,7 @@ import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
   confirmPurchasePayment,
-  findPurchaseById,
+  findPurchaseByIdAsync,
 } from "@/lib/commerce";
 import { admitAndExecuteDeliverableRun } from "@/lib/deliverables";
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = findPurchaseById(parsed.data.purchaseId);
+  const existing = await findPurchaseByIdAsync(parsed.data.purchaseId);
   if (!existing || existing.accountId !== auth.account.id) {
     return NextResponse.json({ error: "purchase_not_found" }, { status: 404 });
   }

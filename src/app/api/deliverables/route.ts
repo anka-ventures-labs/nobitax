@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
-  listAccountEntitlements,
+  listAccountEntitlementsAsync,
   resumeHeldEntitlement,
 } from "@/lib/commerce";
 import {
   admitAndExecuteDeliverableRun,
-  listAccountDeliverableRuns,
+  listAccountDeliverableRunsAsync,
 } from "@/lib/deliverables";
 
 const ResumeSchema = z.object({
@@ -26,8 +26,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const entityId = url.searchParams.get("entityId") ?? undefined;
-  const runs = listAccountDeliverableRuns(auth.account.id, entityId);
-  const entitlements = listAccountEntitlements(auth.account.id);
+  const runs = await listAccountDeliverableRunsAsync(auth.account.id, entityId);
+  const entitlements = await listAccountEntitlementsAsync(auth.account.id);
 
   return NextResponse.json({
     ok: true,

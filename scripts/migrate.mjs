@@ -15,17 +15,83 @@ export function computeMigrationSha256(sql) {
   return createHash("sha256").update(sql, "utf8").digest("hex");
 }
 
+/**
+ * Ensure `schema_migrations` exists and smoothly upgrade legacy tables that used
+ * `filename` instead of `version` or lacked `sha256`, atomically inside a transaction.
+ */
+export async function ensureAndUpgradeMigrationTable(client, logger = console) {
+  await client.query("BEGIN");
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        sha256 TEXT NOT NULL DEFAULT '',
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const colsRes = await client.query(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'schema_migrations'
+    `);
+    const cols = new Set(colsRes.rows.map((r) => String(r.column_name)));
+
+    if (cols.has("filename") && !cols.has("version")) {
+      await client.query(
+        "ALTER TABLE schema_migrations RENAME COLUMN filename TO version",
+      );
+      cols.delete("filename");
+      cols.add("version");
+      logger.log("UPGRADED schema_migrations: renamed legacy column filename -> version.");
+    } else if (cols.has("filename") && cols.has("version")) {
+      await client.query(
+        "UPDATE schema_migrations SET version = filename WHERE version IS NULL AND filename IS NOT NULL",
+      );
+      await client.query(
+        "ALTER TABLE schema_migrations DROP COLUMN filename",
+      );
+      logger.log("UPGRADED schema_migrations: consolidated legacy filename column into version.");
+    }
+
+    if (!cols.has("sha256")) {
+      await client.query(`
+        ALTER TABLE schema_migrations
+        ADD COLUMN IF NOT EXISTS sha256 TEXT NOT NULL DEFAULT ''
+      `);
+      logger.log("UPGRADED schema_migrations: added sha256 column.");
+    }
+
+    if (!cols.has("applied_at")) {
+      await client.query(`
+        ALTER TABLE schema_migrations
+        ADD COLUMN IF NOT EXISTS applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      `);
+    }
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
 export async function runMigrations({
   databaseUrl = process.env.DATABASE_URL,
   dir = migrationsDir,
   logger = console,
+  client: injectedClient,
 } = {}) {
-  if (!databaseUrl) {
+  if (!injectedClient && !databaseUrl) {
     throw new Error("DATABASE_URL is required to run migrations.");
   }
 
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
+  const ownsClient = !injectedClient;
+  const client = injectedClient ?? new Client({ connectionString: databaseUrl });
+  if (ownsClient) {
+    await client.connect();
+  }
 
   let lockAcquired = false;
   try {
@@ -34,25 +100,13 @@ export async function runMigrations({
     ]);
     lockAcquired = true;
 
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        version TEXT PRIMARY KEY,
-        sha256 TEXT NOT NULL,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-    `);
-
-    // Smoothly upgrade legacy ledger rows created before sha256 column existed.
-    await client.query(`
-      ALTER TABLE schema_migrations
-      ADD COLUMN IF NOT EXISTS sha256 TEXT NOT NULL DEFAULT '';
-    `);
+    await ensureAndUpgradeMigrationTable(client, logger);
 
     const appliedRes = await client.query(
       "SELECT version, sha256 FROM schema_migrations ORDER BY version ASC",
     );
     const applied = new Map(
-      appliedRes.rows.map((r) => [String(r.version), String(r.sha256 ?? "")]),
+      appliedRes.rows.map((r) => [String(r.version), String(r.sha256 ?? "").trim()]),
     );
 
     const files = readdirSync(dir)
@@ -61,6 +115,7 @@ export async function runMigrations({
 
     let newlyApplied = 0;
     let skipped = 0;
+    let backfilled = 0;
 
     for (const file of files) {
       const sql = readFileSync(path.join(dir, file), "utf8");
@@ -74,12 +129,22 @@ export async function runMigrations({
           );
         }
         if (!recorded) {
-          await client.query(
-            "UPDATE schema_migrations SET sha256 = $2 WHERE version = $1",
-            [file, checksum],
-          );
+          await client.query("BEGIN");
+          try {
+            await client.query(
+              "UPDATE schema_migrations SET sha256 = $2 WHERE version = $1 AND (sha256 IS NULL OR sha256 = '')",
+              [file, checksum],
+            );
+            await client.query("COMMIT");
+            backfilled += 1;
+            logger.log(`BACKFILLED sha256 (legacy): ${file} (${checksum.slice(0, 12)})`);
+          } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+          }
+        } else {
+          logger.log(`SKIP (verified): ${file}`);
         }
-        logger.log(`SKIP (verified): ${file}`);
         skipped += 1;
         continue;
       }
@@ -101,9 +166,9 @@ export async function runMigrations({
     }
 
     logger.log(
-      `Migrations complete: ${newlyApplied} applied, ${skipped} verified/skipped.`,
+      `Migrations complete: ${newlyApplied} applied, ${skipped} verified/skipped (${backfilled} legacy checksums backfilled).`,
     );
-    return { newlyApplied, skipped };
+    return { newlyApplied, skipped, backfilled };
   } finally {
     if (lockAcquired) {
       await client
@@ -112,7 +177,9 @@ export async function runMigrations({
         ])
         .catch(() => undefined);
     }
-    await client.end();
+    if (ownsClient) {
+      await client.end();
+    }
   }
 }
 

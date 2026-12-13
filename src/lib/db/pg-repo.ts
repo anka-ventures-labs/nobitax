@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
-import { Pool, type PoolClient } from "pg";
+import { Pool, type PoolClient, type QueryResult } from "pg";
 import type { WithdrawalEffect } from "@anka-ventures/expert-consent";
 import { ConsentFenceError } from "./memory-repo";
 import {
@@ -58,11 +58,21 @@ interface PgTxContext {
   client: PoolClient;
 }
 
+export interface PgQueryExecutor {
+  query(text: string, params?: unknown[]): Promise<QueryResult>;
+}
+
+const sharedPgTxStorage = new AsyncLocalStorage<PgTxContext>();
+
+export function getActivePgTxClient(): PoolClient | null {
+  return sharedPgTxStorage.getStore()?.client ?? null;
+}
+
 export class PgNobitaxRepository implements NobitaxRepository {
   readonly backend = "postgres" as const;
   private readonly pool: Pool;
   private readonly localLocks = new Map<string, Promise<unknown>>();
-  private readonly txStorage = new AsyncLocalStorage<PgTxContext>();
+  private readonly txStorage = sharedPgTxStorage;
 
   constructor(databaseUrlOrPool: string | Pool) {
     this.pool =
@@ -73,6 +83,10 @@ export class PgNobitaxRepository implements NobitaxRepository {
 
   private get executor(): Pool | PoolClient {
     return this.txStorage.getStore()?.client ?? this.pool;
+  }
+
+  query(text: string, params?: unknown[]): Promise<QueryResult> {
+    return this.executor.query(text, params);
   }
 
   private async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -428,11 +442,18 @@ export class PgNobitaxRepository implements NobitaxRepository {
   async appendAtumLinkEvent(
     event: Omit<AtumLinkEventRecord, "seq">,
   ): Promise<AtumLinkEventRecord> {
+    const res = await this.claimAtumLinkEvent(event);
+    return res.event;
+  }
+
+  async claimAtumLinkEvent(
+    event: Omit<AtumLinkEventRecord, "seq">,
+  ): Promise<{ claimed: boolean; event: AtumLinkEventRecord }> {
     const res = await this.executor.query(
       `INSERT INTO atum_link_events
         (event_id, atum_member_id, account_id, event_type, link_epoch, binding_revision, payload_json, created_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       ON CONFLICT (event_id) DO UPDATE SET event_id = EXCLUDED.event_id
+       ON CONFLICT (event_id) DO NOTHING
        RETURNING *`,
       [
         event.eventId,
@@ -445,17 +466,33 @@ export class PgNobitaxRepository implements NobitaxRepository {
         event.createdAt,
       ],
     );
-    const r = res.rows[0];
+    const inserted = res.rows[0];
+    if (inserted) {
+      return {
+        claimed: true,
+        event: {
+          seq: Number(inserted.seq),
+          eventId: inserted.event_id,
+          atumMemberId: inserted.atum_member_id,
+          accountId: inserted.account_id,
+          eventType: inserted.event_type,
+          linkEpoch: Number(inserted.link_epoch),
+          bindingRevision: Number(inserted.binding_revision),
+          payload: inserted.payload_json ?? {},
+          createdAt: toIso(inserted.created_at),
+        },
+      };
+    }
+    const existing = await this.findAtumLinkEventByEventId(event.eventId);
+    if (existing) {
+      return { claimed: false, event: existing };
+    }
     return {
-      seq: Number(r.seq),
-      eventId: r.event_id,
-      atumMemberId: r.atum_member_id,
-      accountId: r.account_id,
-      eventType: r.event_type,
-      linkEpoch: Number(r.link_epoch),
-      bindingRevision: Number(r.binding_revision),
-      payload: r.payload_json ?? {},
-      createdAt: toIso(r.created_at),
+      claimed: false,
+      event: {
+        seq: 0,
+        ...event,
+      },
     };
   }
 
@@ -1274,8 +1311,8 @@ export class PgNobitaxRepository implements NobitaxRepository {
   async createTurn(turn: TurnRecord): Promise<TurnRecord> {
     const res = await this.executor.query(
       `INSERT INTO turns
-        (id, request_key, account_id, surface, scope_key, taxpayer_key, entity_id, tax_period, entity_revision, input_fingerprint, status, outcome, canonical_message_id, canonical_reply_text, canonical_cards_json, version_set_id, link_epoch, binding_revision, consent_epoch, debit_id, receipt_completed, created_at, completed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22,$23)
+        (id, request_key, account_id, surface, scope_key, taxpayer_key, entity_id, tax_period, entity_revision, input_fingerprint, status, outcome, canonical_message_id, canonical_reply_text, canonical_cards_json, version_set_id, link_epoch, binding_revision, consent_epoch, adult_consent_epoch, debit_id, receipt_completed, created_at, completed_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22,$23,$24)
        RETURNING *`,
       [
         turn.id,
@@ -1297,6 +1334,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
         turn.linkEpoch,
         turn.bindingRevision,
         turn.consentEpoch,
+        turn.adultConsentEpoch ?? 0,
         turn.debitId,
         turn.receiptCompleted,
         turn.createdAt,
@@ -1312,7 +1350,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
        SET status = $2, outcome = $3, canonical_message_id = $4, canonical_reply_text = $5,
            canonical_cards_json = $6::jsonb, debit_id = $7, receipt_completed = $8, completed_at = $9,
            scope_key = $10, entity_id = $11, entity_revision = $12, input_fingerprint = $13,
-           link_epoch = $14, binding_revision = $15, consent_epoch = $16, created_at = $17
+           link_epoch = $14, binding_revision = $15, consent_epoch = $16, adult_consent_epoch = $17, created_at = $18
        WHERE id = $1 RETURNING *`,
       [
         turn.id,
@@ -1331,6 +1369,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
         turn.linkEpoch,
         turn.bindingRevision,
         turn.consentEpoch,
+        turn.adultConsentEpoch ?? 0,
         turn.createdAt,
       ],
     );
@@ -1386,6 +1425,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
   async reserveStarterTurn(input: {
     id: string;
     accountId: string;
+    surface: TurnSurface;
     turnId: string;
     requestKey: string;
     maxStarterMessages: number;
@@ -1394,8 +1434,8 @@ export class PgNobitaxRepository implements NobitaxRepository {
     | { ok: false; reason: "starter_exhausted"; usedCount: number }
   > {
     const existingRes = await this.executor.query(
-      "SELECT * FROM starter_message_reservations WHERE account_id = $1 AND request_key = $2",
-      [input.accountId, input.requestKey],
+      "SELECT * FROM starter_message_reservations WHERE account_id = $1 AND surface = $2 AND request_key = $3",
+      [input.accountId, input.surface, input.requestKey],
     );
     const used = await this.countActiveStarterReservations(input.accountId);
     if (existingRes.rows[0] && existingRes.rows[0].status !== "released") {
@@ -1411,10 +1451,10 @@ export class PgNobitaxRepository implements NobitaxRepository {
     if (existingRes.rows[0] && existingRes.rows[0].status === "released") {
       const updated = await this.executor.query(
         `UPDATE starter_message_reservations
-         SET status = 'reserved', turn_id = $3, settled_at = NULL
-         WHERE account_id = $1 AND request_key = $2
+         SET status = 'reserved', turn_id = $4, settled_at = NULL
+         WHERE account_id = $1 AND surface = $2 AND request_key = $3
          RETURNING *`,
-        [input.accountId, input.requestKey, input.turnId],
+        [input.accountId, input.surface, input.requestKey, input.turnId],
       );
       return {
         ok: true,
@@ -1423,9 +1463,9 @@ export class PgNobitaxRepository implements NobitaxRepository {
       };
     }
     const inserted = await this.executor.query(
-      `INSERT INTO starter_message_reservations (id, account_id, turn_id, request_key, status)
-       VALUES ($1,$2,$3,$4,'reserved') RETURNING *`,
-      [input.id, input.accountId, input.turnId, input.requestKey],
+      `INSERT INTO starter_message_reservations (id, account_id, surface, turn_id, request_key, status)
+       VALUES ($1,$2,$3,$4,$5,'reserved') RETURNING *`,
+      [input.id, input.accountId, input.surface, input.turnId, input.requestKey],
     );
     return {
       ok: true,
@@ -1436,20 +1476,21 @@ export class PgNobitaxRepository implements NobitaxRepository {
 
   async settleStarterReservation(
     accountId: string,
+    surface: TurnSurface,
     requestKey: string,
     status: "committed" | "released",
   ): Promise<StarterReservationRecord | null> {
     const res = await this.executor.query(
       `UPDATE starter_message_reservations
-       SET status = $3, settled_at = NOW()
-       WHERE account_id = $1 AND request_key = $2 AND status = 'reserved'
+       SET status = $4, settled_at = NOW()
+       WHERE account_id = $1 AND surface = $2 AND request_key = $3 AND status = 'reserved'
        RETURNING *`,
-      [accountId, requestKey, status],
+      [accountId, surface, requestKey, status],
     );
     if (res.rows[0]) return mapStarterReservation(res.rows[0]);
     const existing = await this.executor.query(
-      "SELECT * FROM starter_message_reservations WHERE account_id = $1 AND request_key = $2",
-      [accountId, requestKey],
+      "SELECT * FROM starter_message_reservations WHERE account_id = $1 AND surface = $2 AND request_key = $3",
+      [accountId, surface, requestKey],
     );
     return existing.rows[0] ? mapStarterReservation(existing.rows[0]) : null;
   }
@@ -1690,6 +1731,24 @@ export class PgNobitaxRepository implements NobitaxRepository {
     return { ...tombstone };
   }
 
+  async findErasureTombstone(
+    accountId: string,
+  ): Promise<ErasureTombstoneRecord | null> {
+    const res = await this.executor.query(
+      "SELECT * FROM erasure_tombstones WHERE account_id = $1 LIMIT 1",
+      [accountId],
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      accountId: r.account_id,
+      requestId: r.request_id,
+      erasedAt: toIso(r.erased_at),
+      consentExistenceDigest: r.consent_existence_digest,
+      completionProof: r.completion_proof_json ?? {},
+    };
+  }
+
   async listErasureTombstones(): Promise<ErasureTombstoneRecord[]> {
     const res = await this.executor.query("SELECT * FROM erasure_tombstones");
     return res.rows.map((r) => ({
@@ -1894,6 +1953,10 @@ function mapTurn(r: any): TurnRecord {
     linkEpoch: Number(r.link_epoch),
     bindingRevision: Number(r.binding_revision),
     consentEpoch: Number(r.consent_epoch),
+    adultConsentEpoch:
+      r.adult_consent_epoch !== undefined
+        ? Number(r.adult_consent_epoch)
+        : 0,
     debitId: r.debit_id,
     receiptCompleted: Boolean(r.receipt_completed),
     createdAt: toIso(r.created_at),
@@ -1919,6 +1982,7 @@ function mapStarterReservation(r: any): StarterReservationRecord {
   return {
     id: r.id,
     accountId: r.account_id,
+    surface: (r.surface as TurnSurface) ?? "web",
     turnId: r.turn_id,
     requestKey: r.request_key,
     status: r.status,

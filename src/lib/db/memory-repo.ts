@@ -328,15 +328,22 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   async appendAtumLinkEvent(
     event: Omit<AtumLinkEventRecord, "seq">,
   ): Promise<AtumLinkEventRecord> {
+    const res = await this.claimAtumLinkEvent(event);
+    return res.event;
+  }
+
+  async claimAtumLinkEvent(
+    event: Omit<AtumLinkEventRecord, "seq">,
+  ): Promise<{ claimed: boolean; event: AtumLinkEventRecord }> {
     const existing = this.atumEvents.find((e) => e.eventId === event.eventId);
-    if (existing) return { ...existing };
+    if (existing) return { claimed: false, event: { ...existing } };
     this.atumEventSeq += 1;
     const record: AtumLinkEventRecord = {
       ...event,
       seq: this.atumEventSeq,
     };
     this.atumEvents.push(record);
-    return { ...record };
+    return { claimed: true, event: { ...record } };
   }
 
   async findAtumLinkEventByEventId(
@@ -892,6 +899,7 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   async reserveStarterTurn(input: {
     id: string;
     accountId: string;
+    surface: TurnSurface;
     turnId: string;
     requestKey: string;
     maxStarterMessages: number;
@@ -899,7 +907,7 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     | { ok: true; reservation: StarterReservationRecord; usedCount: number }
     | { ok: false; reason: "starter_exhausted"; usedCount: number }
   > {
-    const compositeKey = `${input.accountId}:${input.requestKey}`;
+    const compositeKey = `${input.accountId}:${input.surface}:${input.requestKey}`;
     const existing = this.starterReservations.get(compositeKey);
     const used = await this.countActiveStarterReservations(input.accountId);
     if (existing && existing.status !== "released") {
@@ -911,6 +919,7 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     const reservation: StarterReservationRecord = {
       id: input.id,
       accountId: input.accountId,
+      surface: input.surface,
       turnId: input.turnId,
       requestKey: input.requestKey,
       status: "reserved",
@@ -923,10 +932,13 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
 
   async settleStarterReservation(
     accountId: string,
+    surface: TurnSurface,
     requestKey: string,
     status: "committed" | "released",
   ): Promise<StarterReservationRecord | null> {
-    const existing = this.starterReservations.get(`${accountId}:${requestKey}`);
+    const existing = this.starterReservations.get(
+      `${accountId}:${surface}:${requestKey}`,
+    );
     if (!existing) return null;
     if (existing.status === "reserved") {
       existing.status = status;
@@ -1056,6 +1068,13 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   ): Promise<ErasureTombstoneRecord> {
     this.erasureTombstones.set(tombstone.accountId, { ...tombstone });
     return { ...tombstone };
+  }
+
+  async findErasureTombstone(
+    accountId: string,
+  ): Promise<ErasureTombstoneRecord | null> {
+    const found = this.erasureTombstones.get(accountId);
+    return found ? { ...found } : null;
   }
 
   async listErasureTombstones(): Promise<ErasureTombstoneRecord[]> {

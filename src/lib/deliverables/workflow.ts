@@ -7,13 +7,14 @@ import {
 } from "@anka-ventures/expert-workflows";
 import type { RiskAuditOutput } from "@nobitax/tax-engine";
 import {
-  findEntitlementById,
-  saveEntitlement,
+  findEntitlementByIdAsync,
+  saveEntitlementAsync,
   type EntitlementRecord,
 } from "@/lib/commerce/store";
 import {
   captureDocumentConsentCheckpoint,
   recheckDocumentConsentCheckpoint,
+  requireDocumentConsent,
 } from "@/lib/consent/service";
 import {
   getRepository,
@@ -28,11 +29,18 @@ import {
 } from "@/lib/nobi/state";
 import { getStorageAdapter, type VaultStorageAdapter } from "@/lib/storage";
 import {
-  findDeliverableRunById,
-  getDeliverablesWorkflowInternals,
-  getExternalCallIntent,
-  saveDeliverableRun,
-  saveExternalCallIntent,
+  claimWorkflowLeaseAsync,
+  commitWorkflowCheckpointAsync,
+  commitWorkflowPublicationAsync,
+  findDeliverableRunByIdAsync,
+  getExternalCallIntentAsync,
+  openWorkflowCheckpointAsync,
+  openWorkflowPublicationAsync,
+  recordWorkflowHoldAsync,
+  releaseWorkflowLeaseAsync,
+  saveDeliverableRunAsync,
+  saveExternalCallIntentAsync,
+  verifyWorkflowLeaseAsync,
   type DeliverableRunRecord,
   type PreExportReceiptRecord,
   type StoredArtifactFile,
@@ -93,119 +101,83 @@ export interface PublishReceipt {
   publishedAt: string;
 }
 
-function createHostWorkflowPorts(): {
+function createHostWorkflowPorts(repo: NobitaxRepository): {
   leases: WorkflowLeasePort;
   store: WorkflowStorePort;
 } {
-  const internals = getDeliverablesWorkflowInternals();
-
   const leases: WorkflowLeasePort = {
-    claimRun({ runId }) {
-      if (internals.activeLeases.has(runId)) {
+    async claimRun({ runId }) {
+      const leaseToken = `lease_${randomUUID()}`;
+      const acquired = await claimWorkflowLeaseAsync(runId, leaseToken, repo);
+      if (!acquired) {
         return { status: "busy", reason: "Run already holds an active lease." };
       }
-      const leaseToken = `lease_${randomUUID()}`;
-      internals.activeLeases.set(runId, leaseToken);
       return { status: "acquired", leaseToken };
     },
-    releaseRun({ runId, leaseToken }) {
-      if (internals.activeLeases.get(runId) === leaseToken) {
-        internals.activeLeases.delete(runId);
-      }
+    async releaseRun({ runId, leaseToken }) {
+      await releaseWorkflowLeaseAsync(runId, leaseToken, repo);
     },
   };
 
   const store: WorkflowStorePort = {
-    openCheckpoint({ runId, leaseToken, stageId }) {
-      if (internals.activeLeases.get(runId) !== leaseToken) {
+    async openCheckpoint({ runId, leaseToken, stageId }) {
+      if (!(await verifyWorkflowLeaseAsync(runId, leaseToken, repo))) {
         return { status: "refused", reason: "Stale workflow lease token." };
-      }
-      const key = `${runId}:${stageId}`;
-      const existing = internals.checkpoints.get(key);
-      if (existing?.status === "cached") {
-        return { status: "cached", output: existing.output };
-      }
-      if (existing?.status === "acquired") {
-        return {
-          status: "uncertain",
-          reason: `Checkpoint ${stageId} was acquired previously without commit acknowledgement.`,
-        };
       }
       const claimToken = `chk_${stageId}_${randomUUID()}`;
-      internals.checkpoints.set(key, { status: "acquired", claimToken });
-      return { status: "acquired", claimToken };
+      return openWorkflowCheckpointAsync(runId, stageId, claimToken, repo);
     },
 
-    commitCheckpoint({ runId, leaseToken, stageId, claimToken, output }) {
-      if (internals.activeLeases.get(runId) !== leaseToken) {
+    async commitCheckpoint({ runId, leaseToken, stageId, claimToken, output }) {
+      if (!(await verifyWorkflowLeaseAsync(runId, leaseToken, repo))) {
         return { status: "refused", reason: "Stale workflow lease token." };
       }
-      const key = `${runId}:${stageId}`;
-      const existing = internals.checkpoints.get(key);
-      if (!existing || existing.claimToken !== claimToken) {
-        return { status: "refused", reason: "Checkpoint claim token mismatch." };
-      }
-      internals.checkpoints.set(key, {
-        status: "cached",
-        claimToken,
-        output,
-      });
-      return { status: "cached", output };
+      return commitWorkflowCheckpointAsync(runId, stageId, claimToken, output, repo);
     },
 
-    openPublication({ runId, leaseToken, publicationKey }) {
-      if (internals.activeLeases.get(runId) !== leaseToken) {
+    async openPublication({ runId, leaseToken, publicationKey }) {
+      if (!(await verifyWorkflowLeaseAsync(runId, leaseToken, repo))) {
         return { status: "refused", reason: "Stale workflow lease token." };
-      }
-      const key = `${runId}:${publicationKey}`;
-      const existing = internals.publications.get(key);
-      if (existing?.status === "cached") {
-        return { status: "cached", receipt: existing.receipt };
-      }
-      if (existing?.status === "acquired") {
-        return {
-          status: "uncertain",
-          reason: "Publication intent was acquired earlier without acknowledgement; reconcile first.",
-        };
       }
       const claimToken = `pub_${randomUUID()}`;
-      internals.publications.set(key, { status: "acquired", claimToken });
-      return { status: "acquired", claimToken };
+      return openWorkflowPublicationAsync(runId, publicationKey, claimToken, repo);
     },
 
-    commitPublication({ runId, leaseToken, publicationKey, claimToken, receipt }) {
-      if (internals.activeLeases.get(runId) !== leaseToken) {
+    async commitPublication({ runId, leaseToken, publicationKey, claimToken, receipt }) {
+      if (!(await verifyWorkflowLeaseAsync(runId, leaseToken, repo))) {
         return { status: "refused", reason: "Stale workflow lease token." };
       }
-      const key = `${runId}:${publicationKey}`;
-      const existing = internals.publications.get(key);
-      if (!existing || existing.claimToken !== claimToken) {
-        return { status: "refused", reason: "Publication claim token mismatch." };
-      }
-      internals.publications.set(key, {
-        status: "cached",
+      return commitWorkflowPublicationAsync(
+        runId,
+        publicationKey,
         claimToken,
         receipt,
-      });
-      return { status: "cached", receipt };
+        repo,
+      );
     },
 
-    recordHold({ runId, phase, status, reason }) {
-      internals.holds.push({
-        runId,
-        phase,
-        status,
-        reason,
-        recordedAt: new Date().toISOString(),
-      });
-      const run = findDeliverableRunById(runId);
+    async recordHold({ runId, phase, status, reason }) {
+      await recordWorkflowHoldAsync({ runId, phase, status, reason }, repo);
+      const run = await findDeliverableRunByIdAsync(runId, repo);
       if (run) {
-        saveDeliverableRun({
-          ...run,
-          status: status === "uncertain" ? "needs_operator" : "held_for_evidence",
-          holdReason: reason,
-          updatedAt: new Date().toISOString(),
-        });
+        const preserveExplicit =
+          run.status === "cancelled" ||
+          run.status === "failed" ||
+          run.status === "held_for_evidence";
+        const nextStatus = preserveExplicit
+          ? run.status
+          : status === "uncertain"
+            ? "needs_operator"
+            : "held_for_evidence";
+        await saveDeliverableRunAsync(
+          {
+            ...run,
+            status: nextStatus,
+            holdReason: preserveExplicit ? (run.holdReason ?? reason) : reason,
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
       }
     },
   };
@@ -219,7 +191,8 @@ export interface AdmitAndExecuteDeliverableOptions {
   workerUrl?: string;
   hmacSecret?: string;
   fetchImpl?: typeof fetch;
-  /** Optional test hook to simulate crash / unacknowledged external call (F1.5-11) or consent withdrawal mid-run (F1.4-04) */
+  allowTestFixtureXlsx?: boolean;
+  /** Optional test hook to simulate crash / unacknowledged external call (F1.5-11) or consent withdrawal / erasure race mid-run */
   onBeforeStage?: (
     stage: "prepare" | "interpret" | "render" | "publish",
     runId: string,
@@ -245,39 +218,42 @@ export async function admitAndExecuteDeliverableRun(
   const runId = entitlement.deliverableRunId || `run_${randomUUID()}`;
   const now = new Date().toISOString();
 
-  let runRecord = findDeliverableRunById(runId);
+  let runRecord = await findDeliverableRunByIdAsync(runId, repo);
   if (!runRecord) {
     const entity = await repo.findTaxEntityById(
       entitlement.accountId,
       entitlement.entityId,
     );
     const evaluated = entity ? await evaluateEntityEvidence(entity, repo) : null;
-    runRecord = saveDeliverableRun({
-      id: runId,
-      entitlementId: entitlement.id,
-      accountId: entitlement.accountId,
-      entityId: entitlement.entityId,
-      taxYear: entitlement.taxYear,
-      sku: entitlement.sku,
-      versionSetId: activeVersion.versionSetId,
-      asOfDate: activeVersion.legalDataAsOf,
-      evidenceRevision: entity?.evidenceRevision ?? 1,
-      evidenceSnapshotHash: evaluated?.evidenceSnapshotHash ?? "",
-      consentCheckpointJson: null,
-      status: "queued",
-      currentStage: null,
-      stageLabelsCompleted: [],
-      holdReason: null,
-      watermark: null,
-      artifacts: [],
-      scorecard: null,
-      preExportReceipts: [],
-      createdAt: now,
-      updatedAt: now,
-    });
+    runRecord = await saveDeliverableRunAsync(
+      {
+        id: runId,
+        entitlementId: entitlement.id,
+        accountId: entitlement.accountId,
+        entityId: entitlement.entityId,
+        taxYear: entitlement.taxYear,
+        sku: entitlement.sku,
+        versionSetId: activeVersion.versionSetId,
+        asOfDate: activeVersion.legalDataAsOf,
+        evidenceRevision: entity?.evidenceRevision ?? 1,
+        evidenceSnapshotHash: evaluated?.evidenceSnapshotHash ?? "",
+        consentCheckpointJson: null,
+        status: "queued",
+        currentStage: null,
+        stageLabelsCompleted: [],
+        holdReason: null,
+        watermark: null,
+        artifacts: [],
+        scorecard: null,
+        preExportReceipts: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+      repo,
+    );
   }
 
-  const { leases, store } = createHostWorkflowPorts();
+  const { leases, store } = createHostWorkflowPorts(repo);
 
   const workflowResult = await runDurableArtifactWorkflow<
     PreparedSnapshot,
@@ -293,13 +269,16 @@ export async function admitAndExecuteDeliverableRun(
         if (options.onBeforeStage) {
           await options.onBeforeStage("prepare", runId);
         }
-        const current = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...current,
-          status: "running",
-          currentStage: "prepare",
-          updatedAt: new Date().toISOString(),
-        });
+        const current = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...current,
+            status: "running",
+            currentStage: "prepare",
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         const entity = await repo.findTaxEntityById(
           entitlement.accountId,
@@ -311,12 +290,15 @@ export async function admitAndExecuteDeliverableRun(
 
         const evaluated = await evaluateEntityEvidence(entity, repo);
         if (!evaluated.gapAnalysis.complete) {
-          saveDeliverableRun({
-            ...findDeliverableRunById(runId)!,
-            status: "held_for_evidence",
-            holdReason: "evidence_incomplete_at_prepare",
-            updatedAt: new Date().toISOString(),
-          });
+          await saveDeliverableRunAsync(
+            {
+              ...(await findDeliverableRunByIdAsync(runId, repo))!,
+              status: "held_for_evidence",
+              holdReason: "evidence_incomplete_at_prepare",
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
           return {
             status: "refused",
             reason: `evidence_incomplete:${evaluated.gapAnalysis.missingSummaryList.join("; ")}`,
@@ -357,17 +339,20 @@ export async function admitAndExecuteDeliverableRun(
           consentCheckpoint,
         };
 
-        const afterPrepare = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...afterPrepare,
-          evidenceRevision: entity.evidenceRevision,
-          evidenceSnapshotHash: evaluated.evidenceSnapshotHash,
-          consentCheckpointJson: consentCheckpoint
-            ? (consentCheckpoint as unknown as Record<string, unknown>)
-            : null,
-          stageLabelsCompleted: [DELIVERABLE_STAGE_LABELS.prepare],
-          updatedAt: new Date().toISOString(),
-        });
+        const afterPrepare = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...afterPrepare,
+            evidenceRevision: entity.evidenceRevision,
+            evidenceSnapshotHash: evaluated.evidenceSnapshotHash,
+            consentCheckpointJson: consentCheckpoint
+              ? (consentCheckpoint as unknown as Record<string, unknown>)
+              : null,
+            stageLabelsCompleted: [DELIVERABLE_STAGE_LABELS.prepare],
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         return { status: "acquired", answer: Promise.resolve(prepared) };
       },
@@ -376,25 +361,31 @@ export async function admitAndExecuteDeliverableRun(
         if (options.onBeforeStage) {
           await options.onBeforeStage("interpret", runId);
         }
-        const current = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...current,
-          currentStage: "interpret",
-          updatedAt: new Date().toISOString(),
-        });
+        const current = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...current,
+            currentStage: "interpret",
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         // F1.5-11: External call intent ledger — never repeat an unacknowledged external call automatically!
         const intentKey = `intent:${runId}:interpret`;
         const requestHash = createHash("sha256")
           .update(`${runId}:${prepared.evidenceSnapshotHash}:${prepared.versionSetId}`)
           .digest("hex");
-        const existingIntent = getExternalCallIntent(intentKey);
+        const existingIntent = await getExternalCallIntentAsync(intentKey, repo);
         if (existingIntent?.status === "started") {
-          saveExternalCallIntent({
-            ...existingIntent,
-            status: "needs_operator",
-            updatedAt: new Date().toISOString(),
-          });
+          await saveExternalCallIntentAsync(
+            {
+              ...existingIntent,
+              status: "needs_operator",
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
           return {
             status: "uncertain",
             reason:
@@ -409,15 +400,18 @@ export async function admitAndExecuteDeliverableRun(
         }
 
         const intentNow = new Date().toISOString();
-        saveExternalCallIntent({
-          idempotencyKey: intentKey,
-          runId,
-          phase: "interpret",
-          requestHash,
-          status: "started",
-          createdAt: intentNow,
-          updatedAt: intentNow,
-        });
+        await saveExternalCallIntentAsync(
+          {
+            idempotencyKey: intentKey,
+            runId,
+            phase: "interpret",
+            requestHash,
+            status: "started",
+            createdAt: intentNow,
+            updatedAt: intentNow,
+          },
+          repo,
+        );
 
         if (options.simulateUncertainPhase === "interpret") {
           return {
@@ -441,26 +435,32 @@ export async function admitAndExecuteDeliverableRun(
           intentKey,
         };
 
-        saveExternalCallIntent({
-          idempotencyKey: intentKey,
-          runId,
-          phase: "interpret",
-          requestHash,
-          status: "acknowledged",
-          storedResponse: digest,
-          createdAt: intentNow,
-          updatedAt: new Date().toISOString(),
-        });
+        await saveExternalCallIntentAsync(
+          {
+            idempotencyKey: intentKey,
+            runId,
+            phase: "interpret",
+            requestHash,
+            status: "acknowledged",
+            storedResponse: digest,
+            createdAt: intentNow,
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
-        const afterInterpret = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...afterInterpret,
-          stageLabelsCompleted: [
-            DELIVERABLE_STAGE_LABELS.prepare,
-            DELIVERABLE_STAGE_LABELS.interpret,
-          ],
-          updatedAt: new Date().toISOString(),
-        });
+        const afterInterpret = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...afterInterpret,
+            stageLabelsCompleted: [
+              DELIVERABLE_STAGE_LABELS.prepare,
+              DELIVERABLE_STAGE_LABELS.interpret,
+            ],
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         return { status: "acquired", answer: Promise.resolve(digest) };
       },
@@ -469,12 +469,15 @@ export async function admitAndExecuteDeliverableRun(
         if (options.onBeforeStage) {
           await options.onBeforeStage("render", runId);
         }
-        const current = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...current,
-          currentStage: "render",
-          updatedAt: new Date().toISOString(),
-        });
+        const current = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...current,
+            currentStage: "render",
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         const snapshotPayload: Record<string, unknown> = {
           run_id: runId,
@@ -497,30 +500,54 @@ export async function admitAndExecuteDeliverableRun(
           action_plan: interpretation.actionPlanSteps,
         };
 
-        const workerResponse = await renderDeliverableWithWorker(
-          {
-            kind: prepared.sku,
-            snapshot: snapshotPayload,
-            try_pdf: false,
-          },
-          {
-            workerUrl: options.workerUrl,
-            hmacSecret: options.hmacSecret,
-            fetchImpl: options.fetchImpl,
-          },
-        );
+        let workerResponse: WorkerRenderResponse;
+        try {
+          workerResponse = await renderDeliverableWithWorker(
+            {
+              kind: prepared.sku,
+              snapshot: snapshotPayload,
+              try_pdf: false,
+            },
+            {
+              workerUrl: options.workerUrl,
+              hmacSecret: options.hmacSecret,
+              fetchImpl: options.fetchImpl,
+              allowTestFixtureXlsx: options.allowTestFixtureXlsx,
+            },
+          );
+        } catch (err) {
+          const reason =
+            err instanceof Error ? err.message : "worker_render_failed";
+          const failedRun = (await findDeliverableRunByIdAsync(runId, repo))!;
+          await saveDeliverableRunAsync(
+            {
+              ...failedRun,
+              status: "failed",
+              holdReason: reason,
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
+          return {
+            status: "uncertain",
+            reason,
+          };
+        }
 
-        const afterRender = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...afterRender,
-          watermark: workerResponse.watermark || buildDraftWatermark(prepared.asOfDate),
-          stageLabelsCompleted: [
-            DELIVERABLE_STAGE_LABELS.prepare,
-            DELIVERABLE_STAGE_LABELS.interpret,
-            DELIVERABLE_STAGE_LABELS.render,
-          ],
-          updatedAt: new Date().toISOString(),
-        });
+        const afterRender = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...afterRender,
+            watermark: workerResponse.watermark || buildDraftWatermark(prepared.asOfDate),
+            stageLabelsCompleted: [
+              DELIVERABLE_STAGE_LABELS.prepare,
+              DELIVERABLE_STAGE_LABELS.interpret,
+              DELIVERABLE_STAGE_LABELS.render,
+            ],
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         return {
           status: "acquired",
@@ -532,22 +559,28 @@ export async function admitAndExecuteDeliverableRun(
         if (options.onBeforeStage) {
           await options.onBeforeStage("publish", runId);
         }
-        const current = findDeliverableRunById(runId)!;
-        saveDeliverableRun({
-          ...current,
-          currentStage: "publish",
-          updatedAt: new Date().toISOString(),
-        });
+        const currentBeforeLock = (await findDeliverableRunByIdAsync(runId, repo))!;
+        await saveDeliverableRunAsync(
+          {
+            ...currentBeforeLock,
+            currentStage: "publish",
+            updatedAt: new Date().toISOString(),
+          },
+          repo,
+        );
 
         // F1.5-11: External call intent ledger for publish
         const pubIntentKey = `intent:${runId}:publish:${publicationKey}`;
-        const existingPubIntent = getExternalCallIntent(pubIntentKey);
+        const existingPubIntent = await getExternalCallIntentAsync(pubIntentKey, repo);
         if (existingPubIntent?.status === "started") {
-          saveExternalCallIntent({
-            ...existingPubIntent,
-            status: "needs_operator",
-            updatedAt: new Date().toISOString(),
-          });
+          await saveExternalCallIntentAsync(
+            {
+              ...existingPubIntent,
+              status: "needs_operator",
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
           return {
             status: "uncertain",
             reason:
@@ -555,166 +588,234 @@ export async function admitAndExecuteDeliverableRun(
           };
         }
 
-        // Recheck scoped document consent checkpoint before publishing (F1.4-04)!
-        if (current.consentCheckpointJson) {
-          const cp =
-            current.consentCheckpointJson as unknown as Parameters<
-              typeof recheckDocumentConsentCheckpoint
-            >[1];
-          const stillGranted = await recheckDocumentConsentCheckpoint(
-            entitlement.accountId,
-            cp,
-            repo,
+        // P1.7: Fence publish checks + storage writes + commit atomically under withAccountLock
+        // so erasure sweeps and document consent withdrawals serialize strictly against artifact writes!
+        return repo.withAccountLock(entitlement.accountId, async () => {
+          const current = (await findDeliverableRunByIdAsync(runId, repo))!;
+
+          // 1. Recheck erasure tombstones & active account/erasure state BEFORE writing any bytes
+          const [tombstone, account, privacyReqs] = await Promise.all([
+            repo.findErasureTombstone(entitlement.accountId),
+            repo.findAccountById(entitlement.accountId),
+            repo.listPrivacyRequests(entitlement.accountId),
+          ]);
+          const erasureInProgress = privacyReqs.some(
+            (r) =>
+              r.requestType === "erasure" &&
+              (r.status === "processing" || r.status === "completed"),
           );
-          if (!stillGranted) {
-            saveDeliverableRun({
-              ...current,
-              status: "cancelled",
-              holdReason: "consent_withdrawn_before_publish",
-              updatedAt: new Date().toISOString(),
-            });
+          if (tombstone || !account || account.status !== "active" || erasureInProgress) {
+            await saveDeliverableRunAsync(
+              {
+                ...current,
+                status: "cancelled",
+                holdReason: "account_erased_before_publish",
+                updatedAt: new Date().toISOString(),
+              },
+              repo,
+            );
             return {
-              status: "refused",
+              status: "refused" as const,
+              reason: "Account is erasing or erased; publish aborted before storage write.",
+            };
+          }
+
+          // 2. Recheck scoped document consent (`sensitive_doc_processing`) immediately BEFORE storage write!
+          let docConsentStillValid = false;
+          if (current.consentCheckpointJson) {
+            const cp =
+              current.consentCheckpointJson as unknown as Parameters<
+                typeof recheckDocumentConsentCheckpoint
+              >[1];
+            docConsentStillValid = await recheckDocumentConsentCheckpoint(
+              entitlement.accountId,
+              cp,
+              repo,
+            );
+          } else {
+            try {
+              await requireDocumentConsent(
+                entitlement.accountId,
+                () => true,
+                undefined,
+                repo,
+              );
+              docConsentStillValid = true;
+            } catch {
+              docConsentStillValid = false;
+            }
+          }
+
+          if (!docConsentStillValid) {
+            await saveDeliverableRunAsync(
+              {
+                ...current,
+                status: "cancelled",
+                holdReason: "consent_withdrawn_before_publish",
+                updatedAt: new Date().toISOString(),
+              },
+              repo,
+            );
+            return {
+              status: "refused" as const,
               reason: "Document consent was withdrawn before publish; run stopped.",
             };
           }
-        }
 
-        // Recheck evidence snapshot hash has not changed since `prepare`
-        const entity = await repo.findTaxEntityById(
-          entitlement.accountId,
-          entitlement.entityId,
-        );
-        if (!entity) {
-          return { status: "refused", reason: "Entity disappeared before publish." };
-        }
-        const freshEvaluated = await evaluateEntityEvidence(entity, repo);
-        if (
-          current.evidenceSnapshotHash &&
-          freshEvaluated.evidenceSnapshotHash !== current.evidenceSnapshotHash
-        ) {
-          saveDeliverableRun({
-            ...current,
-            status: "held_for_evidence",
-            holdReason: "evidence_changed_before_publish",
-            updatedAt: new Date().toISOString(),
-          });
-          return {
-            status: "refused",
-            reason: "Evidence changed before publish; run re-held.",
+          // 3. Recheck evidence snapshot hash has not changed since `prepare`
+          const entity = await repo.findTaxEntityById(
+            entitlement.accountId,
+            entitlement.entityId,
+          );
+          if (!entity) {
+            return {
+              status: "refused" as const,
+              reason: "Entity disappeared before publish.",
+            };
+          }
+          const freshEvaluated = await evaluateEntityEvidence(entity, repo);
+          if (
+            current.evidenceSnapshotHash &&
+            freshEvaluated.evidenceSnapshotHash !== current.evidenceSnapshotHash
+          ) {
+            await saveDeliverableRunAsync(
+              {
+                ...current,
+                status: "held_for_evidence",
+                holdReason: "evidence_changed_before_publish",
+                updatedAt: new Date().toISOString(),
+              },
+              repo,
+            );
+            return {
+              status: "refused" as const,
+              reason: "Evidence changed before publish; run re-held.",
+            };
+          }
+
+          const intentStart = new Date().toISOString();
+          await saveExternalCallIntentAsync(
+            {
+              idempotencyKey: pubIntentKey,
+              runId,
+              phase: "publish",
+              requestHash: current.evidenceSnapshotHash,
+              status: "started",
+              createdAt: intentStart,
+              updatedAt: intentStart,
+            },
+            repo,
+          );
+
+          if (options.simulateUncertainPhase === "publish") {
+            return {
+              status: "uncertain" as const,
+              reason: "Simulated crash during publish before acknowledgement (F1.5-11).",
+            };
+          }
+
+          // 4. Persist every artifact into `LocalFsStorageAdapter` inside the account lock fence
+          const storedArtifacts: StoredArtifactFile[] = [];
+          for (const art of artifact.workerResponse.artifacts) {
+            const bytes =
+              art.encoding === "base64"
+                ? Buffer.from(art.content, "base64")
+                : Buffer.from(art.content, "utf8");
+            const storageKey = `artifacts/${entitlement.accountId}/${runId}/${art.filename}`;
+            const savedObj = await storage.putObject(storageKey, new Uint8Array(bytes));
+            storedArtifacts.push({
+              kind: art.kind,
+              filename: art.filename,
+              contentType: art.content_type,
+              storageKey,
+              sha256: savedObj.sha256,
+              sizeBytes: savedObj.sizeBytes,
+            });
+          }
+
+          const finalAudit = computeDeterministicRiskAudit(
+            freshEvaluated,
+            current.asOfDate,
+            current.versionSetId,
+          );
+
+          // Save frozen 14-rule scorecard onto entity state for `/api/risk/audit`
+          const intakeState = getOrCreateEntityIntakeState(entity);
+          intakeState.latestAudit = {
+            runId,
+            accountId: entitlement.accountId,
+            entityId: entity.id,
+            taxYear: entity.taxYear,
+            evidenceRevision: entity.evidenceRevision,
+            evidenceSnapshotHash: freshEvaluated.evidenceSnapshotHash,
+            audit: finalAudit,
+            createdAt: new Date().toISOString(),
           };
-        }
+          saveEntityIntakeState(intakeState);
 
-        const intentStart = new Date().toISOString();
-        saveExternalCallIntent({
-          idempotencyKey: pubIntentKey,
-          runId,
-          phase: "publish",
-          requestHash: current.evidenceSnapshotHash,
-          status: "started",
-          createdAt: intentStart,
-          updatedAt: intentStart,
-        });
-
-        if (options.simulateUncertainPhase === "publish") {
-          return {
-            status: "uncertain",
-            reason: "Simulated crash during publish before acknowledgement (F1.5-11).",
+          const publishedAt = new Date().toISOString();
+          const receipt: PublishReceipt = {
+            runId,
+            publicationKey,
+            storedArtifacts,
+            publishedAt,
           };
-        }
 
-        // Persist every artifact into `LocalFsStorageAdapter`
-        const storedArtifacts: StoredArtifactFile[] = [];
-        for (const art of artifact.workerResponse.artifacts) {
-          const bytes =
-            art.encoding === "base64"
-              ? Buffer.from(art.content, "base64")
-              : Buffer.from(art.content, "utf8");
-          const storageKey = `artifacts/${entitlement.accountId}/${runId}/${art.filename}`;
-          const savedObj = await storage.putObject(storageKey, new Uint8Array(bytes));
-          storedArtifacts.push({
-            kind: art.kind,
-            filename: art.filename,
-            contentType: art.content_type,
-            storageKey,
-            sha256: savedObj.sha256,
-            sizeBytes: savedObj.sizeBytes,
-          });
-        }
+          await saveExternalCallIntentAsync(
+            {
+              idempotencyKey: pubIntentKey,
+              runId,
+              phase: "publish",
+              requestHash: current.evidenceSnapshotHash,
+              status: "acknowledged",
+              storedResponse: receipt,
+              createdAt: intentStart,
+              updatedAt: publishedAt,
+            },
+            repo,
+          );
 
-        const finalAudit = computeDeterministicRiskAudit(
-          freshEvaluated,
-          current.asOfDate,
-          current.versionSetId,
-        );
+          await saveDeliverableRunAsync(
+            {
+              ...(await findDeliverableRunByIdAsync(runId, repo))!,
+              status: "ready",
+              currentStage: "publish",
+              stageLabelsCompleted: [
+                DELIVERABLE_STAGE_LABELS.prepare,
+                DELIVERABLE_STAGE_LABELS.interpret,
+                DELIVERABLE_STAGE_LABELS.render,
+                DELIVERABLE_STAGE_LABELS.publish,
+              ],
+              watermark:
+                artifact.workerResponse.watermark ||
+                buildDraftWatermark(current.asOfDate),
+              artifacts: storedArtifacts,
+              scorecard: finalAudit,
+              updatedAt: publishedAt,
+            },
+            repo,
+          );
 
-        // Save frozen 14-rule scorecard onto entity state for `/api/risk/audit`
-        const intakeState = getOrCreateEntityIntakeState(entity);
-        intakeState.latestAudit = {
-          runId,
-          accountId: entitlement.accountId,
-          entityId: entity.id,
-          taxYear: entity.taxYear,
-          evidenceRevision: entity.evidenceRevision,
-          evidenceSnapshotHash: freshEvaluated.evidenceSnapshotHash,
-          audit: finalAudit,
-          createdAt: new Date().toISOString(),
-        };
-        saveEntityIntakeState(intakeState);
+          const freshEnt = await findEntitlementByIdAsync(entitlement.id, repo);
+          if (freshEnt) {
+            await saveEntitlementAsync(
+              {
+                ...freshEnt,
+                status: "published",
+                deliverableRunId: runId,
+                updatedAt: publishedAt,
+              },
+              repo,
+            );
+          }
 
-        const publishedAt = new Date().toISOString();
-        const receipt: PublishReceipt = {
-          runId,
-          publicationKey,
-          storedArtifacts,
-          publishedAt,
-        };
-
-        saveExternalCallIntent({
-          idempotencyKey: pubIntentKey,
-          runId,
-          phase: "publish",
-          requestHash: current.evidenceSnapshotHash,
-          status: "acknowledged",
-          storedResponse: receipt,
-          createdAt: intentStart,
-          updatedAt: publishedAt,
+          return { status: "acquired" as const, answer: Promise.resolve(receipt) };
         });
-
-        saveDeliverableRun({
-          ...findDeliverableRunById(runId)!,
-          status: "ready",
-          currentStage: "publish",
-          stageLabelsCompleted: [
-            DELIVERABLE_STAGE_LABELS.prepare,
-            DELIVERABLE_STAGE_LABELS.interpret,
-            DELIVERABLE_STAGE_LABELS.render,
-            DELIVERABLE_STAGE_LABELS.publish,
-          ],
-          watermark:
-            artifact.workerResponse.watermark ||
-            buildDraftWatermark(current.asOfDate),
-          artifacts: storedArtifacts,
-          scorecard: finalAudit,
-          updatedAt: publishedAt,
-        });
-
-        const freshEnt = findEntitlementById(entitlement.id);
-        if (freshEnt) {
-          saveEntitlement({
-            ...freshEnt,
-            status: "published",
-            deliverableRunId: runId,
-            updatedAt: publishedAt,
-          });
-        }
-
-        return { status: "acquired", answer: Promise.resolve(receipt) };
       },
     },
   });
 
-  const finalRun = findDeliverableRunById(runId)!;
+  const finalRun = (await findDeliverableRunByIdAsync(runId, repo))!;
   return { run: finalRun, workflowResult };
 }
 
@@ -740,6 +841,8 @@ export interface DownloadDeliverableRefusal {
 /**
  * Enforce explicit pre-export draft confirmation checkbox before streaming artifact bytes
  * from `LocalFsStorageAdapter` (PRODUCT_AND_TOOLS.md S11).
+ * Sol R2 P2: Returns `404 artifact_not_found` when an explicit `filename` or `kind` matches nothing
+ * (never silently falls back to `run.artifacts[0]`).
  */
 export async function confirmAndDownloadDeliverableArtifact(
   input: {
@@ -750,8 +853,9 @@ export async function confirmAndDownloadDeliverableArtifact(
     confirmedDraftDisclaimer: boolean;
   },
   storage: VaultStorageAdapter = getStorageAdapter(),
+  repo: NobitaxRepository = getRepository(),
 ): Promise<DownloadDeliverableResult | DownloadDeliverableRefusal> {
-  const run = findDeliverableRunById(input.runId);
+  const run = await findDeliverableRunByIdAsync(input.runId, repo);
   if (!run || run.accountId !== input.accountId) {
     return {
       ok: false,
@@ -781,14 +885,18 @@ export async function confirmAndDownloadDeliverableArtifact(
     };
   }
 
-  const target =
-    (input.filename
-      ? run.artifacts.find((a) => a.filename === input.filename)
-      : undefined) ??
-    (input.kind
-      ? run.artifacts.find((a) => a.kind === input.kind)
-      : undefined) ??
-    run.artifacts[0];
+  let target: StoredArtifactFile | undefined;
+  if (input.filename && input.kind) {
+    target = run.artifacts.find(
+      (a) => a.filename === input.filename && a.kind === input.kind,
+    );
+  } else if (input.filename) {
+    target = run.artifacts.find((a) => a.filename === input.filename);
+  } else if (input.kind) {
+    target = run.artifacts.find((a) => a.kind === input.kind);
+  } else {
+    target = run.artifacts[0];
+  }
 
   if (!target) {
     return {
@@ -799,13 +907,13 @@ export async function confirmAndDownloadDeliverableArtifact(
     };
   }
 
-  const bytes = await storage.getObject(target.storageKey);
-  if (!bytes) {
+  const obj = await storage.getObject(target.storageKey);
+  if (!obj) {
     return {
       ok: false,
       code: "artifact_not_found",
       httpStatus: 404,
-      message: "Artifact object missing from storage.",
+      message: "Artifact object is missing from vault storage.",
     };
   }
 
@@ -820,15 +928,18 @@ export async function confirmAndDownloadDeliverableArtifact(
     confirmedAt: new Date().toISOString(),
   };
 
-  saveDeliverableRun({
-    ...run,
-    preExportReceipts: [...run.preExportReceipts, receipt],
-    updatedAt: receipt.confirmedAt,
-  });
+  await saveDeliverableRunAsync(
+    {
+      ...run,
+      preExportReceipts: [...run.preExportReceipts, receipt],
+      updatedAt: receipt.confirmedAt,
+    },
+    repo,
+  );
 
   return {
     ok: true,
-    bytes,
+    bytes: obj,
     artifact: target,
     receipt,
   };

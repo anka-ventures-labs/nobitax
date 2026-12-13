@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   confirmPurchasePayment,
-  findPurchaseByOrderCode,
+  findPurchaseByOrderCodeAsync,
+  resolvePayosChecksumKey,
   verifyPayosWebhookSignature,
 } from "@/lib/commerce";
 import { admitAndExecuteDeliverableRun } from "@/lib/deliverables";
@@ -40,13 +41,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const checksumKey = resolvePayosChecksumKey();
+  if (!checksumKey) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "payos_unconfigured",
+        message: "PAYOS_CHECKSUM_KEY is not configured.",
+      },
+      { status: 503 },
+    );
+  }
+
   const sigValid = verifyPayosWebhookSignature(
     parsed.data.data,
     parsed.data.signature,
+    checksumKey,
   );
   if (!sigValid) {
     return NextResponse.json(
-      { ok: false, error: "invalid_payos_signature" },
+      { ok: false, error: "invalid_signature" },
       { status: 401 },
     );
   }
@@ -60,7 +74,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = findPurchaseByOrderCode(orderCode);
+  const existing = await findPurchaseByOrderCodeAsync(orderCode);
   if (!existing) {
     return NextResponse.json(
       { ok: false, error: "purchase_not_found" },

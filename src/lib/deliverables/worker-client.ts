@@ -43,6 +43,49 @@ export interface WorkerOcrRedactResponse {
   processedBy: "python_worker" | "deterministic_fallback";
 }
 
+export class WorkerRenderError extends Error {
+  readonly code:
+    | "worker_xlsx_render_unavailable"
+    | "worker_xlsx_invalid_zip"
+    | "worker_render_failed"
+    | "worker_hmac_unconfigured";
+
+  constructor(
+    code:
+      | "worker_xlsx_render_unavailable"
+      | "worker_xlsx_invalid_zip"
+      | "worker_render_failed"
+      | "worker_hmac_unconfigured",
+    message: string,
+  ) {
+    super(message);
+    this.name = "WorkerRenderError";
+    this.code = code;
+  }
+}
+
+export function resolveWorkerUrl(override?: string): string {
+  return (
+    override ??
+    process.env.NOBITAX_WORKER_URL ??
+    process.env.WORKER_URL ??
+    ""
+  ).trim();
+}
+
+export function resolveWorkerHmacSecret(override?: string): string | null {
+  const configured = (
+    override ??
+    process.env.NOBITAX_WORKER_HMAC_SECRET ??
+    ""
+  ).trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "test") {
+    return "dev-worker-hmac-secret";
+  }
+  return null;
+}
+
 export function computeWorkerHmacSignature(
   bodyBytes: Uint8Array | string,
   secret: string,
@@ -60,10 +103,17 @@ export function computeWorkerHmacSignature(
 
 export function buildSignedWorkerHeaders(
   bodyJson: string,
-  secret: string = process.env.NOBITAX_WORKER_HMAC_SECRET || "dev-worker-hmac-secret",
+  secret?: string,
   timestampSeconds: string = String(Math.floor(Date.now() / 1000)),
 ): Record<string, string> {
-  const sig = computeWorkerHmacSignature(bodyJson, secret, timestampSeconds);
+  const effectiveSecret = resolveWorkerHmacSecret(secret);
+  if (!effectiveSecret) {
+    throw new WorkerRenderError(
+      "worker_hmac_unconfigured",
+      "NOBITAX_WORKER_HMAC_SECRET is not configured; refusing unsigned worker call.",
+    );
+  }
+  const sig = computeWorkerHmacSignature(bodyJson, effectiveSecret, timestampSeconds);
   return {
     "Content-Type": "application/json",
     [WORKER_TIMESTAMP_HEADER]: timestampSeconds,
@@ -94,18 +144,109 @@ function safeSlug(input: string): string {
   );
 }
 
+export function hasPkZipHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
+}
+
 /**
- * Deterministic fallback renderer used ONLY when the external Python worker (`worker/server.py`)
- * is not running locally in unit/integration tests. Produces watermarked HTML + RFC 5545 `.ics`
- * + CSV/XLSX-compatible ledger summary with identical contract guarantees.
+ * Build a minimal valid PKZIP archive buffer (starts with `PK\x03\x04`) for explicit test-mock mode ONLY.
+ * NEVER used in production/dev; NEVER emits CSV text as `.xlsx`.
  */
-function buildFallbackRenderResponse(payload: {
-  kind: "risk_audit" | "filing_pack";
-  snapshot: Record<string, unknown>;
-}): WorkerRenderResponse {
+function buildTestFixtureZipXlsxBytes(markerText: string): Buffer {
+  const filename = Buffer.from("[Content_Types].xml", "utf8");
+  const content = Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><!-- ${markerText.replace(/--/g, "-")} --></Types>`,
+    "utf8",
+  );
+  // Minimal valid ZIP local file header + central directory + EOCD (STORE method = 0, CRC32 = 0 for fixture)
+  const localHeader = Buffer.alloc(30);
+  localHeader.writeUInt32LE(0x04034b50, 0); // PK\x03\x04
+  localHeader.writeUInt16LE(20, 4); // version needed
+  localHeader.writeUInt16LE(0, 6); // flags
+  localHeader.writeUInt16LE(0, 8); // compression: STORE
+  localHeader.writeUInt16LE(0, 10); // mod time
+  localHeader.writeUInt16LE(0, 12); // mod date
+  localHeader.writeUInt32LE(0, 14); // crc32
+  localHeader.writeUInt32LE(content.byteLength, 18); // compressed size
+  localHeader.writeUInt32LE(content.byteLength, 22); // uncompressed size
+  localHeader.writeUInt16LE(filename.byteLength, 26); // filename length
+  localHeader.writeUInt16LE(0, 28); // extra length
+
+  const centralOffset = localHeader.byteLength + filename.byteLength + content.byteLength;
+  const centralHeader = Buffer.alloc(46);
+  centralHeader.writeUInt32LE(0x02014b50, 0); // PK\x01\x02
+  centralHeader.writeUInt16LE(20, 4);
+  centralHeader.writeUInt16LE(20, 6);
+  centralHeader.writeUInt16LE(0, 8);
+  centralHeader.writeUInt16LE(0, 10);
+  centralHeader.writeUInt16LE(0, 12);
+  centralHeader.writeUInt16LE(0, 14);
+  centralHeader.writeUInt32LE(0, 16);
+  centralHeader.writeUInt32LE(content.byteLength, 20);
+  centralHeader.writeUInt32LE(content.byteLength, 24);
+  centralHeader.writeUInt16LE(filename.byteLength, 28);
+  centralHeader.writeUInt16LE(0, 30);
+  centralHeader.writeUInt16LE(0, 32);
+  centralHeader.writeUInt16LE(0, 34);
+  centralHeader.writeUInt16LE(0, 36);
+  centralHeader.writeUInt32LE(0, 38);
+  centralHeader.writeUInt32LE(0, 42);
+
+  const centralSize = centralHeader.byteLength + filename.byteLength;
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0); // PK\x05\x06
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(centralOffset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([localHeader, filename, content, centralHeader, filename, eocd]);
+}
+
+function validateWorkerArtifacts(artifacts: WorkerArtifactDescriptor[]): void {
+  for (const art of artifacts) {
+    const isXlsx =
+      art.filename.toLowerCase().endsWith(".xlsx") ||
+      art.content_type.includes("spreadsheetml");
+    if (!isXlsx) continue;
+
+    const bytes =
+      art.encoding === "base64"
+        ? Buffer.from(art.content, "base64")
+        : Buffer.from(art.content, "utf8");
+    if (!hasPkZipHeader(bytes)) {
+      throw new WorkerRenderError(
+        "worker_xlsx_invalid_zip",
+        `Worker returned invalid .xlsx artifact (${art.filename}) without PKZIP header.`,
+      );
+    }
+  }
+}
+
+/**
+ * Deterministic fallback renderer for `risk_audit` (HTML + RFC 5545 `.ics`).
+ * For `filing_pack`, NEVER fabricates CSV bytes as `.xlsx`; only returns a clearly marked
+ * PKZIP test fixture when explicitly requested in `NODE_ENV === "test"` with `allowTestFixtureXlsx: true`.
+ */
+function buildFallbackRenderResponse(
+  payload: {
+    kind: "risk_audit" | "filing_pack";
+    snapshot: Record<string, unknown>;
+  },
+  options?: { allowTestFixtureXlsx?: boolean },
+): WorkerRenderResponse {
   const snap = payload.snapshot;
   const entityName = String(snap.entity_name ?? "Ho_so");
-  const entityType = (String(snap.entity_type ?? "hkd") as EntityType);
+  const entityType = String(snap.entity_type ?? "hkd") as EntityType;
   const taxYear = Number(snap.tax_year ?? 2026);
   const asOfDate = String(snap.as_of_date ?? "2026-12-13");
   const versionSet = String(snap.version_set ?? "vset_2026_12_seed_01");
@@ -177,6 +318,14 @@ function buildFallbackRenderResponse(payload: {
       content: icsText,
     });
   } else {
+    // Fail closed for filing_pack .xlsx rendering whenever the Python worker is unavailable!
+    if (!(process.env.NODE_ENV === "test" && options?.allowTestFixtureXlsx === true)) {
+      throw new WorkerRenderError(
+        "worker_xlsx_render_unavailable",
+        "Python worker is unavailable for filing_pack .xlsx rendering; refusing to emit fake CSV-as-.xlsx.",
+      );
+    }
+
     const variant = String(snap.variant ?? "hkd");
     const ledgerCode = String(snap.ledger_code ?? "S2a");
     const html = `<!DOCTYPE html>
@@ -200,15 +349,9 @@ function buildFallbackRenderResponse(payload: {
       content: html,
     });
 
-    // Deterministic tabular ledger artifact (UTF-8 CSV-based spreadsheet fallback when openpyxl worker offline)
-    const ledgerPayload = [
-      `"${watermark}"`,
-      `"Chủ thể","${entityName.replace(/"/g, '""')}"`,
-      `"Năm thuế","${taxYear}"`,
-      `"Tổng doanh thu năm (VND)","${Number(snap.total_revenue_vnd ?? 0)}"`,
-      `"Ghi chú hành chính","[CẦN BẠN ĐIỀN] Địa chỉ kinh doanh & Chữ ký"`,
-    ].join("\n");
-    const ledgerBytes = Buffer.from(ledgerPayload, "utf8");
+    const fixtureZipBytes = buildTestFixtureZipXlsxBytes(
+      `NOBITAX_TEST_FIXTURE_XLSX:${entityName}:${taxYear}:${watermark}`,
+    );
     artifacts.push({
       kind: variant === "pit" ? "pit_workbook_xlsx" : "hkd_workbook_xlsx",
       filename:
@@ -217,10 +360,10 @@ function buildFallbackRenderResponse(payload: {
           : `So_doanh_thu_${ledgerCode}_${slug}_${taxYear}.xlsx`,
       content_type:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      sha256: createHash("sha256").update(ledgerBytes).digest("hex"),
-      size_bytes: ledgerBytes.byteLength,
+      sha256: createHash("sha256").update(fixtureZipBytes).digest("hex"),
+      size_bytes: fixtureZipBytes.byteLength,
       encoding: "base64",
-      content: ledgerBytes.toString("base64"),
+      content: fixtureZipBytes.toString("base64"),
     });
   }
 
@@ -236,9 +379,9 @@ function buildFallbackRenderResponse(payload: {
 }
 
 /**
- * Call `worker/` HMAC-signed `POST /internal/render` endpoint.
- * Falls back cleanly to deterministic renderer ONLY when `NOBITAX_WORKER_URL` is unset
- * or when `allowOfflineFallback` is true and the local dev worker isn't running.
+ * Call `worker/` HMAC-signed `POST /internal/render` endpoint using `NOBITAX_WORKER_URL ?? WORKER_URL`.
+ * For `filing_pack`, NEVER falls back to CSV-as-`.xlsx` — fails closed with `WorkerRenderError`
+ * unless explicitly in `NODE_ENV === "test"` with `allowTestFixtureXlsx: true`.
  */
 export async function renderDeliverableWithWorker(
   payload: {
@@ -251,13 +394,22 @@ export async function renderDeliverableWithWorker(
     hmacSecret?: string;
     fetchImpl?: typeof fetch;
     allowOfflineFallback?: boolean;
+    allowTestFixtureXlsx?: boolean;
   },
 ): Promise<WorkerRenderResponse> {
-  const workerUrl = (options?.workerUrl ?? process.env.NOBITAX_WORKER_URL ?? "").trim();
+  const workerUrl = resolveWorkerUrl(options?.workerUrl);
   const allowFallback = options?.allowOfflineFallback ?? true;
 
   if (!workerUrl) {
-    return buildFallbackRenderResponse(payload);
+    if (!allowFallback) {
+      throw new WorkerRenderError(
+        "worker_xlsx_render_unavailable",
+        "Worker URL is not configured (NOBITAX_WORKER_URL / WORKER_URL).",
+      );
+    }
+    return buildFallbackRenderResponse(payload, {
+      allowTestFixtureXlsx: options?.allowTestFixtureXlsx,
+    });
   }
 
   const bodyJson = JSON.stringify(payload);
@@ -272,16 +424,30 @@ export async function renderDeliverableWithWorker(
     });
     if (!res.ok) {
       const detail = await res.text();
-      throw new Error(`worker_render_http_${res.status}:${detail}`);
+      throw new WorkerRenderError(
+        "worker_render_failed",
+        `worker_render_http_${res.status}:${detail}`,
+      );
     }
     const json = (await res.json()) as Omit<WorkerRenderResponse, "renderedBy">;
+    validateWorkerArtifacts(json.artifacts ?? []);
     return {
       ...json,
       renderedBy: "python_worker",
     };
   } catch (err) {
+    // NEVER silently fall back to fake CSV-as-.xlsx for filing_pack when worker fails!
+    if (payload.kind === "filing_pack") {
+      if (err instanceof WorkerRenderError) throw err;
+      throw new WorkerRenderError(
+        "worker_render_failed",
+        err instanceof Error ? err.message : "worker_render_failed",
+      );
+    }
     if (allowFallback) {
-      return buildFallbackRenderResponse(payload);
+      return buildFallbackRenderResponse(payload, {
+        allowTestFixtureXlsx: options?.allowTestFixtureXlsx,
+      });
     }
     throw err;
   }
@@ -315,7 +481,7 @@ export async function callWorkerOcrRedact(
     };
   }
 
-  const workerUrl = (options?.workerUrl ?? process.env.NOBITAX_WORKER_URL ?? "").trim();
+  const workerUrl = resolveWorkerUrl(options?.workerUrl);
   const allowFallback = options?.allowOfflineFallback ?? true;
 
   if (workerUrl) {

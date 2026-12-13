@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { getRepository } from "@/lib/db";
+import { listAccountDeliverableRunsAsync } from "@/lib/deliverables";
 import { getOrCreateEntityIntakeState } from "@/lib/nobi/state";
 
 /**
@@ -25,7 +26,29 @@ export async function GET(request: Request) {
   }
 
   const state = getOrCreateEntityIntakeState(entity);
-  const latest = state.latestAudit ?? null;
+  let latest = state.latestAudit ?? null;
+  if (!latest) {
+    const runs = await listAccountDeliverableRunsAsync(
+      auth.account.id,
+      entity.id,
+      repo,
+    );
+    const readyWithScorecard = runs.find(
+      (r) => r.status === "ready" && r.scorecard !== null,
+    );
+    if (readyWithScorecard && readyWithScorecard.scorecard) {
+      latest = {
+        runId: readyWithScorecard.id,
+        accountId: auth.account.id,
+        entityId: entity.id,
+        taxYear: readyWithScorecard.taxYear,
+        evidenceRevision: readyWithScorecard.evidenceRevision,
+        evidenceSnapshotHash: readyWithScorecard.evidenceSnapshotHash,
+        audit: readyWithScorecard.scorecard,
+        createdAt: readyWithScorecard.updatedAt,
+      };
+    }
+  }
 
   if (!latest) {
     return NextResponse.json({

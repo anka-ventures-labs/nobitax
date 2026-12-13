@@ -277,6 +277,7 @@ export interface TurnRecord {
   linkEpoch: number;
   bindingRevision: number;
   consentEpoch: number;
+  adultConsentEpoch?: number;
   debitId: string | null;
   receiptCompleted: boolean;
   createdAt: string;
@@ -298,6 +299,7 @@ export interface TurnMessageRecord {
 export interface StarterReservationRecord {
   id: string;
   accountId: string;
+  surface: TurnSurface;
   turnId: string;
   requestKey: string;
   status: "reserved" | "committed" | "released";
@@ -315,7 +317,7 @@ export interface OutboxDeliveryRecord {
   bindingRevision: number;
   consentEpoch: number;
   payload: Record<string, unknown>;
-  status: "pending" | "delivered" | "blocked_stale_epoch" | "cancelled";
+  status: "pending" | "sending" | "delivered" | "blocked_stale_epoch" | "cancelled";
   attempts: number;
   createdAt: string;
   deliveredAt: string | null;
@@ -412,6 +414,9 @@ export interface NobitaxRepository {
   appendAtumLinkEvent(
     event: Omit<AtumLinkEventRecord, "seq">,
   ): Promise<AtumLinkEventRecord>;
+  claimAtumLinkEvent(
+    event: Omit<AtumLinkEventRecord, "seq">,
+  ): Promise<{ claimed: boolean; event: AtumLinkEventRecord }>;
   findAtumLinkEventByEventId(
     eventId: string,
   ): Promise<AtumLinkEventRecord | null>;
@@ -541,6 +546,7 @@ export interface NobitaxRepository {
   reserveStarterTurn(input: {
     id: string;
     accountId: string;
+    surface: TurnSurface;
     turnId: string;
     requestKey: string;
     maxStarterMessages: number;
@@ -550,6 +556,7 @@ export interface NobitaxRepository {
   >;
   settleStarterReservation(
     accountId: string,
+    surface: TurnSurface,
     requestKey: string,
     status: "committed" | "released",
   ): Promise<StarterReservationRecord | null>;
@@ -596,6 +603,7 @@ export interface NobitaxRepository {
   recordErasureTombstone(
     tombstone: ErasureTombstoneRecord,
   ): Promise<ErasureTombstoneRecord>;
+  findErasureTombstone(accountId: string): Promise<ErasureTombstoneRecord | null>;
   listErasureTombstones(): Promise<ErasureTombstoneRecord[]>;
   eraseAccountData(accountId: string): Promise<{
     purgedStorageKeys: string[];

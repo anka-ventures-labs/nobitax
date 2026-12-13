@@ -229,31 +229,31 @@ export async function redeemAtumLinkClaim(
       };
     }
 
-    // Deduplicate lifecycle event_id atomically inside the account lock (P0.2)
-    const existingEvent = await repo.findAtumLinkEventByEventId(input.eventId);
-    if (existingEvent) {
-      if (
-        existingEvent.eventType === "claim_redeemed" &&
-        existingEvent.accountId === freshClaim.accountId &&
-        existingEvent.atumMemberId === freshClaim.atumMemberId &&
-        existingEvent.payload?.claimId === freshClaim.id
-      ) {
-        const existingLink = await repo.findActiveAtumLinkByMember(
-          freshClaim.atumMemberId,
-        );
-        if (existingLink && existingLink.accountId === freshClaim.accountId) {
-          return { ok: true, link: existingLink, replayed: true };
-        }
-      }
-      return {
-        ok: false,
-        code: "duplicate_event_id",
-        message: "Lifecycle event_id was already processed.",
-      };
-    }
-
-    // Idempotent replay of already redeemed claim
+    // If claim was already redeemed, handle idempotent replay or conflicting duplicate event_id
+    // BEFORE mutating any bindings.
     if (freshClaim.status === "redeemed") {
+      const existingEvent = await repo.findAtumLinkEventByEventId(input.eventId);
+      if (existingEvent) {
+        if (
+          existingEvent.eventType === "claim_redeemed" &&
+          existingEvent.accountId === freshClaim.accountId &&
+          existingEvent.atumMemberId === freshClaim.atumMemberId &&
+          existingEvent.payload?.claimId === freshClaim.id
+        ) {
+          const existingLink = await repo.findActiveAtumLinkByMember(
+            freshClaim.atumMemberId,
+          );
+          if (existingLink && existingLink.accountId === freshClaim.accountId) {
+            return { ok: true, link: existingLink, replayed: true };
+          }
+        }
+        return {
+          ok: false,
+          code: "duplicate_event_id",
+          message: "Lifecycle event_id was already processed.",
+        };
+      }
+
       const existing = await repo.findActiveAtumLinkByMember(
         freshClaim.atumMemberId,
       );
@@ -286,6 +286,45 @@ export async function redeemAtumLinkClaim(
     const prevEpochs = await repo.getLatestAtumLinkEpoch(freshClaim.accountId);
     const nextLinkEpoch = prevEpochs.linkEpoch + 1;
     const nextBindingRevision = prevEpochs.bindingRevision + 1;
+
+    // P0.2: Claim atum_link_events(event_id) FIRST via atomic INSERT ... ON CONFLICT DO NOTHING RETURNING
+    // BEFORE mutating any link or surface bindings! If 0 rows returned, return immediately without applying changes twice.
+    const eventClaim = await repo.claimAtumLinkEvent({
+      eventId: input.eventId,
+      atumMemberId: freshClaim.atumMemberId,
+      accountId: freshClaim.accountId,
+      eventType: "claim_redeemed",
+      linkEpoch: nextLinkEpoch,
+      bindingRevision: nextBindingRevision,
+      payload: {
+        claimId: freshClaim.id,
+        hasBotBinding: typeof input.botPersonId === "number",
+        hasSpecialistSubject: Boolean(input.specialistSubject),
+      },
+      createdAt: now,
+    });
+
+    if (!eventClaim.claimed) {
+      const existingEvent = eventClaim.event;
+      if (
+        existingEvent.eventType === "claim_redeemed" &&
+        existingEvent.accountId === freshClaim.accountId &&
+        existingEvent.atumMemberId === freshClaim.atumMemberId &&
+        existingEvent.payload?.claimId === freshClaim.id
+      ) {
+        const existingLink = await repo.findActiveAtumLinkByMember(
+          freshClaim.atumMemberId,
+        );
+        if (existingLink && existingLink.accountId === freshClaim.accountId) {
+          return { ok: true, link: existingLink, replayed: true };
+        }
+      }
+      return {
+        ok: false,
+        code: "duplicate_event_id",
+        message: "Lifecycle event_id was already processed.",
+      };
+    }
 
     const link = await repo.upsertAtumLink({
       id: `lnk_${randomUUID()}`,
@@ -327,21 +366,6 @@ export async function redeemAtumLinkClaim(
       status: "redeemed",
       redeemedAt: now,
       updatedAt: now,
-    });
-
-    await repo.appendAtumLinkEvent({
-      eventId: input.eventId,
-      atumMemberId: freshClaim.atumMemberId,
-      accountId: freshClaim.accountId,
-      eventType: "claim_redeemed",
-      linkEpoch: nextLinkEpoch,
-      bindingRevision: nextBindingRevision,
-      payload: {
-        claimId: freshClaim.id,
-        hasBotBinding: typeof input.botPersonId === "number",
-        hasSpecialistSubject: Boolean(input.specialistSubject),
-      },
-      createdAt: now,
     });
 
     return { ok: true, link, replayed: false };

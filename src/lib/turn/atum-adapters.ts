@@ -322,22 +322,40 @@ export async function handleAtumBotUpdate(
       await options.onBeforeSendMessage();
     }
 
-    // P1.6: Recheck exact binding_revision, linkEpoch, AND current baseline consent (core + adult)
-    // immediately before calling sendMessage!
-    const preSendAllowed = await repo.withAccountLock(
+    const botPayload: AtumBotMessage = {
+      text: result.text,
+    };
+
+    // P1.6: Atomically claim/recheck outbox under account lock:
+    // Verify exact binding_revision, linkEpoch, AND baseline consent (core + adult),
+    // and transition outbox row `pending` -> `sending` under the SAME lock before calling sendMessage!
+    const claimResult = await repo.withAccountLock(
       botBinding.accountId,
       async () => {
-        const freshBot = await repo.findBotBinding(msg.from.id);
-        if (
-          !freshBot ||
-          freshBot.status !== "active" ||
-          freshBot.accountId !== botBinding.accountId ||
-          freshBot.bindingRevision !== expectedBindingRevision
-        ) {
-          return false;
+        const outboxRow = await repo.findOutboxDeliveryByTurnId(result.turnId);
+        if (outboxRow?.status === "delivered") {
+          return { state: "already_delivered" as const, outboxRow };
         }
-        if (expectedLinkEpoch !== undefined) {
-          const linkOk = await verifyAtumLinkEpochCurrent(
+        if (outboxRow?.status === "sending") {
+          return { state: "busy" as const, outboxRow };
+        }
+        if (
+          outboxRow &&
+          (outboxRow.status === "blocked_stale_epoch" ||
+            outboxRow.status === "cancelled")
+        ) {
+          return { state: "blocked" as const, outboxRow };
+        }
+
+        const freshBot = await repo.findBotBinding(msg.from.id);
+        let allowed =
+          Boolean(freshBot) &&
+          freshBot!.status === "active" &&
+          freshBot!.accountId === botBinding.accountId &&
+          freshBot!.bindingRevision === expectedBindingRevision;
+
+        if (allowed && expectedLinkEpoch !== undefined) {
+          allowed = await verifyAtumLinkEpochCurrent(
             {
               accountId: botBinding.accountId,
               expectedLinkEpoch,
@@ -345,31 +363,57 @@ export async function handleAtumBotUpdate(
             },
             repo,
           );
-          if (!linkOk) return false;
         }
-        try {
-          await requireBaselineConsent(
-            botBinding.accountId,
-            () => true,
-            undefined,
-            repo,
-          );
-        } catch {
-          return false;
+
+        if (allowed) {
+          try {
+            await requireBaselineConsent(
+              botBinding.accountId,
+              () => true,
+              undefined,
+              repo,
+            );
+            const [curCore, curAdult] = await Promise.all([
+              repo.getConsentEpoch(botBinding.accountId, "core"),
+              repo.getConsentEpoch(botBinding.accountId, "adult"),
+            ]);
+            if (
+              curCore?.currentAction !== "grant" ||
+              curAdult?.currentAction !== "grant"
+            ) {
+              allowed = false;
+            }
+          } catch {
+            allowed = false;
+          }
         }
-        return true;
+
+        if (!allowed) {
+          if (outboxRow && outboxRow.status === "pending") {
+            const blockedRow = await repo.updateOutboxDelivery({
+              ...outboxRow,
+              status: "blocked_stale_epoch",
+            });
+            return { state: "blocked" as const, outboxRow: blockedRow };
+          }
+          return { state: "blocked" as const, outboxRow };
+        }
+
+        if (!botClient) {
+          return { state: "local_only" as const, outboxRow };
+        }
+
+        const claimedRow = outboxRow
+          ? await repo.updateOutboxDelivery({
+              ...outboxRow,
+              status: "sending",
+            })
+          : null;
+        return { state: "claimed" as const, outboxRow: claimedRow };
       },
     );
 
-    const outboxRow = await repo.findOutboxDeliveryByTurnId(result.turnId);
-
-    if (!preSendAllowed) {
-      if (outboxRow && outboxRow.status === "pending") {
-        await repo.updateOutboxDelivery({
-          ...outboxRow,
-          status: "blocked_stale_epoch",
-        });
-      }
+    if (claimResult.state === "blocked") {
       return {
         ok: true,
         action: "delivery_blocked_stale_epoch",
@@ -378,23 +422,50 @@ export async function handleAtumBotUpdate(
       };
     }
 
-    const botPayload: AtumBotMessage = {
-      text: result.text,
-    };
+    if (claimResult.state === "busy") {
+      return {
+        ok: false,
+        action: "delivery_failed",
+        messageId: result.messageId,
+        debited: result.debited,
+        replayed: result.replayed,
+      };
+    }
 
-    if (botClient) {
-      const sendRes = await botClient.sendMessage(
-        msg.chat.id,
-        botPayload,
-        `nobitax:${result.turnId}`,
-      );
-      if (sendRes.status !== "accepted") {
-        if (outboxRow) {
-          await repo.updateOutboxDelivery({
-            ...outboxRow,
-            attempts: outboxRow.attempts + 1,
-            status: "pending",
-            deliveredAt: null,
+    if (claimResult.state === "already_delivered") {
+      return {
+        ok: true,
+        action: "replied",
+        messageId: result.messageId,
+        text: result.text,
+        sentPayload: botPayload,
+        debited: result.debited,
+        replayed: true,
+      };
+    }
+
+    if (claimResult.state === "claimed" && botClient) {
+      let accepted = false;
+      try {
+        const sendRes = await botClient.sendMessage(
+          msg.chat.id,
+          botPayload,
+          `nobitax:${result.turnId}`,
+        );
+        accepted = sendRes.status === "accepted";
+      } catch {
+        accepted = false;
+      }
+
+      if (!accepted) {
+        if (claimResult.outboxRow) {
+          await repo.withAccountLock(botBinding.accountId, async () => {
+            await repo.updateOutboxDelivery({
+              ...claimResult.outboxRow!,
+              attempts: claimResult.outboxRow!.attempts + 1,
+              status: "pending",
+              deliveredAt: null,
+            });
           });
         }
         return {
@@ -405,13 +476,16 @@ export async function handleAtumBotUpdate(
           replayed: result.replayed,
         };
       }
+
       // Mark outbox row `delivered` ONLY after provider acknowledgement!
-      if (outboxRow) {
-        await repo.updateOutboxDelivery({
-          ...outboxRow,
-          attempts: outboxRow.attempts + 1,
-          status: "delivered",
-          deliveredAt: new Date().toISOString(),
+      if (claimResult.outboxRow) {
+        await repo.withAccountLock(botBinding.accountId, async () => {
+          await repo.updateOutboxDelivery({
+            ...claimResult.outboxRow!,
+            attempts: claimResult.outboxRow!.attempts + 1,
+            status: "delivered",
+            deliveredAt: new Date().toISOString(),
+          });
         });
       }
     }

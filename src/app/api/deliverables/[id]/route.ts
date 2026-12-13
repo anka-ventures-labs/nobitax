@@ -3,7 +3,7 @@ import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { getRepository } from "@/lib/db";
 import {
   DELIVERABLE_STAGE_LABELS,
-  findDeliverableRunById,
+  findDeliverableRunByIdAsync,
   PRE_EXPORT_MODAL_COPY,
 } from "@/lib/deliverables";
 
@@ -21,7 +21,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const run = findDeliverableRunById(id);
+  const run = await findDeliverableRunByIdAsync(id);
   if (!run || run.accountId !== auth.account.id) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }

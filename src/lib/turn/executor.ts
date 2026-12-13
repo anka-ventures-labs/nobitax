@@ -8,9 +8,9 @@ import {
 } from "@anka-ventures/expert-runtime";
 import type { LedgerClaim, RenderedCitation } from "@nobitax/legal-core";
 import {
-  getAccountPaidBalance,
-  reservePaidMessageTurn,
-  settlePaidMessageReservation,
+  getAccountPaidBalanceAsync,
+  reservePaidMessageTurnAsync,
+  settlePaidMessageReservationAsync,
 } from "@/lib/commerce/ledger";
 import {
   captureBaselineConsentCheckpoints,
@@ -35,6 +35,7 @@ import {
 } from "@/lib/db";
 import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
 import {
+  ConsentWithdrawnMidTurnError,
   runLc2Localizer,
   runLc2WriterPipeline,
   type CacheTelemetry,
@@ -458,11 +459,18 @@ export async function executePrivateVerifiedTurn(
         };
       }
 
-      if (existingTurn.consentEpoch !== coreEpoch) {
+      const adultMismatch =
+        existingTurn.status === "claimed"
+          ? existingTurn.adultConsentEpoch !== undefined &&
+            existingTurn.adultConsentEpoch !== adultEpoch
+          : (existingTurn.adultConsentEpoch ?? 0) !== adultEpoch;
+
+      if (existingTurn.consentEpoch !== coreEpoch || adultMismatch) {
         return {
           kind: "refused" as const,
           code: "consent_required" as const,
-          message: "Replay refused because baseline consent changed since turn creation.",
+          message:
+            "Replay refused because baseline consent (core or adult) changed since turn creation.",
         };
       }
 
@@ -472,8 +480,20 @@ export async function executePrivateVerifiedTurn(
         existingTurn.canonicalReplyText !== null &&
         existingTurn.canonicalMessageId !== null
       ) {
+        if (!existingTurn.receiptCompleted) {
+          return {
+            kind: "refused" as const,
+            code: "consent_required" as const,
+            message:
+              "Replay refused because original turn delivery was blocked and cannot be revived.",
+          };
+        }
         const used = await repo.countActiveStarterReservations(input.accountId);
-        const paidBal = getAccountPaidBalance(input.accountId);
+        const paidBal = await getAccountPaidBalanceAsync(
+          input.accountId,
+          Date.now(),
+          repo,
+        );
         const existingOutbox =
           input.surface === "atum_bot"
             ? await repo.findOutboxDeliveryByTurnId(existingTurn.id)
@@ -527,6 +547,7 @@ export async function executePrivateVerifiedTurn(
       linkEpoch: activeLinkEpoch,
       bindingRevision: activeBindingRevision,
       consentEpoch: coreEpoch,
+      adultConsentEpoch: adultEpoch,
       debitId: null,
       receiptCompleted: false,
       createdAt: nowIso,
@@ -539,20 +560,26 @@ export async function executePrivateVerifiedTurn(
     }
 
     // 2e. Atomic message reservation in exact spec order: 5 starter -> paid pass -> pack/bonus
+    // Scoped to (account_id, surface, request_key) so separate surfaces never share one debit (P1.5).
     let reservationSource: "starter" | "paid" = "starter";
     const starterReservation = await repo.reserveStarterTurn({
       id: `res_${randomUUID()}`,
       accountId: input.accountId,
+      surface: input.surface,
       turnId,
       requestKey: input.requestKey,
       maxStarterMessages: DEFAULT_STARTER_MESSAGES,
     });
 
     if (!starterReservation.ok) {
-      const paidReservation = reservePaidMessageTurn({
-        accountId: input.accountId,
-        requestKey: input.requestKey,
-      });
+      const paidReservation = await reservePaidMessageTurnAsync(
+        {
+          accountId: input.accountId,
+          surface: input.surface,
+          requestKey: input.requestKey,
+        },
+        repo,
+      );
       if (!paidReservation.ok) {
         await repo.updateTurn({
           ...turn,
@@ -693,6 +720,29 @@ export async function executePrivateVerifiedTurn(
     conversationId: turn.scopeKey,
   };
 
+  // P1.8: Live baseline consent fence invoked right before EVERY outbound model dispatch round
+  // (Stage A, repair, and Stage B localizer).
+  const checkConsentStillCurrent = async (): Promise<boolean> => {
+    const checkpointsOk = await recheckBaselineConsentCheckpoints(
+      input.accountId,
+      baselineCheckpoints as BaselineConsentCheckpoints,
+      repo,
+    );
+    if (!checkpointsOk) return false;
+    const [curCore, curAdult] = await Promise.all([
+      repo.getConsentEpoch(input.accountId, "core"),
+      repo.getConsentEpoch(input.accountId, "adult"),
+    ]);
+    return (
+      curCore?.currentAction === "grant" &&
+      curCore.epoch === coreEpoch &&
+      curAdult?.currentAction === "grant" &&
+      curAdult.epoch === adultEpoch
+    );
+  };
+
+  let consentWithdrawnDuringDispatch = false;
+
   const defaultLc2Writer = async (
     ctxPayload: WriterContextPayload,
     signal: AbortSignal,
@@ -706,6 +756,7 @@ export async function executePrivateVerifiedTurn(
       locale: ctxPayload.locale,
       repo,
       signal,
+      checkConsentStillCurrent,
     });
     collectedClaims = lc2.claims;
     collectedCards = lc2.cards;
@@ -736,6 +787,9 @@ export async function executePrivateVerifiedTurn(
           scope: runtimeScope,
           signal: stageSignal,
           writer: async ({ signal }) => {
+            if (!(await checkConsentStillCurrent())) {
+              throw new ConsentWithdrawnMidTurnError();
+            }
             const stream = await withTimeout(
               (s) => toAsyncIterable(writerFn(outboundPayload, s)),
               writerBudget,
@@ -750,6 +804,9 @@ export async function executePrivateVerifiedTurn(
             };
           },
           repair: async ({ previousText, instruction, signal }) => {
+            if (!(await checkConsentStillCurrent())) {
+              throw new ConsentWithdrawnMidTurnError();
+            }
             const repairBudget = Math.min(
               budgets.repairMs,
               timeRemainingForWork(),
@@ -785,6 +842,9 @@ export async function executePrivateVerifiedTurn(
 
     if (!stageASecondFailure && !input.signal?.aborted) {
       // Stage B: Localizer (Gemini 3.8 Flash / deterministic offline / test hook)
+      if (!(await checkConsentStillCurrent())) {
+        throw new ConsentWithdrawnMidTurnError();
+      }
       const locBudget = Math.min(budgets.localizerMs, timeRemainingForWork());
       if (locBudget <= 0) {
         throw new Error("stage_timeout");
@@ -792,7 +852,12 @@ export async function executePrivateVerifiedTurn(
       const localizerFn =
         input.hooks?.localizer ??
         ((draftVi: string, loc: CopyLocale, signal: AbortSignal) =>
-          runLc2Localizer({ draftVi, locale: loc, signal }));
+          runLc2Localizer({
+            draftVi,
+            locale: loc,
+            signal,
+            checkConsentStillCurrent,
+          }));
       const localized = await withTimeout(
         (s) => localizerFn(stageAResult.text, locale, s),
         locBudget,
@@ -811,21 +876,27 @@ export async function executePrivateVerifiedTurn(
         outcome = stageAResult.repairCount === 1 ? "repaired" : "pass";
       }
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof ConsentWithdrawnMidTurnError) {
+      consentWithdrawnDuringDispatch = true;
+    }
     // If caller explicitly aborted, release reservation and mark turn failed instead of committing a fallback
     if (input.signal?.aborted) {
       await repo.withAccountLock(input.accountId, async () => {
         if (reservationSource === "starter") {
           await repo.settleStarterReservation(
             input.accountId,
+            input.surface,
             input.requestKey,
             "released",
           );
         } else {
-          settlePaidMessageReservation(
+          await settlePaidMessageReservationAsync(
             input.accountId,
+            input.surface,
             input.requestKey,
             "released",
+            repo,
           );
         }
         await repo.updateTurn({
@@ -846,7 +917,7 @@ export async function executePrivateVerifiedTurn(
   }
 
   // Optional hook (e.g. typing wait in tests for F1.1-03 / F1.1-04) before final commit & delivery
-  if (input.hooks?.onBeforeDelivery) {
+  if (!consentWithdrawnDuringDispatch && input.hooks?.onBeforeDelivery) {
     await input.hooks.onBeforeDelivery();
   }
 
@@ -855,14 +926,17 @@ export async function executePrivateVerifiedTurn(
       if (reservationSource === "starter") {
         await repo.settleStarterReservation(
           input.accountId,
+          input.surface,
           input.requestKey,
           "released",
         );
       } else {
-        settlePaidMessageReservation(
+        await settlePaidMessageReservationAsync(
           input.accountId,
+          input.surface,
           input.requestKey,
           "released",
+          repo,
         );
       }
       await repo.updateTurn({
@@ -880,6 +954,36 @@ export async function executePrivateVerifiedTurn(
 
   // 4. Commit canonical answer + settle reservation + recheck link/consent checkpoints atomically in ONE transaction
   return await repo.withAccountLock(input.accountId, async () => {
+    // P1.9: Re-check signal?.aborted AFTER acquiring withAccountLock before persisting/debiting!
+    if (input.signal?.aborted) {
+      if (reservationSource === "starter") {
+        await repo.settleStarterReservation(
+          input.accountId,
+          input.surface,
+          input.requestKey,
+          "released",
+        );
+      } else {
+        await settlePaidMessageReservationAsync(
+          input.accountId,
+          input.surface,
+          input.requestKey,
+          "released",
+          repo,
+        );
+      }
+      await repo.updateTurn({
+        ...turn,
+        status: "failed",
+        completedAt: new Date().toISOString(),
+      });
+      return {
+        kind: "refused" as const,
+        code: "aborted" as const,
+        message: "Turn request was aborted before commit.",
+      };
+    }
+
     const now = new Date().toISOString();
     const messageId = `msg_${randomUUID()}`;
     const isFallback = outcome === "fallback";
@@ -897,6 +1001,7 @@ export async function executePrivateVerifiedTurn(
     const currentAdultRec = await repo.getConsentEpoch(input.accountId, "adult");
 
     if (
+      consentWithdrawnDuringDispatch ||
       !checkpointsCurrent ||
       currentCoreRec?.currentAction !== "grant" ||
       currentCoreRec.epoch !== coreEpoch ||
@@ -934,15 +1039,18 @@ export async function executePrivateVerifiedTurn(
     if (reservationSource === "starter") {
       const settled = await repo.settleStarterReservation(
         input.accountId,
+        input.surface,
         input.requestKey,
         shouldReleaseReservation ? "released" : "committed",
       );
       if (!shouldReleaseReservation && settled) debitId = settled.id;
     } else {
-      const settledPaid = settlePaidMessageReservation(
+      const settledPaid = await settlePaidMessageReservationAsync(
         input.accountId,
+        input.surface,
         input.requestKey,
         shouldReleaseReservation ? "released" : "committed",
+        repo,
       );
       if (!shouldReleaseReservation && settledPaid) debitId = settledPaid.id;
     }
@@ -955,8 +1063,9 @@ export async function executePrivateVerifiedTurn(
       canonicalMessageId: messageId,
       canonicalReplyText: canonicalText,
       canonicalCards: finalCards,
+      adultConsentEpoch: adultEpoch,
       debitId,
-      receiptCompleted: true,
+      receiptCompleted: deliveredToSurface,
       completedAt: now,
     };
     await repo.updateTurn(updatedTurn);
@@ -1007,7 +1116,11 @@ export async function executePrivateVerifiedTurn(
     }
 
     const used = await repo.countActiveStarterReservations(input.accountId);
-    const paidBal = getAccountPaidBalance(input.accountId);
+    const paidBal = await getAccountPaidBalanceAsync(
+      input.accountId,
+      Date.now(),
+      repo,
+    );
     return {
       kind: "completed",
       turnId: turn.id,
