@@ -18,6 +18,7 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | OR-03 | 2026-12-13 | "ok let's start the build. Follow the playbook, set the 90min advancing sweep too." | **not started** → starting now | Phase 1–6 vertical slices + 90m sweep registration |
 | OR-04 | 2026-12-13 | "Target is an actual run through without me (you or a subagent can drive) as if a real user." | **not started** | Working end-to-end app + DB + worker + scripted/browser real-user Playwright walkthrough |
 | OR-05 | 2026-12-13 | "To save cost, see if we can use the asus ubuntu box on local network as dev server instead of vercel and supabase first" | **partly built** (PG17 `:55433` + private vault `mode 700` + `infra/asus/*` scripts LIVE on `anka-asus-ci`, `520e05f`, $0 cloud spend) | App `:3100` & worker `:3101` deploy (`B5.1`) |
+| OR-06 | 2026-12-13 | "i think we should take a look at deliverable templates when we have them" | **not started** | B4.2 + B2.1 completion → generate & render sample `risk_audit` report, `filing_pack` guide, S1a/S2a `.xlsx`, and `.ics` for owner review |
 
 ---
 
