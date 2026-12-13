@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  /* Warm Nobita palette — PRODUCT_AND_TOOLS.md §4.2 */
+  --nobitax-paper: #fbf8f0;
+  --nobitax-card: #ffffff;
+  --nobitax-cream: #fffdf7;
+  --nobitax-hairline: #e8e2d3;
+  --nobitax-ink: #20232b;
+  --nobitax-ink-2: #4a5060;
+  --nobitax-ink-3: #667085;
+  --nobitax-navy: #26386b;
+  --nobitax-navy-deep: #16224a;
+  --nobitax-navy-hi: #3a4f8f;
+  --nobitax-sun: #f6c445;
+  --nobitax-sun-soft: #fff3c4;
+  --nobitax-sun-deep: #8a5a00;
+  --nobitax-sun-dark: #ffd666;
+  --nobitax-ok-text: #1b6b3a;
+  --nobitax-ok-tint: #e3f4e8;
+  --nobitax-ok-solid: #1f7a43;
+  --nobitax-warn-text: #7a4f00;
+  --nobitax-warn-tint: #fff0cc;
+  --nobitax-warn-solid: #f2b01e;
+  --nobitax-warn-icon: #b87400;
+  --nobitax-risk-text: #a32020;
+  --nobitax-risk-tint: #fde7e4;
+  --nobitax-risk-solid: #b3261e;
+  --nobitax-dark-chat: #141e3c;
+  --nobitax-dark-card: #1e2a52;
+  --nobitax-dark-ink: #f4efe2;
+  --nobitax-dark-ink-2: #c3c9da;
+  --nobitax-dark-ok: #7fd8a0;
+  --nobitax-dark-warn: #ffd666;
+  --nobitax-dark-risk: #ff9e94;
+}
+
+body {
+  background-color: var(--nobitax-paper);
+  color: var(--nobitax-ink);
+  font-family: var(--font-be-vietnam-pro), system-ui, -apple-system, sans-serif;
+  line-height: 1.625;
+}
+
+.font-display {
+  font-family: var(--font-literata), Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

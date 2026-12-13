@@ -1,0 +1,43 @@
+{
+  "name": "nobitax",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:copy-hash": "node scripts/check-copy-hash.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "@anka-ventures/expert-atum": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/atum",
+    "@anka-ventures/expert-commerce": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/commerce",
+    "@anka-ventures/expert-consent": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/consent",
+    "@anka-ventures/expert-memory": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/memory",
+    "@anka-ventures/expert-runtime": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/runtime",
+    "@anka-ventures/expert-workflows": "file:/Users/nmmacmini/projects/expert-app-sdk/packages/workflows",
+    "@atum-platform/specialist-protocol": "^0.1.0",
+    "next": "^15.5.0",
+    "pg": "^8.14.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.13.0",
+    "@types/pg": "^8.11.11",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.22.0",
+    "eslint-config-next": "^15.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
