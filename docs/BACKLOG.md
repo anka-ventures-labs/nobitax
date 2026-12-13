@@ -1,9 +1,9 @@
 # Nobitax (`notax`) — Programme Backlog & Owner Requests Ledger
 
-**Last updated:** 2026-12-13 17:42 Asia/Ho_Chi_Minh (`2026-12-13T10:42:00Z`)
+**Last updated:** 2026-12-13 19:12 Asia/Ho_Chi_Minh (`2026-12-13T12:12:00Z`)
 **Authoritative specs:** `docs/ARCHITECTURE_PLAN.md` (v0.2, Astra R2 `SHIP`), `docs/PRODUCT_AND_TOOLS.md` (v0.2, Astra R2 `SHIP`), `docs/design/nobi-copy-pack.md` (v0.5), `docs/design/nobitax-mockups.html` (Opus R2).
 **Dev environment (zero cloud spend):** Asus Ubuntu box on LAN (`anka-asus-ci` / `192.168.1.21` / Tailscale `ubuntu-asus` `100.70.91.72`) instead of Vercel + Supabase until production activation.
-**Sweep schedule ID:** `scheduled-task:command:mcp:e8dcf823-495c-4aa7-b9d1-eae3954b912e:schedule-task:nobitax-90m-advancing-sweep-v1` (interval 90m, next run `2026-12-13 19:09 ICT` / `12:09 UTC`)
+**Sweep schedule ID:** `scheduled-task:command:mcp:e8dcf823-495c-4aa7-b9d1-eae3954b912e:schedule-task:nobitax-90m-advancing-sweep-v1` (interval 90m, next run `2026-12-13 20:39 ICT` / `13:39 UTC`)
 
 ---
 
@@ -15,8 +15,8 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | --- | --- | --- | --- | --- |
 | OR-01 | 2026-12-13 | Rename repo/project to `nobitax` | **partly built** (T3 project title, icon, README, docs renamed; OS folder `/Users/nmmacmini/.t3/projects/notax` kept during active thread so CWD stays valid; GitHub repo not created yet) | Owner go for GitHub repo creation / post-session folder move |
 | OR-02 | 2026-12-13 | Full pre-build architecture (Fable), Astra review, full interactive mockups (Opus) with soft Nobita palette, glasses motif, Moon-exact chat/liquid-glass layout, privacy parity, entity vault, evidence-gated rigor, pre-pay intake, MST/web search, non-liability consent | **built-not-live** (cleared Astra R2 `SHIP`; Opus R2 mockups rendered & verified) | Pre-build blueprint complete; now entering implementation |
-| OR-03 | 2026-12-13 | "ok let's start the build. Follow the playbook, set the 90min advancing sweep too." | **not started** → starting now | Phase 1–6 vertical slices + 90m sweep registration |
-| OR-04 | 2026-12-13 | "Target is an actual run through without me (you or a subagent can drive) as if a real user." | **not started** | Working end-to-end app + DB + worker + scripted/browser real-user Playwright walkthrough |
+| OR-03 | 2026-12-13 | "ok let's start the build. Follow the playbook, set the 90min advancing sweep too." | **partly built** (all Phase 1–4 code slices, vendored SDK tarballs, Python worker, Opus Moon-exact UI, and Sol R1+R2 hardening merged on `main` `6f16578`, 55/55 Vitest + 35/35 pytest; 90m sweep active) | Codex Sol R3 final verification (`B4.4`) → Asus live deploy (`B5.1`) → Autonomous E2E (`B5.2`) |
+| OR-04 | 2026-12-13 | "Target is an actual run through without me (you or a subagent can drive) as if a real user." | **not started** | Sol R3 `SHIP` → Asus live deploy (`B5.1`) → Playwright real-user E2E walkthrough (`B5.2`) |
 | OR-05 | 2026-12-13 | "To save cost, see if we can use the asus ubuntu box on local network as dev server instead of vercel and supabase first" | **partly built** (PG17 `:55433` + private vault `mode 700` + `infra/asus/*` scripts LIVE on `anka-asus-ci`, `520e05f`, $0 cloud spend) | App `:3100` & worker `:3101` deploy (`B5.1`) |
 | OR-06 | 2026-12-13 | "i think we should take a look at deliverable templates when we have them" | **built-not-live** (4 real generated samples in `docs/samples/`: `risk-audit-hkd-sample.html`, `filing-pack-hkd-sample.html`, `S2a-HKD-2026-sample.xlsx`, `tax-calendar-2026-sample.ics`; rendered inline for owner review) | Owner feedback on deliverable templates |
 
@@ -37,7 +37,7 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | B1.1 | Next.js 15 + TypeScript + Tailwind + `@anka-ventures/expert-*` pinned scaffold, Postgres migrations (accounts, Atum links/epochs, baseline+scoped consent registries `2026-12-v4`, self-only tax entities, turns/claims/replay, privacy rights requests, vault/checklist tables), local dev auth + Moon-exact `/atum/lien-ket` contract | Neon (engineering) | `built-not-live` (`bf86923`, 21/21 tests, 27 routes built) | Sol R1 review (`B1.4`) + Asus deploy (`B5.1`) |
 | B1.2 | Shared private-verified turn executor (`openTurn` + completion-only execution + saved-reply replay + 5 starter messages reservation + Atum Bot API adapter + commerce-free guard) + `/api/privacy/*` withdrawal, export & erasure endpoints + contract fixtures `F1.1-01..08`, `F1.2-01..07`, `F1.4-01..03,08,11` | Neon (engineering) | `built-not-live` (`bf86923`, merged with B1.1) | Sol R1 review (`B1.4`) |
 | B1.3 | Moon-exact UI/UX shell & Phase 1 screens from approved `nobitax-mockups.html`: liquid-glass floating `☰` drawer & Active Entity Pill, `+` composer popover, `"Bắt đầu bằng"` starter chips, Auth/Atum Link, Hard Consent Gate (VI/EN `2026-12-v4`), 3-step self-only Entity Onboarding, Vault `/kho-ho-so`, `/profile/privacy` & 4 `/chinh-sach/[slug]` pages | Opus (UI/UX) | `built-not-live` (merged `main` `cc2eaa5`, 39 files, typecheck/lint/build/smoke/screenshots green) | Sol review + Phase 3/4 UI wiring (`B3.2`/`B4.3`) |
-| B1.4 | Cross-family Sol review (`gpt-6.2-sol`, high) + assembly + CI-parity local check for Phase 1 | Coordinator + Sol | `in_progress` (Sol R1 `HOLD` on `bf86923`: 2 P0 + 7 P1; queued fix pass after `B2.3+B3.1+B4.1` merges → Sol R2) | `B2.3+B3.1+B4.1` merge → P0/P1 fix pass → Sol R2 |
+| B1.4 | Cross-family Sol review (`gpt-6.2-sol`, high) + assembly + CI-parity local check for Phase 1 | Coordinator + Sol | `done` (Sol R1 `HOLD` → R1 fix `cde0744` + R2 hardening `6f16578`, all 9 R1 findings closed) | — |
 
 ### Phase 2 — Deterministic Tax & Penalty Engines + Curated Legal Corpus & Verifier (F1.3, F1.6)
 | ID | Outcome | Owner | State | Waits on |
@@ -45,14 +45,14 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | B2.1 | Graft & audit `googlesky/thue-2026` into pure versioned TS engine (`packages/tax-engine`): 2025 vs 2026 PIT, HKD 1B/3B `% revenue` vs `15% profit` break-even + Decree 398/2026 PIT relief, rental, Decree 125/310/291 penalty bands + `0.03%/day` interest, `.ics` deadline calendar, signed rule manifest (`F1.6-03..06`, `G01..G20` deterministic tests) | Neon (engineering) | `built-not-live` (merged `main`, 30/30 Vitest passing) | Wire into APIs (`B2.3`) + Sol review |
 | B2.2 | Curated 2025–2026 legal corpus + `vn-legal-validity` lean Postgres projection + atomic `active_version` pointer + typed Claim IDs + zero-LLM `afterWriter` numeric/date/citation/disclaimer verifier + PII-scrubbed `web_search` / `lookup_public_business_tax_id` host action (`F1.3-01..09`) | Neon (engineering) | `built-not-live` (merged `main`, 11/11 Vitest passing) | Wire into APIs (`B2.3`) + Sol review |
 | B2.3 | LC2 writer pipeline (`Jev` + `openai/gpt-6-luna` high/adaptive + `openai/gpt-6.1-terra` candidate + `google/gemini-3.8-flash` localizer + offline deterministic mode) + 16 callable tools + 12 compiled Markdown skills + Risk/Checklist/Commerce/PayOS/Deliverables APIs wired to `@nobitax/tax-engine`, `@nobitax/legal-core`, and `worker/` | Neon (engineering) | `built-not-live` (merged `main` `ced323c`, 35/35 Vitest, 36 routes) | Sol P0/P1 fix pass (`B1.4-fix`) + Sol R2 |
-| B2.4 | Cross-family Sol P0/P1 hardening (`B1.4-fix`, all 9 Sol R1 findings + portable `vendor/sdk/*.tgz` for Asus) → Sol R2 `SHIP` | Neon + Sol | `in_progress` | None |
+| B2.4 | Cross-family Sol P0/P1 hardening (`B1.4-fix`, vendored `vendor/sdk/*.tgz`, PG-backed commerce/deliverables, fail-closed PayOS & `.xlsx`, Sol R2 closures) | Neon + Sol | `done` (`6f16578`, 55/55 Vitest, 44/44 Next.js pages built) | Verified in Sol R3 (`B4.4`) |
 
 ### Phase 3 — Document Intake, Guided Retrieval, Gap Detector & 14-Category Risk Engine (F1.4, F1.5, F1.6)
 | ID | Outcome | Owner | State | Waits on |
 | --- | --- | --- | --- | --- |
 | B3.1 | Direct upload vault (scoped `sensitive_doc_processing` consent gate), deterministic parsers (VN e-invoice XML, Shopee/TikTok/MISA/bank CSV/XLSX, local worker OCR with `[?]` flagging & PII masking), Case Evidence Checklist + Gap Detector + 14-category Risk Check Engine (`R01..R14`, 4-rule free snapshot, never-green incomplete rule, person-year aggregation) | Neon (engineering) | `built-not-live` (merged `main` `ced323c`) | Sol R2 |
 | B3.2 | UI/UX for Upload Panel (`/tai-lieu` wired live to `/api/checklist`), Guided Retrieval Cards, Case Evidence Checklist (`[?]` inline confirm + zero-activity button), Traffic-Light Risk Scorecard (`/rui-ro` wired live to `/api/risk/snapshot` & `/api/risk/audit`), Public MST Confirmation Card (`/api/lookup/business`), and Offer/PayOS/Deliverables Viewer (`/goi-ho-so`, `/kho-ho-so` & `/ho-so/[id]` + Pre-Export Modal) | Opus (UI/UX) | `built-not-live` (merged `main`, typecheck/lint/build/live-API smoke green) | Sol R2 `SHIP` + Asus live deploy (`B5.1`) |
-| B3.3 | Cross-family Sol review + assembly for Phase 3–4 | Coordinator + Sol | `pending` | B2.4, B3.2 |
+| B3.3 | Cross-family Sol review + assembly for Phase 3–4 (combined with B4.4 in Sol R3 ceiling verification on `6f16578`) | Coordinator + Sol | `in_progress` | Sol R3 (`gpt-6.2-sol`, high) |
 
 ### Phase 4 — Pre-Pay Intake Gate, Commerce/PayOS (Dev Mock + Real Webhook) & Durable Anchor Deliverables (`risk_audit` + `filing_pack`)
 | ID | Outcome | Owner | State | Waits on |
@@ -60,7 +60,7 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | B4.1 | `@anka-ventures/expert-commerce` + Moon `pricing-v2` first-time discount ledger (`70k` unlock / `70k→150k` 40-msg / `350k` 30-day pass / `190k` `risk_audit` / `390k` `filing_pack` / `tax_rescue` `sellable=false`), server-side `evidence_incomplete` pre-pay refusal (`F1.5-09`), PayOS webhook + dev test-checkout toggle | Neon (engineering) | `built-not-live` (merged `main` `ced323c`) | Sol R2 |
 | B4.2 | `@anka-ventures/expert-workflows` durable `nobitax-jobs` worker (`worker/**` on Asus `:3101`): `risk_audit` PDF/HTML + 30-day plan + `.ics`, `filing_pack` S1a/S2a-HKD `.xlsx` (live formulas) + method comparison + eTax Mobile field guide, local OCR/PII redaction, legal watchlist updater (`F1.5-06..12`) | Neon (engineering) | `built-not-live` (merged `main` `1e7ceb2`, 35/35 pytest + 12/12 real Excel formula recalculation) | Asus deploy (`B5.1`) + Sol review |
 | B4.3 | UI/UX for Offer Catalog, Pre-Pay Intake Gate toggle, PayOS VietQR Sheet, Message Packs Store, Deliverable Progress & Viewer Pages, and Pre-Export Draft Confirmation Modal | Opus (UI/UX) | `built-not-live` (merged `main` with B3.2) | Sol R2 `SHIP` + Asus live deploy (`B5.1`) |
-| B4.4 | Cross-family Sol review + assembly for Phase 4 | Coordinator + Sol | `pending` | B4.1, B4.2, B4.3 |
+| B4.4 | Cross-family Sol R3 final verification (`gpt-6.2-sol`, high, 3-round ceiling) on merged full stack (`6f16578`) | Coordinator + Sol | `in_progress` | Sol R3 `SHIP` |
 
 ### Phase 5 — Live Asus Dev Deployment & Autonomous Real-User E2E Walkthrough (OR-04, OR-05)
 | ID | Outcome | Owner | State | Waits on |
