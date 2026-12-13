@@ -9,6 +9,11 @@ import type { CivilDate, LedgerClaim } from "@nobitax/legal-core";
 import { recordLlmUsageEvent } from "@/lib/console/usage-store";
 import { CHAT_COPY, type CopyLocale } from "@/lib/copy/nobi-copy";
 import type { NobitaxRepository, TaxEntityRecord } from "@/lib/db";
+import {
+  evaluateNobitaxSalesOpportunity,
+  renderNobitaxAppNavigationPrompt,
+  renderSalesOpportunityPrompt,
+} from "./app-nav-and-sales";
 import { renderCompiledSkillIndexPrefix } from "./skills";
 import {
   executeNobiTool,
@@ -94,6 +99,8 @@ export interface Lc2PipelineInput {
   versionSetId: string;
   locale: CopyLocale;
   repo: NobitaxRepository;
+  commerceFree?: boolean;
+  ownedSkus?: readonly string[];
   signal?: AbortSignal;
   checkConsentStillCurrent?: () => Promise<boolean>;
   resolveDeliverableStatus?: ToolExecutionContext["resolveDeliverableStatus"];
@@ -819,8 +826,19 @@ export async function runLc2WriterPipeline(
     resolveDeliverableStatus: input.resolveDeliverableStatus,
   };
 
+  const appNavPrompt = renderNobitaxAppNavigationPrompt(Boolean(input.commerceFree));
+  const salesOpp = evaluateNobitaxSalesOpportunity({
+    userText: input.userText,
+    history: input.history,
+    commerceFree: Boolean(input.commerceFree),
+    ownedSkus: input.ownedSkus,
+  });
+  const salesPrompt = renderSalesOpportunityPrompt(salesOpp);
+  const turnGuidance = [appNavPrompt, salesPrompt].filter(Boolean).join("\n\n");
+
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: NOBI_FIXED_SYSTEM_PROMPT_PREFIX },
+    ...(turnGuidance ? [{ role: "system", content: turnGuidance }] : []),
     ...input.history.map((m) => ({ role: m.role, content: m.content })),
     {
       role: "user",

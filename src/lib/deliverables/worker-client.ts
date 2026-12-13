@@ -19,9 +19,11 @@ export interface WorkerArtifactDescriptor {
   content: string;
 }
 
+export type DeliverableRenderKind = "risk_audit" | "filing_pack" | "tax_rescue";
+
 export interface WorkerRenderResponse {
   status: "ok";
-  kind: "risk_audit" | "filing_pack";
+  kind: DeliverableRenderKind;
   watermark: string;
   pdf_available: boolean;
   pdf_backend: string | null;
@@ -216,7 +218,7 @@ function buildTestFixtureZipXlsxBytes(markerText: string): Buffer {
 
 function validateWorkerArtifacts(
   artifacts: WorkerArtifactDescriptor[],
-  kind: "risk_audit" | "filing_pack",
+  kind: DeliverableRenderKind,
 ): void {
   let validXlsxCount = 0;
   for (const art of artifacts) {
@@ -238,10 +240,10 @@ function validateWorkerArtifacts(
     validXlsxCount += 1;
   }
 
-  if (kind === "filing_pack" && validXlsxCount === 0) {
+  if ((kind === "filing_pack" || kind === "tax_rescue") && validXlsxCount === 0) {
     throw new WorkerRenderError(
       "worker_xlsx_missing",
-      "Worker returned filing_pack response without any valid .xlsx workbook.",
+      `Worker returned ${kind} response without any valid .xlsx workbook.`,
     );
   }
 }
@@ -253,7 +255,7 @@ function validateWorkerArtifacts(
  */
 function buildFallbackRenderResponse(
   payload: {
-    kind: "risk_audit" | "filing_pack";
+    kind: DeliverableRenderKind;
     snapshot: Record<string, unknown>;
   },
   options?: { allowTestFixtureXlsx?: boolean },
@@ -331,6 +333,36 @@ function buildFallbackRenderResponse(
       encoding: "utf-8",
       content: icsText,
     });
+  } else if (payload.kind === "tax_rescue") {
+    if (!(process.env.NODE_ENV === "test" && options?.allowTestFixtureXlsx === true)) {
+      throw new WorkerRenderError(
+        "worker_xlsx_render_unavailable",
+        "Python worker is unavailable for tax_rescue .xlsx rendering.",
+      );
+    }
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế — ${escapeHtml(entityName)}</title></head><body><p class="watermark">${escapeHtml(watermark)}</p><h1>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế — ${escapeHtml(entityName)} (${taxYear})</h1></body></html>`;
+    const htmlBytes = Buffer.from(html, "utf8");
+    artifacts.push({
+      kind: "tax_rescue_dossier_html",
+      filename: `Nobitax_HoSo_GoRoi_${slug}_${taxYear}.html`,
+      content_type: "text/html; charset=utf-8",
+      sha256: createHash("sha256").update(htmlBytes).digest("hex"),
+      size_bytes: htmlBytes.byteLength,
+      encoding: "utf-8",
+      content: html,
+    });
+    const fixtureZipBytes = buildTestFixtureZipXlsxBytes(
+      `NOBITAX_TEST_FIXTURE_RESCUE_XLSX:${entityName}:${taxYear}:${watermark}`,
+    );
+    artifacts.push({
+      kind: "tax_rescue_workbook_xlsx",
+      filename: `Nobitax_GoRoi_DoiSoat_${slug}_${taxYear}.xlsx`,
+      content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      sha256: createHash("sha256").update(fixtureZipBytes).digest("hex"),
+      size_bytes: fixtureZipBytes.byteLength,
+      encoding: "base64",
+      content: fixtureZipBytes.toString("base64"),
+    });
   } else {
     // Fail closed for filing_pack .xlsx rendering whenever the Python worker is unavailable!
     if (!(process.env.NODE_ENV === "test" && options?.allowTestFixtureXlsx === true)) {
@@ -399,7 +431,7 @@ function buildFallbackRenderResponse(
  */
 export async function renderDeliverableWithWorker(
   payload: {
-    kind: "risk_audit" | "filing_pack";
+    kind: DeliverableRenderKind;
     snapshot: Record<string, unknown>;
     try_pdf?: boolean;
   },

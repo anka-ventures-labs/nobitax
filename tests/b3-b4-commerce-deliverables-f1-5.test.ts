@@ -140,13 +140,19 @@ describe("Slices B3.1 + B4.1 — Commerce (`@anka-ventures/expert-commerce`), Pa
     return res.json();
   }
 
-  it("refuses `tax_rescue` with 403 sku_not_sellable and omits it from /api/commerce/catalog", async () => {
+  it("exposes `tax_rescue` (590k) in /api/commerce/catalog and enforces pre-pay evidence completeness gate before checkout", async () => {
     const catRes = await catalogGet(
       authedRequest("http://localhost:3000/api/commerce/catalog", rawToken, undefined, "GET"),
     );
     expect(catRes.status).toBe(200);
-    const catJson = (await catRes.json()) as { items: Array<{ sku: string }> };
-    expect(catJson.items.some((i) => i.sku === "tax_rescue")).toBe(false);
+    const catJson = (await catRes.json()) as {
+      items: Array<{ sku: string; eligible: boolean; checkoutAllowed: boolean; basePriceVnd: number }>;
+    };
+    const rescueItem = catJson.items.find((i) => i.sku === "tax_rescue");
+    expect(rescueItem).toBeDefined();
+    expect(rescueItem?.basePriceVnd).toBe(590_000);
+    expect(rescueItem?.eligible).toBe(true);
+    expect(rescueItem?.checkoutAllowed).toBe(false);
 
     const chkRes = await checkoutPost(
       authedRequest("http://localhost:3000/api/commerce/checkout", rawToken, {
@@ -154,9 +160,9 @@ describe("Slices B3.1 + B4.1 — Commerce (`@anka-ventures/expert-commerce`), Pa
         entityId: hkdEntityId,
       }),
     );
-    expect(chkRes.status).toBe(403);
+    expect(chkRes.status).toBe(422);
     const chkJson = (await chkRes.json()) as { error: string };
-    expect(chkJson.error).toBe("sku_not_sellable");
+    expect(chkJson.error).toBe("evidence_incomplete");
     expect(listAccountPurchases(accountId)).toHaveLength(0);
   });
 

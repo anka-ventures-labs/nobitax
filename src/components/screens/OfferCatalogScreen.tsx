@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CHAT_COPY } from "@/lib/copy/nobi-copy";
 import { PageColumn } from "../AppShell";
 import { EntityReadinessRing } from "../EntityReadinessRing";
+import { FilingProfileForm } from "../FilingProfileForm";
 import { Icon } from "../Icon";
 import { PayosSheet } from "../PayosSheet";
 import { useShell } from "../ShellContext";
@@ -13,7 +14,7 @@ import { readQueryParam } from "../client/hooks";
 import { DRAFT_UI, LOCKED_CATALOG } from "../copy/ui-copy";
 import { formatVnd } from "../format";
 
-type ProductKey = "risk_audit" | "filing_pack";
+type ProductKey = "risk_audit" | "filing_pack" | "tax_rescue";
 
 interface ProductPresentation {
   sku: ProductKey;
@@ -47,9 +48,9 @@ const PRODUCTS: readonly ProductPresentation[] = [
       "Kế hoạch xử lý 30 ngày & file lịch thuế 12 tháng (.ics) nhập thẳng vào lịch điện thoại",
     ],
     deliverables: [
-      { name: "Báo cáo Rà soát Rủi ro (.html / bản in PDF)", desc: "14 hạng mục đầy đủ, bảng khung phạt & lộ trình 30 ngày" },
-      { name: "Lịch nhắc hạn thuế 12 tháng (.ics)", desc: "Tự động điều chỉnh ngày nghỉ lễ 2026–2027" },
-      { name: "Tặng kèm 20 tin nhắn hỏi Nobi", desc: "Hỏi sâu từng điểm cần xử lý ngay trong chat" },
+      { name: "Thư nhận định & tư vấn cá nhân hóa của Nobi", desc: "Chẩn đoán rủi ro trọng yếu trên chính số liệu của bạn + góc nhìn rà soát thực tế của cơ quan thuế" },
+      { name: "Báo cáo phân loại 14 hạng mục (.html / bản in PDF)", desc: "14 hạng mục đầy đủ R01–R14, khung phạt & lộ trình xử lý 30 ngày" },
+      { name: "Lịch nhắc hạn thuế 12 tháng (.ics) + 20 tin nhắn Nobi", desc: "Tự động điều chỉnh ngày nghỉ lễ 2026–2027" },
     ],
   },
   {
@@ -57,21 +58,42 @@ const PRODUCTS: readonly ProductPresentation[] = [
     bandLabel: "BỘ HỒ SƠ KHAI THUẾ",
     badge: "Trọn gói",
     title: "Bộ Hồ Sơ Khai & Quyết Toán Thuế",
-    kicker: "Sổ doanh thu Excel có sẵn công thức sống + hướng dẫn điền từng ô eTax Mobile / HTKK.",
+    kicker: "Sổ doanh thu Excel điền sẵn 100% có công thức sống + hướng dẫn từng ô eTax Mobile / HTKK + thư tối ưu thuế.",
     previewSrc: "/samples/filing-pack-preview.png",
     previewAlt: "Ảnh xem trước Bộ Hồ Sơ Khai & Quyết Toán Thuế",
     sampleHref: "/samples/filing-pack-sample.html",
     sampleLabel: "Xem mẫu bộ hồ sơ",
     featured: true,
     bullets: [
-      "Sổ doanh thu S1a/S2a-HKD (.xlsx) theo Thông tư 152/2025 có sẵn công thức tự tính",
+      "Sổ doanh thu S1a/S2a-HKD (.xlsx) chuẩn Thông tư 152/2025 điền sẵn 100%, công thức tự tính",
       "So sánh % doanh thu vs 15% lợi nhuận & áp dụng giảm 30% TNCN theo NĐ 398/2026",
-      "Bảng đối chiếu điền từng mã chỉ tiêu [04], [28], [29], [31] trên eTax Mobile",
+      "Bảng nhập từng mã chỉ tiêu [04], [28], [29], [31] trên eTax Mobile + lưu ý tránh sai sót",
     ],
     deliverables: [
-      { name: "Sổ doanh thu Excel công thức sống (.xlsx)", desc: "3 sheet chuẩn TT 152/2025: Sổ doanh thu, So sánh phương pháp, Thông tin pháp lý" },
-      { name: "Hướng dẫn điền tờ khai 01/CNKD (.html / bản in)", desc: "Đối chiếu từng ô nhập liệu trên eTax Mobile / HTKK" },
-      { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng chỉ tiêu trước khi tự nộp" },
+      { name: "Sổ doanh thu Excel công thức sống (.xlsx)", desc: "3 sheet chuẩn TT 152/2025 điền sẵn thông tin hành chính — không để trống" },
+      { name: "Hướng dẫn điền tờ khai 01/CNKD & Thư tối ưu (.html / PDF)", desc: "Đối chiếu từng ô nhập liệu trên eTax Mobile / HTKK + checklist lưu trữ 5 năm" },
+      { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng chỉ tiêu trước khi tự bấm nộp" },
+    ],
+  },
+  {
+    sku: "tax_rescue",
+    bandLabel: "GỠ RỐI & GIẢI TRÌNH",
+    badge: "Chuyên sâu",
+    title: "Hồ Sơ Gỡ Rối & Giải Trình Thuế",
+    kicker: "Đối soát tồn đọng nhiều năm, tính tiền chậm nộp 0,03%/ngày, trình tự 01/KHBS & Công văn giải trình điền sẵn.",
+    previewSrc: "/samples/filing-pack-preview.png",
+    previewAlt: "Ảnh xem trước Hồ Sơ Gỡ Rối & Giải Trình Thuế",
+    sampleHref: "/samples/tax-rescue-sample.html",
+    sampleLabel: "Xem mẫu hồ sơ gỡ rối",
+    bullets: [
+      "File Excel đối soát nhiều năm (2024–2026) có công thức sống tính thuế & tiền chậm nộp 0,03%/ngày",
+      "Trình tự nộp tờ khai bổ sung 01/KHBS trên HTKK & thuedientu.gdt.gov.vn từ kỳ cũ nhất",
+      "Công văn giải trình điền sẵn thông tin + bộ câu hỏi chuẩn bị khi cán bộ thuế liên hệ",
+    ],
+    deliverables: [
+      { name: "Bảng Excel đối soát tồn đọng nhiều năm (.xlsx)", desc: "Công thức sống tính chênh lệch thuế, tiền chậm nộp 0,03%/ngày & khung phạt cá nhân 50%" },
+      { name: "Hồ sơ giải trình & Công văn điền sẵn (.html / bản in PDF)", desc: "Bản dự thảo Công văn giải trình sẵn sàng rà soát, in & ký + bộ Q&A chuẩn bị làm việc" },
+      { name: "Lịch xử lý (.ics) + 50 tin nhắn hỏi Nobi", desc: "Đồng hành xử lý từng bước khai bổ sung" },
     ],
   },
 ];
@@ -90,7 +112,7 @@ export function OfferCatalogScreen() {
 
   useEffect(() => {
     const p = readQueryParam("product");
-    if (p === "risk_audit" || p === "filing_pack") {
+    if (p === "risk_audit" || p === "filing_pack" || p === "tax_rescue") {
       setSelectedSku(p);
     }
   }, []);
@@ -224,13 +246,20 @@ export function OfferCatalogScreen() {
             </div>
 
             {activeEntity ? (
-              <div className="mt-5">
+              <div className="mt-5 grid gap-4">
                 <EntityReadinessRing
                   entityId={activeEntity.id}
                   entityType={activeEntity.entityType}
                   entityName={activeEntity.customName}
                   compact
                 />
+                {pres.sku === "filing_pack" || pres.sku === "tax_rescue" ? (
+                  <FilingProfileForm
+                    entityId={activeEntity.id}
+                    defaultName={activeEntity.customName}
+                    showDelayReason={pres.sku === "tax_rescue"}
+                  />
+                ) : null}
               </div>
             ) : null}
 

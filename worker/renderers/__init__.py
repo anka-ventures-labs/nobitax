@@ -17,9 +17,16 @@ from .report_html import (
     render_risk_audit_html,
 )
 
+from .tax_rescue import (
+    RescueWorkbookMeta,
+    render_tax_rescue_html,
+    render_tax_rescue_workbook,
+)
+
 __all__ = [
     "PdfCapability",
     "RenderedReport",
+    "RescueWorkbookMeta",
     "WorkbookMetadata",
     "compute_overall_severity",
     "detect_pdf_capability",
@@ -30,4 +37,6 @@ __all__ = [
     "render_pit_summary_workbook",
     "render_risk_audit_html",
     "render_tax_calendar_ics",
+    "render_tax_rescue_html",
+    "render_tax_rescue_workbook",
 ]

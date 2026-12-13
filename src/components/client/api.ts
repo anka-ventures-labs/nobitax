@@ -247,6 +247,16 @@ export function normalizeCitation(raw: RenderedCitationWire | ChatCitation): Cha
   };
 }
 
+export interface InlineActionChipWire {
+  id: string;
+  kind: "upload" | "navigate" | "offer" | "lookup" | "consent";
+  label: string;
+  subtitle?: string;
+  href?: string;
+  tone?: "primary" | "secondary" | "accent";
+  payload?: Record<string, string>;
+}
+
 export interface ChatSuccess {
   ok: true;
   kind: "completed" | "replay";
@@ -262,6 +272,8 @@ export interface ChatSuccess {
   scopeKey: string;
   /** Structured citations, normalized from the executor's `RenderedCitation[]`. */
   citations?: ChatCitation[];
+  /** Seamless in-bubble action chips (upload, MST lookup, offer, navigate). */
+  inlineActions?: InlineActionChipWire[];
 }
 
 export interface ChatHistoryMessage {
@@ -271,6 +283,8 @@ export interface ChatHistoryMessage {
   text: string;
   locale: CopyLocale;
   createdAt: string;
+  citations?: ChatCitation[];
+  inlineActions?: InlineActionChipWire[];
 }
 
 export interface ChatHistoryResponse {
@@ -280,8 +294,24 @@ export interface ChatHistoryResponse {
   messages: ChatHistoryMessage[];
 }
 
-export const getChatHistory = (entityId?: string) =>
-  request<ChatHistoryResponse>("GET", withEntity("/api/chat", entityId));
+export const getChatHistory = async (entityId?: string): Promise<ChatHistoryResponse> => {
+  const res = await request<
+    Omit<ChatHistoryResponse, "messages"> & {
+      messages: Array<
+        Omit<ChatHistoryMessage, "citations"> & {
+          citations?: Array<RenderedCitationWire | ChatCitation>;
+        }
+      >;
+    }
+  >("GET", withEntity("/api/chat", entityId));
+  return {
+    ...res,
+    messages: res.messages.map((m) => ({
+      ...m,
+      citations: m.citations ? m.citations.map(normalizeCitation) : undefined,
+    })),
+  };
+};
 
 export const sendChat = async (input: { message: string; requestKey: string; locale?: CopyLocale }) => {
   const res = await request<Omit<ChatSuccess, "citations"> & { citations?: (RenderedCitationWire | ChatCitation)[] }>(
@@ -473,6 +503,16 @@ export const getRiskAudit = (entityId?: string) =>
   request<RiskAuditResponse>("GET", withEntity("/api/risk/audit", entityId));
 
 /* ── evidence checklist ── */
+export interface FilingProfileView {
+  taxpayerName: string;
+  taxCode: string;
+  businessAddress: string;
+  taxAuthority: string;
+  sectorLine?: string;
+  plannedFilingDate?: string;
+  delayReason?: string;
+}
+
 export interface ChecklistView extends RiskEntityHeader {
   evidenceRevision: number;
   evidenceSnapshotHash: string;
@@ -494,6 +534,8 @@ export interface ChecklistView extends RiskEntityHeader {
   zeroDeclarations: ZeroActivityDeclaration[];
   hkdMethod: string | null;
   freelancerClassification: string | null;
+  filingProfile?: FilingProfileView | null;
+  filingProfileComplete?: boolean;
   guides: RetrievalGuide[];
   hrRequestTemplate: string;
 }
@@ -577,6 +619,13 @@ export const recordDeclaredFact = (input: {
     entityId: input.entityId,
     declaredFact: { fact: input.fact, value: input.value, source: input.source },
   });
+
+export const saveFilingProfile = (input: FilingProfileView & { entityId?: string }) =>
+  request<{ ok: true; filingProfile: FilingProfileView; filingProfileComplete: boolean }>(
+    "POST",
+    "/api/checklist",
+    { action: "set_filing_profile", ...input },
+  );
 
 /* ── public business / MST lookup ── */
 export interface BusinessLookupResponse {

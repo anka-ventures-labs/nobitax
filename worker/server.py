@@ -37,6 +37,10 @@ from renderers.report_html import (
     render_filing_pack_html,
     render_risk_audit_html,
 )
+from renderers.tax_rescue import (
+    render_tax_rescue_html,
+    render_tax_rescue_workbook,
+)
 from security import SIGNATURE_HEADER, TIMESTAMP_HEADER, verify_hmac_request
 
 
@@ -203,7 +207,54 @@ def execute_render_job(payload: dict[str, Any]) -> dict[str, Any]:
             "artifacts": artifacts,
         }
 
-    raise ValueError(f"Unsupported render kind: {kind!r} (expected 'risk_audit' or 'filing_pack')")
+    if kind == "tax_rescue":
+        ics_content, ics_filename = render_tax_calendar_ics(snapshot)
+        wb_bytes, wb_meta = render_tax_rescue_workbook(snapshot)
+        dossier = render_tax_rescue_html({**snapshot, "ics_filename": ics_filename}, try_pdf=try_pdf)
+        artifacts = [
+            _artifact_descriptor(
+                kind="tax_rescue_dossier_html",
+                filename=dossier.filename,
+                content_type="text/html; charset=utf-8",
+                raw_bytes=dossier.html_content.encode("utf-8"),
+                text_encoding=True,
+            ),
+            _artifact_descriptor(
+                kind="tax_rescue_workbook_xlsx",
+                filename=wb_meta.filename,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                raw_bytes=wb_bytes,
+                text_encoding=False,
+            ),
+            _artifact_descriptor(
+                kind="tax_calendar_ics",
+                filename=ics_filename,
+                content_type="text/calendar; charset=utf-8",
+                raw_bytes=ics_content.encode("utf-8"),
+                text_encoding=True,
+            ),
+        ]
+        if dossier.pdf_bytes and dossier.pdf_filename:
+            artifacts.append(
+                _artifact_descriptor(
+                    kind="tax_rescue_dossier_pdf",
+                    filename=dossier.pdf_filename,
+                    content_type="application/pdf",
+                    raw_bytes=dossier.pdf_bytes,
+                    text_encoding=False,
+                )
+            )
+        return {
+            "status": "ok",
+            "kind": "tax_rescue",
+            "watermark": dossier.watermark,
+            "pdf_available": dossier.pdf_available,
+            "pdf_backend": dossier.pdf_backend,
+            "formula_cells": wb_meta.formula_cells,
+            "artifacts": artifacts,
+        }
+
+    raise ValueError(f"Unsupported render kind: {kind!r} (expected 'risk_audit', 'filing_pack', or 'tax_rescue')")
 
 
 def execute_ocr_redact_job(payload: dict[str, Any]) -> dict[str, Any]:

@@ -4,6 +4,7 @@ import {
   defineSkill,
   type CompletedText,
   type ExpertExecution,
+  type InlineActionChip,
   type OrdinaryPrivateScope,
 } from "@anka-ventures/expert-runtime";
 import type { LedgerClaim, RenderedCitation } from "@nobitax/legal-core";
@@ -35,7 +36,9 @@ import {
 } from "@/lib/db";
 import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
 import {
+  buildInlineActionsForTurn,
   ConsentWithdrawnMidTurnError,
+  evaluateNobitaxSalesOpportunity,
   runLc2Localizer,
   runLc2RepairWriter,
   runLc2WriterPipeline,
@@ -144,6 +147,7 @@ export type ExecuteTurnResult =
       cards: unknown[];
       toolsUsed: NobiToolName[];
       citations: readonly RenderedCitation[];
+      inlineActions?: readonly InlineActionChip[];
       claims: readonly LedgerClaim[];
       telemetry?: CacheTelemetry;
     }
@@ -628,6 +632,17 @@ export async function executePrivateVerifiedTurn(
   }
 
   if (admission.kind === "replay") {
+    const replayCards = Array.isArray(admission.turn.canonicalCards)
+      ? admission.turn.canonicalCards
+      : [];
+    const citationCard = replayCards.find(
+      (c): c is { kind: string; payload?: { citations?: RenderedCitation[] } } =>
+        Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "verified_citations"),
+    );
+    const actionsCard = replayCards.find(
+      (c): c is { kind: string; payload?: { actions?: InlineActionChip[] } } =>
+        Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
+    );
     return {
       kind: "replay",
       turnId: admission.turn.id,
@@ -643,9 +658,13 @@ export async function executePrivateVerifiedTurn(
       paidRemaining: admission.paidRemaining,
       scopeKey: admission.turn.scopeKey,
       versionSetId: admission.turn.versionSetId,
-      cards: admission.turn.canonicalCards ?? [],
+      cards: replayCards.filter((c) => {
+        const k = c && typeof c === "object" ? (c as { kind?: string }).kind : null;
+        return k !== "verified_citations" && k !== "inline_actions";
+      }),
       toolsUsed: [],
-      citations: [],
+      citations: citationCard?.payload?.citations ?? [],
+      inlineActions: actionsCard?.payload?.actions ?? [],
       claims: [],
     };
   }
@@ -756,6 +775,7 @@ export async function executePrivateVerifiedTurn(
       versionSetId: ctxPayload.versionSetId,
       locale: ctxPayload.locale,
       repo,
+      commerceFree,
       signal,
       checkConsentStillCurrent,
     });
@@ -1067,7 +1087,46 @@ export async function executePrivateVerifiedTurn(
       if (!shouldReleaseReservation && settledPaid) debitId = settledPaid.id;
     }
 
-    const finalCards = isFallback ? [] : collectedCards;
+    const salesOpportunity = isFallback
+      ? null
+      : evaluateNobitaxSalesOpportunity({
+          userText: sanitizedUserText,
+          history: scopedHistory.map((m) => ({ role: m.role, content: m.content })),
+          commerceFree,
+        });
+    const inlineActions = isFallback
+      ? []
+      : buildInlineActionsForTurn({
+          userText: sanitizedUserText,
+          replyText: canonicalText,
+          toolsUsed: collectedToolsUsed,
+          salesOpportunity,
+          commerceFree,
+        });
+
+    const finalCards = isFallback
+      ? []
+      : [
+          ...collectedCards,
+          ...(collectedCitations.length > 0
+            ? [
+                {
+                  kind: "verified_citations",
+                  ref: "citations",
+                  payload: { citations: collectedCitations },
+                },
+              ]
+            : []),
+          ...(inlineActions.length > 0
+            ? [
+                {
+                  kind: "inline_actions",
+                  ref: "actions",
+                  payload: { actions: inlineActions },
+                },
+              ]
+            : []),
+        ];
     const updatedTurn: TurnRecord = {
       ...turn,
       status: isFallback ? "fallback" : "completed",
@@ -1154,6 +1213,7 @@ export async function executePrivateVerifiedTurn(
       cards: finalCards,
       toolsUsed: collectedToolsUsed,
       citations: isFallback ? [] : collectedCitations,
+      inlineActions,
       claims: isFallback ? [] : collectedClaims,
       telemetry: collectedTelemetry,
     };

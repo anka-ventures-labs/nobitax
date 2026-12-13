@@ -12,10 +12,12 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  ExpertInlineActions,
   ExpertNudgeBar,
   selectActiveNudges,
   type DeliverableResumeSignal,
   type ExpertNudgeItem,
+  type InlineActionChipItem,
 } from "@anka-ventures/expert-react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
@@ -39,6 +41,8 @@ import {
   type CatalogView,
   type ChatCitation,
   type ChecklistView,
+  type InlineActionChipWire,
+  type ParseSourceKind,
 } from "../client/api";
 import { readQueryParam } from "../client/hooks";
 import { DRAFT_UI, fill } from "../copy/ui-copy";
@@ -54,6 +58,7 @@ interface ChatItem {
   state?: "pending" | "failed" | "done";
   pills?: string[];
   citations?: ChatCitation[];
+  inlineActions?: InlineActionChipWire[];
   refusal?: Refusal;
   retrying?: boolean;
 }
@@ -81,6 +86,7 @@ export function ChatScreen() {
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   const [mstOpen, setMstOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadInitialSource, setUploadInitialSource] = useState<ParseSourceKind | undefined>(undefined);
   const [gateCatalog, setGateCatalog] = useState<CatalogView | null>(null);
   const [payingItem, setPayingItem] = useState<CatalogItemView | null>(null);
   const [checklist, setChecklist] = useState<ChecklistView | null>(null);
@@ -115,6 +121,8 @@ export function ChatScreen() {
             id: m.id,
             role: m.role,
             text: m.text,
+            citations: m.citations,
+            inlineActions: m.inlineActions,
             state: "done" as const,
           })),
         );
@@ -279,6 +287,25 @@ export function ChatScreen() {
     [router, refresh, toast],
   );
 
+  const handleInlineAction = useCallback(
+    (action: InlineActionChipItem) => {
+      if (action.kind === "upload") {
+        const src = action.payload?.sourceKind as ParseSourceKind | undefined;
+        setUploadInitialSource(src);
+        setUploadOpen(true);
+        return;
+      }
+      if (action.kind === "lookup") {
+        setMstOpen(true);
+        return;
+      }
+      if ((action.kind === "offer" || action.kind === "navigate") && action.href) {
+        router.push(action.href);
+      }
+    },
+    [router],
+  );
+
   // Deep links from other screens prefill (never auto-send — a turn may consume a starter message).
   useEffect(() => {
     const starter = readQueryParam("starter");
@@ -340,6 +367,7 @@ export function ChatScreen() {
                   state: "done",
                   pills: res.statusPills,
                   citations: res.citations,
+                  inlineActions: res.inlineActions,
                   retrying: false,
                 }
               : it,
@@ -525,6 +553,12 @@ export function ChatScreen() {
                     ) : null}
                     <div className="nx-bub">
                       <ReplyText text={it.text} citations={it.citations} onCite={setCitation} />
+                      {it.inlineActions && it.inlineActions.length > 0 ? (
+                        <ExpertInlineActions
+                          actions={it.inlineActions}
+                          onAction={handleInlineAction}
+                        />
+                      ) : null}
                     </div>
                   </>
                 ) : null}
@@ -637,7 +671,15 @@ export function ChatScreen() {
 
       <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
       <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
-      <ChatUploadSheet open={uploadOpen} onClose={() => setUploadOpen(false)} onUploaded={handleInlineUpload} />
+      <ChatUploadSheet
+        open={uploadOpen}
+        initialSourceKind={uploadInitialSource}
+        onClose={() => {
+          setUploadOpen(false);
+          setUploadInitialSource(undefined);
+        }}
+        onUploaded={handleInlineUpload}
+      />
       <PayosSheet
         item={payingItem}
         onClose={() => {

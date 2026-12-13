@@ -70,10 +70,12 @@ export interface ChatUploadResult {
  */
 export function ChatUploadSheet({
   open,
+  initialSourceKind,
   onClose,
   onUploaded,
 }: {
   open: boolean;
+  initialSourceKind?: ParseSourceKind;
   onClose: () => void;
   onUploaded: (result: ChatUploadResult) => void;
 }) {
@@ -133,7 +135,9 @@ export function ChatUploadSheet({
       setStatusText("Nobi đang đọc và đối chiếu chứng từ...");
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
       const text = ext === "csv" || ext === "xml" ? await file.text() : undefined;
-      const sourceKind = inferSourceKind(file.name);
+      const inferred = inferSourceKind(file.name);
+      const sourceKind: ParseSourceKind =
+        inferred === "bank_statement" && initialSourceKind ? initialSourceKind : inferred;
 
       await parseUploadedDoc({
         entityId: activeEntity?.id,

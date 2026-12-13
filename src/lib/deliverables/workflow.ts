@@ -24,9 +24,15 @@ import {
   computeDeterministicRiskAudit,
   computeEntityKnownRevenue,
   evaluateEntityEvidence,
+  getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
   saveEntityIntakeState,
+  type FilingProfile,
 } from "@/lib/nobi/state";
+import {
+  generatePersonalizedAdvisorMemo,
+  type AdvisorMemo,
+} from "./advisor-memo";
 import { getStorageAdapter, type VaultStorageAdapter } from "@/lib/storage";
 import {
   claimWorkflowLeaseAsync,
@@ -85,7 +91,7 @@ interface PreparedSnapshot {
   entityType: string;
   taxpayerKey: string;
   taxYear: number;
-  sku: "risk_audit" | "filing_pack";
+  sku: "risk_audit" | "filing_pack" | "tax_rescue";
   asOfDate: string;
   versionSetId: string;
   evidenceRevision: number;
@@ -93,6 +99,8 @@ interface PreparedSnapshot {
   totalRevenueVnd: number;
   deductibleExpensesVnd: number;
   hkdMethod: string;
+  softwareStack: string[];
+  filingProfile: FilingProfile | null;
   workerEntries: WorkerEntrySnapshot[];
   zeroActivityDeclarations: Array<{
     source: string;
@@ -114,6 +122,7 @@ function quarterFromCivilDate(dateStr: string): "Q1" | "Q2" | "Q3" | "Q4" {
 interface InterpretedDigest {
   summaryVi: string;
   actionPlanSteps: string[];
+  advisorMemo: AdvisorMemo;
   intentKey: string;
 }
 
@@ -371,6 +380,13 @@ export async function admitAndExecuteDeliverableRun(
           declared_at: z.declaredAt,
         }));
 
+        const filingProfile = await getEntityFilingProfileAsync(entity);
+        const resolvedSku: "risk_audit" | "filing_pack" | "tax_rescue" =
+          entitlement.sku === "tax_rescue"
+            ? "tax_rescue"
+            : entitlement.sku === "filing_pack"
+              ? "filing_pack"
+              : "risk_audit";
         const prepared: PreparedSnapshot = {
           runId,
           accountId: entitlement.accountId,
@@ -379,7 +395,7 @@ export async function admitAndExecuteDeliverableRun(
           entityType: entity.entityType,
           taxpayerKey: entity.taxpayerKey,
           taxYear: entity.taxYear,
-          sku: entitlement.sku === "filing_pack" ? "filing_pack" : "risk_audit",
+          sku: resolvedSku,
           asOfDate: activeVersion.legalDataAsOf,
           versionSetId: activeVersion.versionSetId,
           evidenceRevision: entity.evidenceRevision,
@@ -387,6 +403,8 @@ export async function admitAndExecuteDeliverableRun(
           totalRevenueVnd,
           deductibleExpensesVnd,
           hkdMethod: intake.hkdMethod ?? "percentage",
+          softwareStack: entity.softwareStack,
+          filingProfile,
           workerEntries,
           zeroActivityDeclarations,
           audit,
@@ -477,15 +495,53 @@ export async function admitAndExecuteDeliverableRun(
         const urgentSteps = prepared.audit.categories
           .filter((c) => c.severity === "red" || c.severity === "yellow")
           .map((c) => `${c.id}: ${c.nextStep}`);
+
+        const exemptionForMemo = prepared.taxYear >= 2026 ? 1_000_000_000 : 100_000_000;
+        const vatForMemo =
+          prepared.totalRevenueVnd > exemptionForMemo
+            ? Math.round(prepared.totalRevenueVnd * 0.03)
+            : 0;
+        const pitBaseForMemo = Math.max(0, prepared.totalRevenueVnd - exemptionForMemo);
+        const pitRawForMemo = Math.round(pitBaseForMemo * 0.015);
+        const pitReliefForMemo =
+          prepared.taxYear >= 2026 ? Math.round(pitRawForMemo * 0.3) : 0;
+        const pitDueForMemo = Math.max(0, pitRawForMemo - pitReliefForMemo);
+        const rescueDaysLate = prepared.sku === "tax_rescue" ? 45 : 0;
+        const rescueLateInterest = Math.round((vatForMemo + pitDueForMemo) * 0.0003 * rescueDaysLate);
+
+        const advisorMemo = await generatePersonalizedAdvisorMemo({
+          accountId: prepared.accountId,
+          sku: prepared.sku,
+          entityType: prepared.entityType,
+          taxYear: prepared.taxYear,
+          totalRevenueVnd: prepared.totalRevenueVnd,
+          deductibleExpensesVnd: prepared.deductibleExpensesVnd,
+          hkdMethod: prepared.hkdMethod,
+          vatPayableVnd: vatForMemo,
+          pitPayableVnd: pitDueForMemo,
+          pitReliefVnd: pitReliefForMemo,
+          topRiskSummaries: urgentSteps,
+          softwareStack: prepared.softwareStack,
+          delayReason: prepared.filingProfile?.delayReason,
+          lateInterestVnd: rescueLateInterest,
+          penaltyRangeVnd:
+            prepared.sku === "tax_rescue"
+              ? { min: 1_000_000, max: 4_000_000 }
+              : undefined,
+        });
+
         const digest: InterpretedDigest = {
-          summaryVi: `Tổng hợp 14 hạng mục rủi ro cho ${prepared.entityName} (kỳ ${prepared.taxYear}): ${prepared.audit.overallBadgeFull}.`,
+          summaryVi: advisorMemo.headline,
           actionPlanSteps:
-            urgentSteps.length > 0
-              ? urgentSteps
-              : [
-                  "Lưu giữ đầy đủ chứng từ kế toán và sao kê theo quy định 5 năm.",
-                  "Theo dõi lịch hạn nộp tờ khai cá nhân (.ics) đính kèm.",
-                ],
+            advisorMemo.strategicRecommendations.length > 0
+              ? [...advisorMemo.strategicRecommendations]
+              : urgentSteps.length > 0
+                ? urgentSteps
+                : [
+                    "Lưu giữ đầy đủ chứng từ kế toán và sao kê theo quy định 5 năm.",
+                    "Theo dõi lịch hạn nộp tờ khai cá nhân (.ics) đính kèm.",
+                  ],
+          advisorMemo,
           intentKey,
         };
 
@@ -566,16 +622,49 @@ export async function admitAndExecuteDeliverableRun(
           next_step: c.nextStep || "Kiểm tra lại trước khi nộp.",
         }));
 
+        const fp = prepared.filingProfile;
+        const principalTaxVnd = vatPayableVnd + pitPayableVnd;
+        const rescueDaysLate = prepared.sku === "tax_rescue" ? 45 : 0;
+        const rescueLateInterestVnd = Math.round(principalTaxVnd * 0.0003 * rescueDaysLate);
+
         const snapshotPayload: Record<string, unknown> = {
           run_id: runId,
           entity_id: prepared.entityId,
-          entity_name: prepared.entityName,
+          entity_name: fp?.taxpayerName || prepared.entityName,
           entity_type: prepared.entityType,
           entity: {
             id: prepared.entityId,
-            name: prepared.entityName,
+            name: fp?.taxpayerName || prepared.entityName,
+            owner_name: fp?.taxpayerName || prepared.entityName,
+            tax_code: fp?.taxCode || null,
+            address: fp?.businessAddress || null,
+            tax_authority: fp?.taxAuthority || null,
+            sign_date: fp?.plannedFilingDate || prepared.asOfDate,
             type: prepared.entityType,
           },
+          advisor_memo: interpretation.advisorMemo,
+          tax_principal_vnd: principalTaxVnd,
+          days_late: rescueDaysLate,
+          late_interest_vnd: rescueLateInterestVnd,
+          penalty_min_vnd: prepared.sku === "tax_rescue" ? 1_000_000 : 0,
+          penalty_max_vnd: prepared.sku === "tax_rescue" ? 4_000_000 : 0,
+          delay_reason: fp?.delayReason || null,
+          rescue_periods:
+            prepared.sku === "tax_rescue"
+              ? [
+                  {
+                    period_label: `Kỳ tồn đọng ${prepared.taxYear}`,
+                    tax_year: prepared.taxYear,
+                    threshold_vnd: exemptionVnd,
+                    revenue_vnd: prepared.totalRevenueVnd,
+                    tax_principal_vnd: principalTaxVnd,
+                    days_late: rescueDaysLate,
+                    late_interest_vnd: rescueLateInterestVnd,
+                    penalty_min_vnd: 1_000_000,
+                    penalty_max_vnd: 4_000_000,
+                  },
+                ]
+              : [],
           taxpayer_key: prepared.taxpayerKey,
           tax_year: prepared.taxYear,
           as_of_date: prepared.asOfDate,
@@ -693,9 +782,30 @@ export async function admitAndExecuteDeliverableRun(
             {
               box_code: "[04]",
               field_name: "Mã số thuế người nộp thuế",
-              value: null,
+              value: fp?.taxCode || null,
               is_admin_field: true,
-              screen_path: "eTax Mobile → Khai thuế → Thông tin chung",
+              screen_path: "eTax Mobile → Hộ, CNKD → Khai thuế → 01/CNKD → Thông tin chung",
+            },
+            {
+              box_code: "[05]",
+              field_name: "Tên người nộp thuế / Hộ kinh doanh",
+              value: fp?.taxpayerName || prepared.entityName,
+              is_admin_field: true,
+              screen_path: "Thông tin chung",
+            },
+            {
+              box_code: "[08]",
+              field_name: "Địa chỉ kinh doanh",
+              value: fp?.businessAddress || null,
+              is_admin_field: true,
+              screen_path: "Thông tin chung",
+            },
+            {
+              box_code: "[CQT]",
+              field_name: "Cơ quan thuế quản lý trực tiếp",
+              value: fp?.taxAuthority || null,
+              is_admin_field: true,
+              screen_path: "Thông tin chung (tự động ánh xạ theo MST)",
             },
             {
               box_code: "[28]",

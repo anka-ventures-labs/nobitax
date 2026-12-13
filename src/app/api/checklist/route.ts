@@ -19,7 +19,10 @@ import { getRepository } from "@/lib/db";
 import { callWorkerOcrRedact } from "@/lib/deliverables/worker-client";
 import {
   evaluateEntityEvidence,
+  getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
+  isFilingProfileComplete,
+  saveEntityFilingProfileAsync,
   saveEntityIntakeState,
 } from "@/lib/nobi/state";
 
@@ -83,6 +86,17 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
       })
       .optional(),
   }),
+  z.object({
+    action: z.literal("set_filing_profile"),
+    entityId: z.string().min(1).optional(),
+    taxpayerName: z.string().min(1).max(200),
+    taxCode: z.string().min(10).max(14),
+    businessAddress: z.string().min(3).max(300),
+    taxAuthority: z.string().min(2).max(200),
+    sectorLine: z.string().max(160).optional(),
+    plannedFilingDate: z.string().max(20).optional(),
+    delayReason: z.string().max(500).optional(),
+  }),
 ]);
 
 /**
@@ -106,7 +120,10 @@ export async function GET(request: Request) {
   }
 
   const activeVersion = await repo.getActiveVersion();
-  const evaluated = await evaluateEntityEvidence(entity, repo);
+  const [evaluated, filingProfile] = await Promise.all([
+    evaluateEntityEvidence(entity, repo),
+    getEntityFilingProfileAsync(entity),
+  ]);
 
   const guideIds = new Set<RetrievalGuideSource>();
   for (const cell of evaluated.gapAnalysis.cells) {
@@ -146,6 +163,8 @@ export async function GET(request: Request) {
     zeroDeclarations: evaluated.state.zeroDeclarations,
     hkdMethod: evaluated.state.hkdMethod ?? null,
     freelancerClassification: evaluated.state.freelancerClassification ?? null,
+    filingProfile: filingProfile ?? null,
+    filingProfileComplete: isFilingProfileComplete(filingProfile),
     guides,
     hrRequestTemplate: renderHrRequestMessage({
       fullName: auth.account.displayName,
@@ -195,6 +214,24 @@ export async function POST(request: Request) {
 
     if (!targetEntity) {
       return NextResponse.json({ error: "no_active_entity" }, { status: 404 });
+    }
+
+    if (data.action === "set_filing_profile") {
+      const saved = await saveEntityFilingProfileAsync(targetEntity, {
+        taxpayerName: data.taxpayerName,
+        taxCode: data.taxCode,
+        businessAddress: data.businessAddress,
+        taxAuthority: data.taxAuthority,
+        sectorLine: data.sectorLine,
+        plannedFilingDate: data.plannedFilingDate,
+        delayReason: data.delayReason,
+      });
+      return NextResponse.json({
+        ok: true,
+        action: data.action,
+        filingProfile: saved,
+        filingProfileComplete: isFilingProfileComplete(saved),
+      });
     }
 
     if (data.action === "confirm_blurry_field") {
@@ -435,7 +472,18 @@ export async function POST(request: Request) {
     } else {
       // Tabular source: bank_statement | misa_sales | shopee_settlement | tiktok_settlement
       const tabularKind = data.sourceKind as TabularSourceKind;
-      const existingPeriods = new Set(state.uploadedSourcesByPeriod[tabularKind] ?? []);
+      const existingPeriods = new Set(state.uploadedSourcesByPeriod[tabularKind] ?? [  z.object({
+    action: z.literal("set_filing_profile"),
+    entityId: z.string().min(1).optional(),
+    taxpayerName: z.string().min(1).max(200),
+    taxCode: z.string().min(10).max(14),
+    businessAddress: z.string().min(3).max(300),
+    taxAuthority: z.string().min(2).max(200),
+    sectorLine: z.string().max(160).optional(),
+    plannedFilingDate: z.string().max(20).optional(),
+    delayReason: z.string().max(500).optional(),
+  }),
+]);
       for (const p of data.periods ?? []) {
         existingPeriods.add(p);
       }

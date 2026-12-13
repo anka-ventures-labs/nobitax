@@ -323,15 +323,13 @@ export async function createCheckout(
         };
       }
 
-      // Hard refusal for tax_rescue (`sellable = false`)
-      if (!cfg.sellable || request.sku === "tax_rescue") {
+      if (!cfg.sellable) {
         return {
           kind: "refused",
           reason: {
             code: "sku_not_sellable",
             httpStatus: 403,
-            message:
-              "Gói Hồ Sơ Gỡ Rối & Giải Trình Thuế (tax_rescue) chưa mở bán (sellable = false).",
+            message: `Gói ${cfg.name} hiện chưa mở bán.`,
           },
         };
       }

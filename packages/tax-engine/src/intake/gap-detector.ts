@@ -486,14 +486,6 @@ export interface SkuEligibilityResult {
 }
 
 export function evaluateSkuEligibility(input: SkuEligibilityInput): SkuEligibilityResult {
-  if (input.sku === 'tax_rescue') {
-    return {
-      eligible: false,
-      checkoutAllowed: false,
-      reasonCode: 'not_yet_sold',
-      detail: 'Gói Hồ Sơ Gỡ Rối & Giải Trình Thuế (tax_rescue) chưa mở bán (sellable = false).',
-    };
-  }
   if (input.entityType === 'sme') {
     return {
       eligible: false,
@@ -508,6 +500,23 @@ export function evaluateSkuEligibility(input: SkuEligibilityInput): SkuEligibili
       checkoutAllowed: false,
       reasonCode: 'rule_under_review',
       detail: 'Có quy tắc pháp lý liên quan đang được rà soát cập nhật.',
+    };
+  }
+
+  if (input.sku === 'tax_rescue') {
+    if (!input.evidenceComplete) {
+      return {
+        eligible: true,
+        checkoutAllowed: false,
+        reasonCode: 'evidence_incomplete',
+        detail:
+          'Cần bổ sung đủ chứng từ/sao kê của các kỳ tồn đọng hoặc xác nhận kỳ không phát sinh trước khi lập Hồ sơ Gỡ rối & Giải trình.',
+      };
+    }
+    return {
+      eligible: true,
+      checkoutAllowed: true,
+      detail: 'Đủ điều kiện lập Hồ Sơ Gỡ Rối & Giải Trình Thuế Tồn Đọng.',
     };
   }
 

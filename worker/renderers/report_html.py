@@ -128,6 +128,46 @@ def render_html_to_pdf(html_content: str, *, allow_pdf: bool = True) -> tuple[by
     return None, PdfCapability(available=False, backend=None)
 
 
+def _render_advisor_memo_html(memo: dict[str, Any] | None) -> str:
+    """Render Layer 2 personalized tax-advisor narrative inside any Nobitax HTML report."""
+    if not memo or not isinstance(memo, dict):
+        return ""
+    headline = _esc(memo.get("headline") or "Nhận định & Tư vấn chuyên sâu cho hồ sơ của bạn")
+    diag_items = memo.get("executiveDiagnosis") or []
+    diag_html = "".join(f"<p style='margin:0 0 8px;'>{_esc(p)}</p>" for p in diag_items)
+    priorities = memo.get("taxOfficerPriorities") or []
+    prio_html = "".join(
+        "<div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'>"
+        f"<div style='font-weight:700;font-size:13.5px;color:#1B2952;'>{_esc(p.get('title') or '')}</div>"
+        f"<div style='font-size:13px;color:#334155;margin-top:3px;'>{_esc(p.get('detail') or '')}</div>"
+        "</div>"
+        for p in priorities
+        if isinstance(p, dict)
+    )
+    recs = memo.get("strategicRecommendations") or []
+    rec_html = "".join(f"<li style='margin-bottom:5px;'>{_esc(r)}</li>" for r in recs)
+    return (
+        '<div class="section">'
+        f"<h2>Nhận định &amp; Tư vấn chuyên sâu — {headline}</h2>"
+        f"{diag_html}"
+        + (
+            "<div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>"
+            "Những điểm cơ quan thuế thường rà soát trước tiên với hồ sơ này:</div>"
+            f"{prio_html}</div>"
+            if prio_html
+            else ""
+        )
+        + (
+            "<div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>"
+            "Khuyến nghị xử lý ưu tiên:</div>"
+            f"<ul style='margin:6px 0 0;padding-left:20px;font-size:13.5px;'>{rec_html}</ul></div>"
+            if rec_html
+            else ""
+        )
+        + "</div>"
+    )
+
+
 def _esc(value: Any) -> str:
     return html.escape(str(value if value is not None else ""), quote=True)
 
@@ -622,7 +662,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Báo cáo Đèn Giao Thông Rủi Ro Thuế — {_esc(entity_name)} ({tax_year})</title>
+  <title>Báo cáo Phân Loại Rủi Ro Thuế 14 Hạng Mục — {_esc(entity_name)} ({tax_year})</title>
   <style>{_base_css(watermark)}</style>
 </head>
 <body>
@@ -633,7 +673,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
         <div class="brand-row">
           <span class="brand-pill">{NOBITAX_GLASSES_SVG} Nobitax · Nobi</span>
         </div>
-        <h1>Báo Cáo Đèn Giao Thông Rủi Ro Thuế Toàn Diện</h1>
+        <h1>Báo Cáo Rà Soát Rủi Ro Thuế Toàn Diện</h1>
         <div class="header-meta">14 hạng mục tuân thủ thuế (Danh mục {_esc(RISK_CATALOG_VERSION)}) · Bản đông kết tham khảo</div>
       </div>
     </div>
@@ -652,8 +692,10 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
         {alerts_html}
       </div>
 
+      {_render_advisor_memo_html(snapshot.get('advisor_memo'))}
+
       <div class="section">
-        <h2>Bảng Đèn Giao Thông 14 Hạng Mục Rủi Ro (R01–R14)</h2>
+        <h2>Bảng Phân Loại 14 Hạng Mục Rủi Ro (R01–R14)</h2>
         <table>
           <thead>
             <tr>
@@ -816,6 +858,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
       <div class="meta-item"><div class="meta-label">Phiên bản quy tắc</div><div class="meta-val">{_esc(version_set)}</div></div>
     </div>
     <div class="content">
+      {_render_advisor_memo_html(snapshot.get('advisor_memo'))}
       <div class="section">
         <h2>1. Tóm tắt số liệu đã đối soát</h2>
         <table>

@@ -17,10 +17,31 @@ import {
 } from "@nobitax/tax-engine";
 import {
   getRepository,
+  resolvePgExecutor,
   type EntityType,
   type NobitaxRepository,
   type TaxEntityRecord,
 } from "@/lib/db";
+
+export interface FilingProfile {
+  taxpayerName: string;
+  taxCode: string;
+  businessAddress: string;
+  taxAuthority: string;
+  sectorLine?: string;
+  plannedFilingDate?: string;
+  delayReason?: string;
+}
+
+export function isFilingProfileComplete(profile?: FilingProfile | null): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.taxpayerName.trim() &&
+      profile.taxCode.trim().length >= 10 &&
+      profile.businessAddress.trim() &&
+      profile.taxAuthority.trim(),
+  );
+}
 
 export interface DeclaredFactRecord {
   fact: string;
@@ -60,6 +81,7 @@ export interface EntityIntakeState {
   rulesUnderReviewCount: number;
   latestSnapshot?: RiskSnapshotOutput;
   latestAudit?: StoredRiskAuditRecord;
+  filingProfile?: FilingProfile;
   updatedAt: string;
 }
 
@@ -163,6 +185,70 @@ export function saveEntityIntakeState(state: EntityIntakeState): EntityIntakeSta
   };
   getStore().intakeByEntity.set(state.entityId, updated);
   return updated;
+}
+
+export async function getEntityFilingProfileAsync(
+  entity: TaxEntityRecord,
+): Promise<FilingProfile | null> {
+  const state = getOrCreateEntityIntakeState(entity);
+  if (state.filingProfile) return state.filingProfile;
+  const pg = resolvePgExecutor();
+  if (!pg) return null;
+  try {
+    const res = await pg.query(
+      `SELECT filing_profile_json FROM tax_entities WHERE id = $1 AND account_id = $2`,
+      [entity.id, entity.accountId],
+    );
+    const raw = res.rows[0]?.filing_profile_json;
+    if (raw && typeof raw === "object") {
+      const p = raw as Partial<FilingProfile>;
+      const profile: FilingProfile = {
+        taxpayerName: String(p.taxpayerName ?? ""),
+        taxCode: String(p.taxCode ?? ""),
+        businessAddress: String(p.businessAddress ?? ""),
+        taxAuthority: String(p.taxAuthority ?? ""),
+        ...(p.sectorLine ? { sectorLine: String(p.sectorLine) } : {}),
+        ...(p.plannedFilingDate ? { plannedFilingDate: String(p.plannedFilingDate) } : {}),
+        ...(p.delayReason ? { delayReason: String(p.delayReason) } : {}),
+      };
+      saveEntityIntakeState({ ...state, filingProfile: profile });
+      return profile;
+    }
+  } catch {
+    /* ignore if migration not yet applied */
+  }
+  return null;
+}
+
+export async function saveEntityFilingProfileAsync(
+  entity: TaxEntityRecord,
+  profile: FilingProfile,
+): Promise<FilingProfile> {
+  const clean: FilingProfile = {
+    taxpayerName: profile.taxpayerName.trim(),
+    taxCode: profile.taxCode.trim(),
+    businessAddress: profile.businessAddress.trim(),
+    taxAuthority: profile.taxAuthority.trim(),
+    ...(profile.sectorLine?.trim() ? { sectorLine: profile.sectorLine.trim() } : {}),
+    ...(profile.plannedFilingDate?.trim()
+      ? { plannedFilingDate: profile.plannedFilingDate.trim() }
+      : {}),
+    ...(profile.delayReason?.trim() ? { delayReason: profile.delayReason.trim() } : {}),
+  };
+  const state = getOrCreateEntityIntakeState(entity);
+  saveEntityIntakeState({ ...state, filingProfile: clean });
+  const pg = resolvePgExecutor();
+  if (pg) {
+    try {
+      await pg.query(
+        `UPDATE tax_entities SET filing_profile_json = $3::jsonb, updated_at = NOW() WHERE id = $1 AND account_id = $2`,
+        [entity.id, entity.accountId, JSON.stringify(clean)],
+      );
+    } catch {
+      /* non-fatal fallback to memory */
+    }
+  }
+  return clean;
 }
 
 export function computeEvidenceSnapshotHash(

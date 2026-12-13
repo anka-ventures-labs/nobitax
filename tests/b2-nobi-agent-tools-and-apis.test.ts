@@ -111,8 +111,8 @@ describe("Slice B2.3 — 16 Tools, 12 Compiled Skills, Real Deterministic Tax/Le
     expect(orReq.reasoning).toEqual({ effort: "high" });
     expect(orReq.tools).toHaveLength(16);
 
-    // All 12 compiled skills exist as real Markdown files & hold procedure only (zero hardcoded rates/thresholds)
-    expect(COMPILED_SKILLS).toHaveLength(12);
+    // All 14 compiled skills exist as real Markdown files & hold procedure only (zero hardcoded rates/thresholds)
+    expect(COMPILED_SKILLS).toHaveLength(14);
     for (const skill of COMPILED_SKILLS) {
       const mdPath = path.resolve(
         process.cwd(),

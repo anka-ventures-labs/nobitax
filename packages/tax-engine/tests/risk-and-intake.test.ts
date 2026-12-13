@@ -376,7 +376,15 @@ describe('Intake Parsers, Gap Detector (F1.5-01..05, F1.5-08, G28, G29) & Retrie
         evidenceComplete: true,
         hasRuleUnderReview: false,
       }),
-    ).toMatchObject({ eligible: false, checkoutAllowed: false, reasonCode: 'not_yet_sold' });
+    ).toMatchObject({ eligible: true, checkoutAllowed: true });
+    expect(
+      evaluateSkuEligibility({
+        sku: 'tax_rescue',
+        entityType: 'hkd',
+        evidenceComplete: false,
+        hasRuleUnderReview: false,
+      }),
+    ).toMatchObject({ eligible: true, checkoutAllowed: false, reasonCode: 'evidence_incomplete' });
 
     expect(
       evaluateSkuEligibility({

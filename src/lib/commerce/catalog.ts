@@ -38,9 +38,9 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     consumesFirstTimeOffer: false,
     tagline: "Rà soát 14 hạng mục rủi ro thuế HKD & TNCN 2026 trên chứng từ thực tế",
     bullets: [
-      "Báo cáo Đèn Giao Thông (14 hạng mục rủi ro HKD & TNCN 2026)",
+      "Bảng phân loại rủi ro 14 hạng mục tuân thủ thuế HKD & TNCN 2026 trên chứng từ thực tế",
       "Ước tính khung phạt hành chính hiện hành & tiền chậm nộp 0,03%/ngày (nếu có)",
-      "Kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)",
+      "Thư tư vấn cá nhân hóa + kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)",
     ],
   },
   filing_pack: {
@@ -67,11 +67,15 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     compactPrice: "590k",
     bonusMessages: 50,
     kind: "anchor",
-    sellable: false, // OWNER DECISION 3: strictly non-sellable until AG-5 legal sign-off!
-    rolloutStage: "phase_9_gated",
+    sellable: true,
+    rolloutStage: "stage_3",
     consumesFirstTimeOffer: false,
-    tagline: "Chưa mở bán (đang chờ phê duyệt pháp lý giai đoạn 9)",
-    bullets: [],
+    tagline: "Đối soát tồn đọng nhiều năm, trình tự khai bổ sung 01/KHBS & Công văn giải trình điền sẵn",
+    bullets: [
+      "Bảng Excel đối soát tồn đọng 2024–2026 có công thức sống tính thuế & tiền chậm nộp 0,03%/ngày",
+      "Trình tự nộp tờ khai bổ sung 01/KHBS từng kỳ trên HTKK & thuedientu.gdt.gov.vn",
+      "Công văn giải trình thuế điền sẵn thông tin + bộ câu hỏi chuẩn bị khi cơ quan thuế liên hệ",
+    ],
   },
   msg_pack_unlock_mini: {
     sku: "msg_pack_unlock_mini",
@@ -120,6 +124,7 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
 export const SELLABLE_CATALOG_ORDER: readonly ProductSku[] = [
   "risk_audit",
   "filing_pack",
+  "tax_rescue",
   "msg_pack_unlock_mini",
   "msg_pack_s",
   "monthly_pass",

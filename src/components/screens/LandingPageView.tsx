@@ -287,7 +287,9 @@ export function LandingPageView({
                   Đăng nhập
                 </a>
                 <a href={signInHref} onClick={onStart} className="nx-btn nx-btn-p sm">
-                  Hỏi Nobi<span className="nxl-wide"> miễn phí</span>
+                  <span>
+                    Hỏi Nobi<span className="nxl-wide"> miễn phí</span>
+                  </span>
                 </a>
               </>
             )}
@@ -341,7 +343,7 @@ export function LandingPageView({
                     <small>Trả lời có căn cứ pháp lý</small>
                   </div>
                   <span className="nxl-live">
-                    <span aria-hidden /> Ví dụ thật
+                    <span aria-hidden /> Ví dụ minh họa
                   </span>
                 </div>
                 <div className="nxl-tabs" role="tablist" aria-label="Chọn ví dụ">
