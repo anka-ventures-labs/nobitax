@@ -209,7 +209,7 @@ async function main() {
   await page.locator('#ho-so-hanh-chinh input[placeholder*="Số nhà"]').fill("22 Lê Lợi, Phường Bến Nghé, TP.HCM");
   await page.locator('#ho-so-hanh-chinh input[placeholder*="Thuế cơ sở"]').fill("Thuế cơ sở Quận 1 — Thuế TP.HCM");
   await page.locator('#ho-so-hanh-chinh button[type="submit"]').click();
-  await page.getByText("Đã lưu thông tin").waitFor({ state: "visible", timeout: 15_000 });
+  await page.getByText("Đã lưu thông tin", { exact: true }).waitFor({ state: "visible", timeout: 15_000 });
   await page.screenshot({ path: path.join(OUT_DIR, "03-goi-ho-so-profile-mobile.png"), fullPage: false });
   summary.push("E8 PASS: 422 filing_profile_incomplete gate enforced -> 12-digit personal ID saved -> checkout unlocked");
 
@@ -325,6 +325,16 @@ print(json.dumps({
     ].join("\n"),
   });
   assert.equal(uploadB.status, 200);
+  // Upload withholding certificates for both detected employers (EMPLOYER:A & EMPLOYER:B)
+  for (const payerKey of ["EMPLOYER:A", "EMPLOYER:B"]) {
+    const certRes = await apiJson(context.request, "POST", "/api/checklist", {
+      action: "parse_uploaded_doc",
+      entityId: pitEntityId,
+      sourceKind: "withholding_certificate",
+      payerKey,
+    });
+    assert.equal(certRes.status, 200, `upload withholding cert ${payerKey} failed: ${certRes.text}`);
+  }
   const savePitProf = await apiJson(context.request, "POST", "/api/checklist", {
     action: "set_filing_profile",
     entityId: pitEntityId,
@@ -480,7 +490,7 @@ print(json.dumps({
 
   const refRes = await apiJson(context.request, "GET", "/api/referral");
   assert.equal(refRes.status, 200);
-  assert.match(String(refRes.json.code || ""), /^NOBI-/);
+  assert.match(String(refRes.json.referralCode || refRes.json.code || ""), /^NOBI-/);
 
   // Verify public sample pages return HTTP 200 & zero banned copy
   for (const s of [
