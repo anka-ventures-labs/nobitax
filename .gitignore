@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Local env & runtime vault
+.env
+.env.local
+.env.*.local
+.nobitax-vault/
+
+# Tests & build
+coverage/
+*.tsbuildinfo
+
+# OS / editors
+.DS_Store
+*.log

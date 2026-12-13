@@ -1,0 +1,130 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  getRepository,
+  type AccountRecord,
+  type NobitaxRepository,
+  type SessionRecord,
+  type SessionSurface,
+} from "@/lib/db";
+
+export const SESSION_COOKIE_NAME = "nobitax_session";
+const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function hashSessionToken(rawToken: string): string {
+  const secret = process.env.NOBITAX_SESSION_SECRET || "dev-session-secret";
+  return createHash("sha256").update(`${secret}:${rawToken}`).digest("hex");
+}
+
+export interface AuthenticatedSession {
+  session: SessionRecord;
+  account: AccountRecord;
+}
+
+export async function devLoginWithEmail(
+  input: {
+    email: string;
+    displayName?: string;
+    magicCode?: string;
+    surface?: SessionSurface;
+    commerceFree?: boolean;
+  },
+  repo: NobitaxRepository = getRepository(),
+): Promise<{
+  rawToken: string;
+  session: SessionRecord;
+  account: AccountRecord;
+}> {
+  const email = input.email.trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    throw new Error("Invalid email address");
+  }
+
+  let account = await repo.findAccountByEmail(email);
+  if (!account) {
+    account = await repo.createAccount({
+      id: `acc_${randomUUID()}`,
+      email,
+      displayName: input.displayName?.trim() || email.split("@")[0] || "Người dùng",
+    });
+  }
+  if (account.status === "erased") {
+    throw new Error("Account has been erased");
+  }
+
+  const rawToken = randomBytes(32).toString("base64url");
+  const now = Date.now();
+  const surface: SessionSurface = input.surface ?? "web";
+  const commerceFree = surface === "atum_reader" ? true : Boolean(input.commerceFree);
+
+  const session = await repo.createSession({
+    id: `ses_${randomUUID()}`,
+    tokenHash: hashSessionToken(rawToken),
+    accountId: account.id,
+    surface,
+    commerceFree,
+    expiresAt: new Date(now + DEFAULT_SESSION_TTL_MS).toISOString(),
+    revokedAt: null,
+    createdAt: new Date(now).toISOString(),
+  });
+
+  return { rawToken, session, account };
+}
+
+export function extractRawSessionToken(request: Request): string | null {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader?.toLowerCase().startsWith("bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+  const cookieHeader = request.headers.get("cookie");
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE_NAME) {
+      return decodeURIComponent(rest.join("="));
+    }
+  }
+  return null;
+}
+
+export async function resolveAuthenticatedSession(
+  request: Request,
+  repo: NobitaxRepository = getRepository(),
+): Promise<AuthenticatedSession | null> {
+  const rawToken = extractRawSessionToken(request);
+  if (!rawToken) return null;
+  return resolveSessionByRawToken(rawToken, repo);
+}
+
+export async function resolveSessionByRawToken(
+  rawToken: string,
+  repo: NobitaxRepository = getRepository(),
+): Promise<AuthenticatedSession | null> {
+  const tokenHash = hashSessionToken(rawToken);
+  const session = await repo.findSessionByTokenHash(tokenHash);
+  if (!session) return null;
+  if (session.revokedAt) return null;
+  if (Date.parse(session.expiresAt) <= Date.now()) return null;
+
+  const account = await repo.findAccountById(session.accountId);
+  if (!account || account.status !== "active") return null;
+
+  return { session, account };
+}
+
+export async function logoutSession(
+  rawToken: string,
+  repo: NobitaxRepository = getRepository(),
+): Promise<void> {
+  await repo.revokeSession(hashSessionToken(rawToken));
+}
+
+export function buildSessionCookieHeader(rawToken: string): string {
+  const maxAge = Math.floor(DEFAULT_SESSION_TTL_MS / 1000);
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
+export function buildClearSessionCookieHeader(): string {
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
