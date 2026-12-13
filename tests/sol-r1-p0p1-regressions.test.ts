@@ -608,13 +608,15 @@ describe("Codex Sol R1 — All 9 P0/P1 Blocker Regressions", () => {
       "@anka-ventures/expert-atum",
       "@anka-ventures/expert-commerce",
       "@anka-ventures/expert-consent",
+      "@anka-ventures/expert-console",
       "@anka-ventures/expert-memory",
+      "@anka-ventures/expert-react",
       "@anka-ventures/expert-runtime",
       "@anka-ventures/expert-workflows",
     ];
     for (const name of sdkNames) {
       expect(pkg.dependencies[name]).toMatch(
-        /^file:\.\/vendor\/sdk\/anka-ventures-expert-[a-z]+-0\.1\.0\.tgz$/,
+        /^file:\.\/vendor\/sdk\/anka-ventures-expert-[a-z]+-\d+\.\d+\.\d+\.tgz$/,
       );
       const relPath = pkg.dependencies[name].replace(/^file:\.\//, "");
       expect(existsSync(path.join(REPO_ROOT, relPath))).toBe(true);
@@ -625,7 +627,7 @@ describe("Codex Sol R1 — All 9 P0/P1 Blocker Regressions", () => {
     const lines = readFileSync(sumsPath, "utf8")
       .split(/\r?\n/)
       .filter((l) => l.trim().length > 0);
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(8);
     for (const line of lines) {
       const [expectedHash, filename] = line.trim().split(/\s+/);
       const data = readFileSync(path.join(REPO_ROOT, "vendor/sdk", filename!));

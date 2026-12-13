@@ -263,8 +263,24 @@ dd {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font: 600 15px/1 var(--font-literata), Georgia, serif;
+  font: 600 16px/1 var(--font-literata), Georgia, serif;
+  letter-spacing: -0.005em;
   text-decoration: none;
+}
+.nx-brand > svg,
+.nx-round > svg:not(.nx-ic) {
+  flex: none;
+}
+/* Large centred emblem (sign-in, Atum link) */
+.nx-brandtile {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px rgba(246, 196, 69, 0.18), 0 12px 32px rgba(22, 34, 74, 0.12);
+}
+.nx-brandtile > svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* Entity pill */
@@ -405,14 +421,19 @@ dd {
   gap: 10px;
   padding: max(22px, env(safe-area-inset-top)) 18px 8px;
 }
+/* Sun-Halo mark is full colour and circular: no tile behind it, just a hairline halo. */
 .nx-md-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: var(--nobitax-navy);
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--nobitax-cream);
+  flex: none;
+  box-shadow: 0 0 0 3px rgba(246, 196, 69, 0.22);
+}
+.nx-md-mark > svg {
+  width: 100%;
+  height: 100%;
 }
 .nx-md-av {
   margin-left: auto;
@@ -951,19 +972,22 @@ dd {
   margin: 12px 0;
   align-items: flex-start;
 }
+/* Nobi avatar = the Sun-Halo mark filling the 30px circle (legible on ivory and dark navy). */
 .nx-av {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--nobitax-navy);
-  color: var(--nobitax-cream);
   display: grid;
   place-items: center;
   flex: none;
   margin-top: 2px;
 }
+.nx-av > svg {
+  width: 100%;
+  height: 100%;
+}
 [data-theme="dark"] .nx-av {
-  background: var(--nobitax-navy-hi);
+  box-shadow: 0 0 0 2px rgba(255, 214, 102, 0.18);
 }
 .nx-bub {
   background: var(--surf);
@@ -1456,5 +1480,719 @@ dd {
   .nx-ovl,
   .nx-toast {
     animation: none;
+  }
+}
+
+/* ═══ 7 · Landing page (`/` for anonymous visitors, `/?landing=1` preview) ═══
+ * Light editorial surface with its own sticky nav, so the floating AppShell chrome is hidden
+ * while the landing is mounted. Rhythm modelled on Moon's landing: generous section padding,
+ * eyebrow → Literata headline → body, one alternate ground and one navy plate. */
+.nx-surface:has(> .nxl) > .nx-top,
+.nx-surface:has(> .nxl) > .nx-scrim {
+  display: none;
+}
+.nxl {
+  --nxl-pad: 16px;
+  background: var(--nobitax-paper);
+  color: var(--nobitax-ink);
+  overflow-x: clip;
+  min-height: 100dvh;
+}
+.nxl a:not(.nx-btn) {
+  color: inherit;
+  text-decoration: none;
+}
+.nxl-wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--nxl-pad);
+}
+.nxl section[id] {
+  scroll-margin-top: 76px;
+}
+.nxl .nx-btn {
+  white-space: nowrap;
+}
+.nxl-btn-lg {
+  min-height: 52px;
+  padding: 0 22px;
+  font-size: 16px;
+}
+
+/* nav */
+.nxl-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  background: rgba(251, 248, 240, 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--nobitax-hairline);
+}
+.nxl-nav-in {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 10px var(--nxl-pad);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nxl-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  min-width: 0;
+  font: 600 20px/1 var(--font-literata), Georgia, serif;
+  letter-spacing: -0.01em;
+  color: var(--nobitax-navy);
+}
+.nxl-logo > svg {
+  flex: none;
+}
+.nxl-nav-links {
+  display: none;
+  gap: 4px;
+  margin-left: 20px;
+}
+.nxl-nav-links a {
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--nobitax-ink-2);
+  transition: background 0.15s, color 0.15s;
+}
+.nxl-nav-links a:hover {
+  background: rgba(38, 56, 107, 0.06);
+  color: var(--nobitax-navy);
+}
+.nxl-nav-cta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.nxl-login {
+  color: var(--nobitax-navy);
+  font-size: 14.5px;
+}
+.nxl-wide {
+  display: none;
+}
+
+/* hero */
+.nxl-hero {
+  position: relative;
+  padding: 40px 0 56px;
+  background:
+    radial-gradient(520px 380px at 82% 22%, rgba(246, 196, 69, 0.28), transparent 70%),
+    radial-gradient(420px 320px at 8% 100%, rgba(38, 56, 107, 0.06), transparent 70%);
+}
+.nxl-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(38, 56, 107, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(38, 56, 107, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 30%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 70% at 60% 30%, #000 20%, transparent 75%);
+}
+.nxl-hero-grid {
+  position: relative;
+  display: grid;
+  gap: 40px;
+  align-items: center;
+}
+.nxl-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--nobitax-hairline);
+  font: 600 13px/1.2 var(--font-be-vietnam-pro), sans-serif;
+  color: var(--nobitax-navy);
+  margin-bottom: 20px;
+}
+.nxl-h1 {
+  font: 600 clamp(2.4rem, 9.5vw, 3.75rem) / 1.08 var(--font-literata), Georgia, serif;
+  letter-spacing: -0.02em;
+  color: var(--nobitax-navy);
+  margin-bottom: 20px;
+}
+.nxl-h1 em {
+  font-style: italic;
+  color: var(--nobitax-navy-hi);
+  background: linear-gradient(transparent 68%, rgba(246, 196, 69, 0.55) 68%, rgba(246, 196, 69, 0.55) 92%, transparent 92%);
+}
+.nxl-lead {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--nobitax-ink-2);
+  max-width: 540px;
+  margin-bottom: 28px;
+}
+.nxl-cta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 380px;
+}
+.nxl-fine {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nobitax-ink-3);
+}
+.nxl-fine.center {
+  text-align: center;
+  margin-top: 24px;
+}
+
+/* hero proof card */
+.nxl-proof {
+  position: relative;
+  min-width: 0;
+}
+.nxl-halo {
+  position: absolute;
+  top: -34px;
+  right: -18px;
+  opacity: 0.95;
+  filter: drop-shadow(0 18px 40px rgba(246, 196, 69, 0.45));
+  pointer-events: none;
+  display: none;
+}
+.nxl-chat {
+  position: relative;
+  background: var(--nobitax-card);
+  border: 1px solid var(--nobitax-hairline);
+  border-radius: 24px;
+  box-shadow: var(--sh-lg);
+  overflow: hidden;
+}
+.nxl-chat-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--nobitax-hairline);
+}
+.nxl-chat-h > svg {
+  flex: none;
+}
+.nxl-chat-h b {
+  display: block;
+  font: 600 17px/1.1 var(--font-literata), Georgia, serif;
+  color: var(--nobitax-navy);
+}
+.nxl-chat-h small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--nobitax-ink-3);
+}
+.nxl-live {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nobitax-ok-text);
+  background: var(--nobitax-ok-tint);
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.nxl-live > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nobitax-ok-solid);
+}
+.nxl-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 16px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nxl-tabs::-webkit-scrollbar {
+  display: none;
+}
+.nxl-tabs button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--nobitax-hairline);
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--nobitax-ink-2);
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.nxl-tabs button[aria-selected="true"] {
+  background: var(--nobitax-navy);
+  border-color: var(--nobitax-navy);
+  color: #fff;
+}
+.nxl-chat-b {
+  padding: 4px 14px 6px;
+  background: linear-gradient(180deg, var(--nobitax-card), var(--nobitax-paper));
+  animation: nx-fade 0.25s ease-out;
+}
+.nxl-chat-b .nx-bub {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.nxl-chat-b .nx-msg.me .nx-bub {
+  max-width: 88%;
+}
+.nxl-cites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.nxl-cites .nx-cite {
+  margin: 0;
+}
+.nxl-chat-f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px 14px;
+  font-size: 12.5px;
+  color: var(--nobitax-ink-3);
+  background: var(--nobitax-paper);
+}
+
+/* sections */
+.nxl-sec {
+  padding: 64px 0;
+  border-top: 1px solid var(--nobitax-hairline);
+}
+.nxl-sec-alt {
+  background: var(--nobitax-cream);
+}
+.nxl-kicker {
+  font: 700 12px/16px var(--font-be-vietnam-pro), sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nobitax-sun-deep);
+  margin-bottom: 12px;
+}
+.nxl-h2 {
+  font: 600 clamp(1.75rem, 6.4vw, 2.6rem) / 1.15 var(--font-literata), Georgia, serif;
+  letter-spacing: -0.015em;
+  color: var(--nobitax-navy);
+  max-width: 720px;
+  text-wrap: balance;
+}
+.nxl-sub {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--nobitax-ink-2);
+  max-width: 520px;
+}
+.nxl-head-row {
+  display: grid;
+  gap: 14px;
+}
+.nxl-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--nobitax-sun-soft);
+  color: var(--nobitax-navy);
+}
+
+/* who */
+.nxl-profiles {
+  margin-top: 32px;
+  display: grid;
+  gap: 12px;
+}
+.nxl-profile {
+  background: var(--nobitax-card);
+  border: 1px solid var(--nobitax-hairline);
+  border-radius: var(--r-card);
+  padding: 20px;
+}
+.nxl-profile h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 6px;
+  font: 600 17px/1.35 var(--font-be-vietnam-pro), sans-serif;
+  color: var(--nobitax-ink);
+}
+.nxl-profile p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--nobitax-ink-2);
+}
+
+/* how */
+.nxl-steps {
+  margin-top: 32px;
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+.nxl-steps li {
+  position: relative;
+  padding: 22px 20px;
+  border-radius: var(--r-card);
+  background: var(--nobitax-card);
+  border: 1px solid var(--nobitax-hairline);
+}
+.nxl-step-n {
+  font: 600 30px/1 var(--font-literata), Georgia, serif;
+  color: var(--nobitax-sun-deep);
+}
+.nxl-steps h3 {
+  margin: 12px 0 6px;
+  font: 600 18px/1.35 var(--font-be-vietnam-pro), sans-serif;
+  color: var(--nobitax-navy);
+}
+.nxl-steps p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--nobitax-ink-2);
+}
+
+/* deliverables */
+.nxl-products {
+  margin-top: 32px;
+  display: grid;
+  gap: 16px;
+}
+.nxl-product {
+  display: flex;
+  flex-direction: column;
+  background: var(--nobitax-card);
+  border: 1px solid var(--nobitax-hairline);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: var(--sh);
+  min-width: 0;
+}
+.nxl-thumb {
+  display: block;
+  background: var(--nobitax-paper);
+  border-bottom: 1px solid var(--nobitax-hairline);
+  overflow: hidden;
+}
+.nxl-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.35s ease;
+}
+.nxl-thumb:hover img {
+  transform: scale(1.02);
+}
+.nxl-product-b {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 22px 20px 20px;
+}
+.nxl-product-b .nxl-kicker {
+  margin-bottom: 6px;
+}
+.nxl-product h3 {
+  font: 600 22px/1.25 var(--font-literata), Georgia, serif;
+  color: var(--nobitax-navy);
+}
+.nxl-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 10px 0 12px;
+}
+.nxl-price .num {
+  font: 700 26px/1 var(--font-be-vietnam-pro), sans-serif;
+  color: var(--nobitax-ink);
+}
+.nxl-price small {
+  font-size: 13px;
+  color: var(--nobitax-ink-3);
+}
+.nxl-product-body {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--nobitax-ink-2);
+}
+.nxl-product ul {
+  margin: 14px 0 20px;
+  display: grid;
+  gap: 9px;
+  list-style: none;
+  padding: 0;
+}
+.nxl-product li {
+  display: flex;
+  gap: 9px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--nobitax-ink);
+}
+.nxl-product li .nx-ic {
+  margin-top: 2px;
+  color: var(--nobitax-ok-solid);
+  stroke-width: 2.4;
+}
+.nxl-product-f {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+/* trust (navy plate) */
+.nxl-navy {
+  background: var(--nobitax-navy-deep);
+  border-top: 0;
+  color: var(--nobitax-dark-ink);
+}
+.nxl-navy .nxl-kicker {
+  color: var(--nobitax-sun-dark);
+}
+.nxl-navy .nxl-h2 {
+  color: #fff;
+}
+.nxl-trust {
+  margin-top: 32px;
+  display: grid;
+  gap: 12px;
+}
+.nxl-trust-it {
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--r-card);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.nxl-trust-it .nxl-ic {
+  background: rgba(246, 196, 69, 0.14);
+  color: var(--nobitax-sun-dark);
+}
+.nxl-trust-it h3 {
+  font: 600 16.5px/1.35 var(--font-be-vietnam-pro), sans-serif;
+  color: #fff;
+  margin-bottom: 4px;
+}
+.nxl-trust-it p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--nobitax-dark-ink-2);
+}
+
+/* faq */
+.nxl-faq-grid {
+  display: grid;
+  gap: 24px;
+}
+.nxl-faq details {
+  border-bottom: 1px solid var(--nobitax-hairline);
+}
+.nxl-faq details:first-child {
+  border-top: 1px solid var(--nobitax-hairline);
+}
+.nxl-faq summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 14px 0;
+  font: 600 16px/1.4 var(--font-be-vietnam-pro), sans-serif;
+  color: var(--nobitax-ink);
+  cursor: pointer;
+}
+.nxl-faq summary::-webkit-details-marker {
+  display: none;
+}
+.nxl-faq summary .nx-ic {
+  color: var(--nobitax-ink-3);
+  transition: transform 0.2s;
+}
+.nxl-faq details[open] summary .nx-ic {
+  transform: rotate(180deg);
+}
+.nxl-faq details p {
+  padding: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--nobitax-ink-2);
+  max-width: 640px;
+}
+
+/* final cta */
+.nxl-final {
+  padding: 72px 0;
+  border-top: 1px solid var(--nobitax-hairline);
+  background: radial-gradient(480px 300px at 50% 0%, rgba(246, 196, 69, 0.3), transparent 72%), var(--nobitax-cream);
+}
+.nxl-final-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+.nxl-final-in .nxl-h2 {
+  margin-top: 4px;
+}
+.nxl-final-in .nx-btn {
+  margin-top: 8px;
+}
+
+/* footer */
+.nxl-foot {
+  background: var(--nobitax-navy-deep);
+  color: var(--nobitax-dark-ink-2);
+  padding: 40px 0 calc(28px + env(safe-area-inset-bottom));
+}
+.nxl-foot .nxl-logo {
+  color: #fff;
+}
+.nxl-foot-top {
+  display: grid;
+  gap: 24px;
+}
+.nxl-foot-brand p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.nxl-foot-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+}
+.nxl-foot-links a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--nobitax-dark-ink) !important;
+}
+.nxl-foot-links a:hover {
+  text-decoration: underline !important;
+}
+.nxl-foot-legal {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #aeb6cc;
+}
+
+@media (min-width: 480px) {
+  .nxl-wide {
+    display: inline;
+  }
+  .nxl-cta-row {
+    flex-direction: row;
+    max-width: none;
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 640px) {
+  .nxl {
+    --nxl-pad: 24px;
+  }
+  .nxl-profiles,
+  .nxl-trust {
+    grid-template-columns: 1fr 1fr;
+  }
+  .nxl-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 860px) {
+  .nxl-nav-links {
+    display: flex;
+  }
+  .nxl-products {
+    grid-template-columns: 1fr 1fr;
+  }
+  .nxl-head-row {
+    grid-template-columns: 1fr minmax(0, 420px);
+    align-items: end;
+    gap: 32px;
+  }
+  .nxl-foot-top {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+  }
+}
+@media (min-width: 1024px) {
+  .nxl {
+    --nxl-pad: 40px;
+  }
+  .nxl-hero {
+    padding: 72px 0 96px;
+  }
+  .nxl-hero-grid {
+    grid-template-columns: 1.05fr 1fr;
+    gap: 64px;
+  }
+  .nxl-halo {
+    display: block;
+  }
+  .nxl-chat {
+    margin-right: 28px;
+  }
+  .nxl-sec {
+    padding: 96px 0;
+  }
+  .nxl-final {
+    padding: 104px 0;
+  }
+  .nxl-profiles {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .nxl-profile {
+    grid-column: span 2;
+  }
+  .nxl-profile:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+  .nxl-trust {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .nxl-faq-grid {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 64px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nxl-chat-b {
+    animation: none;
+  }
+  .nxl-thumb img {
+    transition: none;
   }
 }

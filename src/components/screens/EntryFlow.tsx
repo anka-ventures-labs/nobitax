@@ -1,36 +1,56 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, type MouseEvent } from "react";
 import { ConsentGate } from "../ConsentGate";
 import { EntityOnboarding } from "../EntityOnboarding";
 import { PageColumn } from "../AppShell";
+import { Icon } from "../Icon";
 import { SignInCard } from "../SignInCard";
 import { useShell } from "../ShellContext";
-import { readQueryParam } from "../client/hooks";
 import { DRAFT_UI } from "../copy/ui-copy";
+import { LandingPageView } from "./LandingPageView";
+
+const REF_RE = /^[A-Z0-9_-]{1,32}$/;
+
+/** Normalise `?ref=` to the referral-code alphabet; anything else is dropped. */
+function cleanRef(raw: string | null): string | null {
+  const v = raw?.trim().toUpperCase() ?? "";
+  return REF_RE.test(v) ? v : null;
+}
 
 /**
- * Progressive entry: unauthenticated → sign-in → hard consent gate → 3-step self-only
- * onboarding → `/chat`. Each stage is derived from live server state, never from local flags.
+ * `/` entry:
+ * - anonymous → public landing page; `?auth=1`, `?signin=1`, `?claim=` or any landing CTA opens the
+ *   sign-in view (`?ref=` and the Atum claim are carried through).
+ * - signed in → hard consent gate → 3-step self-only onboarding → `/chat`, derived from live server
+ *   state, never from local flags. `?landing=1` shows the landing page to anyone (owner preview).
+ *
+ * CTAs switch views with `history.pushState`, which Next keeps in sync with `useSearchParams`, so
+ * Back returns to the landing page without a reload.
  */
-export function EntryFlow() {
+export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: boolean }) {
   const router = useRouter();
+  const params = useSearchParams();
   const { status, session, entities, activeEntity, refresh, switchEntity } = useShell();
-  const [atumHref, setAtumHref] = useState<string | null>(null);
+
+  const claim = params.get("claim") ?? params.get("claimToken");
+  const atumHref = claim ? `/atum/lien-ket?claim=${encodeURIComponent(claim)}` : null;
+  const ref = cleanRef(params.get("ref"));
+  const forceLanding = params.get("landing") === "1";
+  const wantsSignIn = params.get("auth") === "1" || params.get("signin") === "1" || Boolean(claim);
+  const refQuery = ref ? `ref=${encodeURIComponent(ref)}` : "";
+  const signInHref = `/?auth=1${refQuery ? `&${refQuery}` : ""}`;
+  const landingHref = refQuery ? `/?${refQuery}` : "/";
 
   useEffect(() => {
-    const claim = readQueryParam("claim") ?? readQueryParam("claimToken");
-    setAtumHref(claim ? `/atum/lien-ket?claim=${encodeURIComponent(claim)}` : null);
-    const ref = readQueryParam("ref");
-    if (ref && typeof window !== "undefined") {
-      try {
-        window.sessionStorage.setItem("nobitax.pending-ref", ref.trim().toUpperCase());
-      } catch {
-        /* ignore storage errors */
-      }
+    if (!ref) return;
+    try {
+      window.sessionStorage.setItem("nobitax.pending-ref", ref);
+    } catch {
+      /* ignore storage errors */
     }
-  }, []);
+  }, [ref]);
 
   const consentOk = Boolean(session?.consent.baselineGranted);
   const stage =
@@ -43,6 +63,17 @@ export function EntryFlow() {
           : entities.length === 0
             ? "onboarding"
             : "ready";
+
+  // Without a session cookie the visitor is anonymous for display purposes while the session
+  // check is in flight — that is what lets the server render the landing page directly.
+  const anonymousView = stage === "signin" || (stage === "loading" && !hasSessionCookie);
+  const view = forceLanding
+    ? "landing"
+    : anonymousView
+      ? wantsSignIn
+        ? "signin"
+        : "landing"
+      : stage;
 
   // Claim pending referral code once the invited user has finished onboarding
   useEffect(() => {
@@ -67,8 +98,8 @@ export function EntryFlow() {
     }).catch(() => {});
   }, [stage]);
 
-  // Always land at the top of the screen on mobile when advancing signin -> consent -> onboarding
-  // (iOS Safari/Chrome otherwise keep the previous scroll offset after keyboard dismissal).
+  // Always land at the top of the screen when the view changes (landing ↔ sign-in → consent →
+  // onboarding). iOS Safari/Chrome otherwise keep the previous scroll offset after keyboard dismissal.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const scrollTop = () => {
@@ -83,10 +114,10 @@ export function EntryFlow() {
       cancelAnimationFrame(raf);
       clearTimeout(timer);
     };
-  }, [stage]);
+  }, [view]);
 
   useEffect(() => {
-    if (stage !== "ready") return;
+    if (stage !== "ready" || forceLanding) return;
     if (activeEntity) {
       router.replace("/chat");
       return;
@@ -96,14 +127,35 @@ export function EntryFlow() {
     if (first) {
       void switchEntity(first.id).then(() => router.replace("/chat"));
     }
-  }, [stage, activeEntity, entities, switchEntity, router]);
+  }, [stage, forceLanding, activeEntity, entities, switchEntity, router]);
+
+  /** Same-tab plain clicks switch view in place; modified clicks fall through to the real href. */
+  const go = useCallback((event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    window.history.pushState(null, "", href);
+  }, []);
+  const openSignIn = useCallback((event: MouseEvent<HTMLAnchorElement>) => go(event, signInHref), [go, signInHref]);
+  const backToLanding = useCallback((event: MouseEvent<HTMLAnchorElement>) => go(event, landingHref), [go, landingHref]);
+
+  if (view === "landing") {
+    return (
+      <LandingPageView
+        isAuthed={status === "ready" && Boolean(session)}
+        signInHref={signInHref}
+        onStart={openSignIn}
+      />
+    );
+  }
 
   const coreState = session?.consent.decisions?.core?.state;
   const reconsent = coreState === "outdated" || coreState === "paused" || coreState === "withdrawn";
 
   return (
     <PageColumn>
-      {stage === "loading" || stage === "ready" ? (
+      {view === "loading" || view === "ready" ? (
         <div className="grid min-h-[50dvh] place-items-center" aria-live="polite">
           <span className="nx-cap flex items-center gap-2">
             <span className="nx-spin" aria-hidden />
@@ -112,15 +164,21 @@ export function EntryFlow() {
         </div>
       ) : null}
 
-      {stage === "signin" ? (
+      {view === "signin" ? (
         <div className="pt-6">
           <SignInCard atumHref={atumHref} onSignedIn={refresh} />
+          <p className="mt-2 text-center">
+            <a href={landingHref} onClick={backToLanding} className="nx-btn nx-btn-q">
+              <Icon name="chev-left" size="sm" />
+              Tìm hiểu thêm về Nobitax
+            </a>
+          </p>
         </div>
       ) : null}
 
-      {stage === "consent" ? <ConsentGate reconsent={reconsent} onGranted={() => void refresh()} /> : null}
+      {view === "consent" ? <ConsentGate reconsent={reconsent} onGranted={() => void refresh()} /> : null}
 
-      {stage === "onboarding" ? (
+      {view === "onboarding" ? (
         <EntityOnboarding
           mode="first"
           onCreated={async () => {

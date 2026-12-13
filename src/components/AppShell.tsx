@@ -217,7 +217,7 @@ export function AppShell({
               </button>
             ) : (
               <Link href="/" className="nx-round nx-glass" aria-label={DRAFT_UI.brand}>
-                <GlassesMark width={24} />
+                <GlassesMark size={30} />
               </Link>
             )}
 
@@ -225,7 +225,7 @@ export function AppShell({
               <EntityPill />
             ) : (
               <Link href={showChrome ? "/chat" : "/"} className="nx-brand nx-glass">
-                <GlassesMark width={26} />
+                <GlassesMark size={24} />
                 {DRAFT_UI.brand}
               </Link>
             )}
@@ -290,7 +290,7 @@ export function AppShell({
             >
               <div className="nx-md-h">
                 <span className="nx-md-mark">
-                  <GlassesMark width={22} />
+                  <GlassesMark size={34} />
                 </span>
                 <span className="font-display" style={{ font: "600 19px/1 var(--font-literata)", color: "var(--nobitax-navy)" }}>
                   {DRAFT_UI.brand}
