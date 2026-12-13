@@ -4,6 +4,8 @@ export interface SignedUrlTokenPayload {
   action: "upload" | "download";
   storageKey: string;
   accountId: string;
+  documentId?: string;
+  consentCheckpointId?: string;
   maxBytes?: number;
   mimeType?: string;
   expiresAt: number; // unix ms
@@ -22,6 +24,8 @@ export interface VaultStorageAdapter {
   createSignedUploadUrl(input: {
     storageKey: string;
     accountId: string;
+    documentId?: string;
+    consentCheckpointId?: string;
     mimeType: string;
     maxBytes?: number;
     ttlSeconds?: number;
@@ -29,6 +33,8 @@ export interface VaultStorageAdapter {
   createSignedDownloadUrl(input: {
     storageKey: string;
     accountId: string;
+    documentId?: string;
+    consentCheckpointId?: string;
     ttlSeconds?: number;
   }): Promise<SignedTransferUrl>;
   verifySignedToken(

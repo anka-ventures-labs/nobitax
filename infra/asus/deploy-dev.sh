@@ -96,9 +96,26 @@ if [[ "$RUN_REMOTE_PHASE" == false ]]; then
   fi
 
   if [[ "$SKIP_SYNC" == false ]]; then
+    if [[ -f "${REPO_ROOT}/vendor/sdk/SHA256SUMS" ]]; then
+      echo "[deploy-dev] Verifying local vendor/sdk/SHA256SUMS..."
+      if command -v sha256sum >/dev/null 2>&1; then
+        (cd "${REPO_ROOT}/vendor/sdk" && sha256sum -c SHA256SUMS)
+      else
+        (cd "${REPO_ROOT}/vendor/sdk" && shasum -a 256 -c SHA256SUMS)
+      fi
+    else
+      echo "ERROR: Missing ${REPO_ROOT}/vendor/sdk/SHA256SUMS" >&2
+      exit 1
+    fi
+
     RSYNC_ARGS=(
       -az
       --delete
+      --include='/vendor/'
+      --include='/vendor/sdk/'
+      --include='/vendor/sdk/**'
+      --include='/packages/'
+      --include='/packages/**'
       --exclude='.git'
       --exclude='node_modules/'
       --exclude='.next/'
@@ -120,7 +137,7 @@ if [[ "$RUN_REMOTE_PHASE" == false ]]; then
       RSYNC_ARGS+=(--dry-run --itemize-changes)
     fi
 
-    echo "[deploy-dev] Syncing repository to ${SSH_HOST}:${REMOTE_BASE}/app/..."
+    echo "[deploy-dev] Syncing repository (including vendor/sdk/ and packages/) to ${SSH_HOST}:${REMOTE_BASE}/app/..."
     rsync "${RSYNC_ARGS[@]}" "${REPO_ROOT}/" "${SSH_HOST}:${REMOTE_BASE}/app/"
   fi
 
@@ -181,7 +198,33 @@ APP_PORT="${APP_PORT:-3100}"
 WORKER_HOST="${WORKER_HOST:-127.0.0.1}"
 WORKER_PORT="${WORKER_PORT:-3101}"
 
-# Helper: stop a managed process cleanly via its PID file only (never broad pkill).
+# Helper: inspect a PID's command line before signalling so we NEVER kill an unrelated recycled PID.
+pid_belongs_to_nobitax() {
+  local pid="$1"
+  local expected_kind="$2"
+  local cmdline=""
+  if [[ -r "/proc/${pid}/cmdline" ]]; then
+    cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+  else
+    cmdline="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  fi
+  if [[ -z "$cmdline" ]]; then
+    return 1
+  fi
+  case "$expected_kind" in
+    nobitax-web)
+      [[ "$cmdline" == *"next"* || "$cmdline" == *"services/nobitax"* ]]
+      ;;
+    nobitax-worker)
+      [[ "$cmdline" == *"uvicorn"* || "$cmdline" == *"services/nobitax"* || "$cmdline" == *"main.py"* ]]
+      ;;
+    *)
+      [[ "$cmdline" == *"services/nobitax"* || "$cmdline" == *"next"* || "$cmdline" == *"uvicorn"* ]]
+      ;;
+  esac
+}
+
+# Helper: stop a managed process cleanly via its verified PID file only (never broad pkill).
 stop_pidfile() {
   local name="$1"
   local pidfile="$2"
@@ -189,15 +232,20 @@ stop_pidfile() {
     local pid
     pid="$(tr -d '[:space:]' < "$pidfile")"
     if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      if ! pid_belongs_to_nobitax "$pid" "$name"; then
+        echo "[deploy-dev] WARNING: Refusing to signal PID ${pid} from ${pidfile}; process cmdline does not belong to ${name}." >&2
+        rm -f "$pidfile"
+        return 0
+      fi
       echo "[deploy-dev] Stopping ${name} (PID ${pid})..."
-      kill "$pid" 2>/dev/null || true
+      kill -TERM "$pid" 2>/dev/null || true
       for _ in $(seq 1 20); do
         if ! kill -0 "$pid" 2>/dev/null; then
           break
         fi
         sleep 0.5
       done
-      if kill -0 "$pid" 2>/dev/null; then
+      if kill -0 "$pid" 2>/dev/null && pid_belongs_to_nobitax "$pid" "$name"; then
         echo "[deploy-dev] Force-stopping ${name} (PID ${pid})..."
         kill -9 "$pid" 2>/dev/null || true
       fi
@@ -206,95 +254,68 @@ stop_pidfile() {
   fi
 }
 
-# 2. Apply SQL migrations idempotently with checksum tracking.
-apply_migrations() {
-  local mig_dir=""
-  for candidate in \
-    "${APP_DIR}/database/migrations" \
-    "${APP_DIR}/supabase/migrations" \
-    "${APP_DIR}/db/migrations" \
-    "${APP_DIR}/migrations"; do
-    if [[ -d "$candidate" ]]; then
-      mig_dir="$candidate"
-      break
-    fi
-  done
-
-  if [[ -z "$mig_dir" ]]; then
-    echo "[deploy-dev] No SQL migrations directory found yet — skipping migrations."
-    return 0
+# 2. Verify portable vendored SDK tarballs before installing.
+if [[ -f "${APP_DIR}/vendor/sdk/SHA256SUMS" ]]; then
+  echo "[deploy-dev] Verifying vendor/sdk/SHA256SUMS on target host..."
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "${APP_DIR}/vendor/sdk" && sha256sum -c SHA256SUMS)
+  else
+    (cd "${APP_DIR}/vendor/sdk" && shasum -a 256 -c SHA256SUMS)
   fi
+else
+  echo "ERROR: Missing ${APP_DIR}/vendor/sdk/SHA256SUMS on target host." >&2
+  exit 1
+fi
 
-  echo "[deploy-dev] Ensuring schema_migrations tracking table..."
-  "${PG_BIN}/psql" -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 <<'SQL'
-CREATE TABLE IF NOT EXISTS public.schema_migrations (
-  filename TEXT PRIMARY KEY,
-  sha256 TEXT NOT NULL,
-  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-SQL
-
-  local applied_count=0
-  local skipped_count=0
-  local sql_file
-  while IFS= read -r sql_file; do
-    [[ -z "$sql_file" ]] && continue
-    local base checksum existing
-    base="$(basename "$sql_file")"
-    checksum="$(sha256sum "$sql_file" | awk '{print $1}')"
-    # Query safely via \getenv (no SQL quoting hazard).
-    existing="$(
-      MIG_FILE="$base" "${PG_BIN}/psql" -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -tA -v ON_ERROR_STOP=1 <<'SQL'
-\getenv mig_file MIG_FILE
-SELECT sha256 FROM public.schema_migrations WHERE filename = :'mig_file';
-SQL
-    )"
-
-    if [[ -n "$existing" ]]; then
-      if [[ "$existing" != "$checksum" ]]; then
-        echo "WARNING: Migration ${base} already applied with different checksum (recorded=${existing}, current=${checksum}); skipping." >&2
+# 3. Install Node dependencies (so scripts/migrate.mjs and Next.js build have pg + vendored SDKs).
+HAS_WEB=false
+if [[ -f "${APP_DIR}/package.json" ]]; then
+  HAS_WEB=true
+  if [[ "$SKIP_BUILD" == false ]]; then
+    echo "[deploy-dev] Installing Node dependencies in ${APP_DIR}..."
+    (
+      cd "$APP_DIR"
+      build_node_opts="${NODE_OPTIONS:---max-old-space-size=1024}"
+      if [[ -f pnpm-lock.yaml ]] && command -v pnpm >/dev/null 2>&1; then
+        NODE_OPTIONS="$build_node_opts" pnpm install --frozen-lockfile
+      else
+        NODE_OPTIONS="$build_node_opts" npm ci
       fi
-      skipped_count=$((skipped_count + 1))
-      continue
-    fi
+    )
+  fi
+else
+  echo "[deploy-dev] No package.json in ${APP_DIR} yet — skipping web build."
+fi
 
-    echo "[deploy-dev] Applying migration: ${base}"
-    "${PG_BIN}/psql" -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 --single-transaction -f "$sql_file"
-    MIG_FILE="$base" MIG_SUM="$checksum" "${PG_BIN}/psql" -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 <<'SQL'
-\getenv mig_file MIG_FILE
-\getenv mig_sum MIG_SUM
-INSERT INTO public.schema_migrations (filename, sha256) VALUES (:'mig_file', :'mig_sum');
-SQL
-    applied_count=$((applied_count + 1))
-  done < <(find "$mig_dir" -maxdepth 1 -type f -name '*.sql' | sort)
-
-  echo "[deploy-dev] Migrations complete (applied=${applied_count}, skipped=${skipped_count})."
+# 4. Apply SQL migrations via the single unified Node runner (`scripts/migrate.mjs`).
+apply_migrations() {
+  if [[ ! -f "${APP_DIR}/scripts/migrate.mjs" ]]; then
+    echo "ERROR: Unified migration runner ${APP_DIR}/scripts/migrate.mjs is missing." >&2
+    exit 1
+  fi
+  echo "[deploy-dev] Applying migrations via unified runner (node scripts/migrate.mjs)..."
+  (
+    cd "$APP_DIR"
+    node scripts/migrate.mjs
+  )
 }
 
 if [[ "$SKIP_MIGRATIONS" == false ]]; then
   apply_migrations
 fi
 
-# 3. Install & build Next.js app (low-memory safe on 3.2 GiB RAM host).
-HAS_WEB=false
-if [[ -f "${APP_DIR}/package.json" ]]; then
-  HAS_WEB=true
-  if [[ "$SKIP_BUILD" == false ]]; then
-    echo "[deploy-dev] Installing and building Next.js app in ${APP_DIR}..."
-    (
-      cd "$APP_DIR"
-      build_node_opts="${NODE_OPTIONS:---max-old-space-size=1024}"
-      if [[ -f pnpm-lock.yaml ]] && command -v pnpm >/dev/null 2>&1; then
-        NODE_OPTIONS="$build_node_opts" pnpm install --frozen-lockfile || NODE_OPTIONS="$build_node_opts" pnpm install
-        NODE_OPTIONS="$build_node_opts" pnpm run build
-      else
-        NODE_OPTIONS="$build_node_opts" npm ci || NODE_OPTIONS="$build_node_opts" npm install
-        NODE_OPTIONS="$build_node_opts" npm run build
-      fi
-    )
-  fi
-else
-  echo "[deploy-dev] No package.json in ${APP_DIR} yet — skipping web build."
+# 5. Build Next.js app (low-memory safe on 3.2 GiB RAM host).
+if [[ "$HAS_WEB" == true && "$SKIP_BUILD" == false ]]; then
+  echo "[deploy-dev] Building Next.js app in ${APP_DIR}..."
+  (
+    cd "$APP_DIR"
+    build_node_opts="${NODE_OPTIONS:---max-old-space-size=1024}"
+    if [[ -f pnpm-lock.yaml ]] && command -v pnpm >/dev/null 2>&1; then
+      NODE_OPTIONS="$build_node_opts" pnpm run build
+    else
+      NODE_OPTIONS="$build_node_opts" npm run build
+    fi
+  )
 fi
 
 # 4. Install Python worker dependencies if a worker directory exists.
@@ -385,8 +406,18 @@ if [[ "$SKIP_WORKER" == false && -n "$WORKER_DIR" ]]; then
   fi
 fi
 
-# 7. Run healthcheck.
+# 8. Wait briefly for listeners, then run strict healthcheck.
 if [[ -x "${BIN_DIR}/healthcheck.sh" ]]; then
   echo ""
-  "${BIN_DIR}/healthcheck.sh" --local
+  for _ in $(seq 1 15); do
+    if curl -sS -o /dev/null --max-time 2 "http://127.0.0.1:${APP_PORT}/api/health" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+  HC_FLAGS=(--local --strict)
+  if [[ "$SKIP_WORKER" == true || -z "$WORKER_DIR" ]]; then
+    HC_FLAGS+=(--no-worker)
+  fi
+  "${BIN_DIR}/healthcheck.sh" "${HC_FLAGS[@]}"
 fi

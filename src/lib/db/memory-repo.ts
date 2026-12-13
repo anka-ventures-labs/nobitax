@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import {
   NOBI_COPY_PACK_SHA256,
@@ -34,6 +35,7 @@ import {
   type TermsAcceptanceRecord,
   type TurnMessageRecord,
   type TurnRecord,
+  type TurnSurface,
   type VaultDocumentRecord,
 } from "./types";
 import type { WithdrawalEffect } from "@anka-ventures/expert-consent";
@@ -54,10 +56,19 @@ export class CheckConstraintError extends Error {
   }
 }
 
+export class UniqueConstraintError extends Error {
+  readonly code = "23505";
+  constructor(message: string) {
+    super(message);
+    this.name = "UniqueConstraintError";
+  }
+}
+
 export class MemoryNobitaxRepository implements NobitaxRepository {
   readonly backend = "memory" as const;
 
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly heldAccountLocks = new AsyncLocalStorage<Set<string>>();
   private readonly accounts = new Map<string, AccountRecord>();
   private readonly sessions = new Map<string, SessionRecord>();
   private readonly atumLinks = new Map<string, AtumAccountLinkRecord>();
@@ -108,6 +119,11 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   }
 
   async withAccountLock<T>(accountId: string, fn: () => Promise<T>): Promise<T> {
+    const held = this.heldAccountLocks.getStore();
+    if (held?.has(accountId)) {
+      return await fn();
+    }
+
     const previous = this.locks.get(accountId) ?? Promise.resolve();
     let release!: () => void;
     const next = new Promise<void>((resolve) => {
@@ -117,8 +133,10 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     this.locks.set(accountId, tail);
 
     await previous.catch(() => undefined);
+    const nextHeld = new Set(held ?? []);
+    nextHeld.add(accountId);
     try {
-      return await fn();
+      return await this.heldAccountLocks.run(nextHeld, fn);
     } finally {
       release();
       if (this.locks.get(accountId) === tail) {
@@ -321,6 +339,13 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     return { ...record };
   }
 
+  async findAtumLinkEventByEventId(
+    eventId: string,
+  ): Promise<AtumLinkEventRecord | null> {
+    const existing = this.atumEvents.find((e) => e.eventId === eventId);
+    return existing ? { ...existing } : null;
+  }
+
   async listAtumLinkEvents(
     atumMemberId: string,
   ): Promise<AtumLinkEventRecord[]> {
@@ -487,19 +512,40 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
       .map((t) => ({ ...t }));
   }
 
-  async insertMemoryNote(note: MemoryNoteRecord): Promise<MemoryNoteRecord> {
-    const core = this.consentEpochs.get(`${note.accountId}:core`);
-    const adult = this.consentEpochs.get(`${note.accountId}:adult`);
-    const memory = this.consentEpochs.get(`${note.accountId}:memory`);
-    if (
-      core?.currentAction !== "grant" ||
-      adult?.currentAction !== "grant" ||
-      memory?.currentAction !== "grant"
-    ) {
-      throw new ConsentFenceError();
-    }
-    this.memoryNotes.push({ ...note });
-    return { ...note };
+  async insertMemoryNote(
+    note: MemoryNoteRecord,
+    options?: {
+      expectedCoreReceiptId?: string;
+      expectedAdultReceiptId?: string;
+      expectedMemoryReceiptId?: string;
+    },
+  ): Promise<MemoryNoteRecord> {
+    return this.withAccountLock(note.accountId, async () => {
+      const core = this.consentEpochs.get(`${note.accountId}:core`);
+      const adult = this.consentEpochs.get(`${note.accountId}:adult`);
+      const memory = this.consentEpochs.get(`${note.accountId}:memory`);
+      if (
+        core?.currentAction !== "grant" ||
+        adult?.currentAction !== "grant" ||
+        memory?.currentAction !== "grant"
+      ) {
+        throw new ConsentFenceError();
+      }
+      if (
+        (options?.expectedCoreReceiptId &&
+          core.currentReceiptId !== options.expectedCoreReceiptId) ||
+        (options?.expectedAdultReceiptId &&
+          adult.currentReceiptId !== options.expectedAdultReceiptId) ||
+        (options?.expectedMemoryReceiptId &&
+          memory.currentReceiptId !== options.expectedMemoryReceiptId)
+      ) {
+        throw new ConsentFenceError(
+          "Memory write blocked by stale consent checkpoint (MP001)",
+        );
+      }
+      this.memoryNotes.push({ ...note });
+      return { ...note };
+    });
   }
 
   async listMemoryNotes(accountId: string): Promise<MemoryNoteRecord[]> {
@@ -767,9 +813,17 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     return { ...this.activeVersion };
   }
 
-  async findTurnByRequestKey(requestKey: string): Promise<TurnRecord | null> {
+  async findTurnByRequestKey(
+    accountId: string,
+    surface: TurnSurface,
+    requestKey: string,
+  ): Promise<TurnRecord | null> {
     for (const t of this.turns.values()) {
-      if (t.requestKey === requestKey) {
+      if (
+        t.accountId === accountId &&
+        t.surface === surface &&
+        t.requestKey === requestKey
+      ) {
         return { ...t, canonicalCards: [...t.canonicalCards] };
       }
     }
@@ -782,6 +836,18 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   }
 
   async createTurn(turn: TurnRecord): Promise<TurnRecord> {
+    for (const existing of this.turns.values()) {
+      if (
+        existing.id !== turn.id &&
+        existing.accountId === turn.accountId &&
+        existing.surface === turn.surface &&
+        existing.requestKey === turn.requestKey
+      ) {
+        throw new UniqueConstraintError(
+          `Duplicate turn key (${turn.accountId}, ${turn.surface}, ${turn.requestKey})`,
+        );
+      }
+    }
     this.turns.set(turn.id, { ...turn, canonicalCards: [...turn.canonicalCards] });
     return { ...turn, canonicalCards: [...turn.canonicalCards] };
   }
@@ -833,9 +899,10 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     | { ok: true; reservation: StarterReservationRecord; usedCount: number }
     | { ok: false; reason: "starter_exhausted"; usedCount: number }
   > {
-    const existing = this.starterReservations.get(input.requestKey);
+    const compositeKey = `${input.accountId}:${input.requestKey}`;
+    const existing = this.starterReservations.get(compositeKey);
     const used = await this.countActiveStarterReservations(input.accountId);
-    if (existing) {
+    if (existing && existing.status !== "released") {
       return { ok: true, reservation: { ...existing }, usedCount: used };
     }
     if (used >= input.maxStarterMessages) {
@@ -850,15 +917,16 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
       createdAt: new Date().toISOString(),
       settledAt: null,
     };
-    this.starterReservations.set(input.requestKey, reservation);
+    this.starterReservations.set(compositeKey, reservation);
     return { ok: true, reservation: { ...reservation }, usedCount: used + 1 };
   }
 
   async settleStarterReservation(
+    accountId: string,
     requestKey: string,
     status: "committed" | "released",
   ): Promise<StarterReservationRecord | null> {
-    const existing = this.starterReservations.get(requestKey);
+    const existing = this.starterReservations.get(`${accountId}:${requestKey}`);
     if (!existing) return null;
     if (existing.status === "reserved") {
       existing.status = status;
@@ -887,6 +955,15 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   ): Promise<OutboxDeliveryRecord> {
     this.outboxDeliveries.set(delivery.id, { ...delivery });
     return { ...delivery };
+  }
+
+  async findOutboxDeliveryByTurnId(
+    turnId: string,
+  ): Promise<OutboxDeliveryRecord | null> {
+    for (const d of this.outboxDeliveries.values()) {
+      if (d.turnId === turnId) return { ...d };
+    }
+    return null;
   }
 
   async listOutboxDeliveries(
@@ -921,6 +998,13 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     const found = this.privacyRequests.get(requestId);
     if (!found || found.accountId !== accountId) return null;
     return { ...found };
+  }
+
+  async findPrivacyRequestByIdOnly(
+    requestId: string,
+  ): Promise<PrivacyRequestRecord | null> {
+    const found = this.privacyRequests.get(requestId);
+    return found ? { ...found } : null;
   }
 
   async listPrivacyRequests(

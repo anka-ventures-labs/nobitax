@@ -1,16 +1,26 @@
 import { NextResponse } from "next/server";
+import { verifyHeaderSecret } from "@/lib/auth/verify";
 import {
   handleAtumBotUpdate,
   type BotWebhookUpdate,
 } from "@/lib/turn/atum-adapters";
 
+/**
+ * P0.2 + P1.6: Fail closed (401) unless ATUM_BOT_WEBHOOK_SECRET (or ATUM_BOT_TOKEN) is configured
+ * AND matches `x-atum-bot-api-secret-token` header via timing-safe comparison.
+ * Production webhook sends replies via Atum Bot API using global fetch (unless explicitly opted out).
+ */
 export async function POST(request: Request) {
-  const expectedSecret = process.env.ATUM_BOT_WEBHOOK_SECRET;
-  if (expectedSecret) {
-    const provided = request.headers.get("x-atum-bot-api-secret-token");
-    if (provided && provided !== expectedSecret) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  const expectedSecret =
+    process.env.ATUM_BOT_WEBHOOK_SECRET || process.env.ATUM_BOT_TOKEN;
+  if (
+    !verifyHeaderSecret(
+      request,
+      "x-atum-bot-api-secret-token",
+      expectedSecret,
+    )
+  ) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   let body: unknown;
@@ -21,7 +31,8 @@ export async function POST(request: Request) {
   }
 
   const result = await handleAtumBotUpdate(body as BotWebhookUpdate, {
-    skipRemoteSend: process.env.NOBITAX_WRITER_MODE === "synthetic",
+    skipRemoteSend: process.env.NOBITAX_BOT_SKIP_REMOTE_SEND === "1",
+    signal: request.signal,
   });
   return NextResponse.json(result);
 }

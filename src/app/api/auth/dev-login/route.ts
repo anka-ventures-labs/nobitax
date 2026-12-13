@@ -3,7 +3,9 @@ import { z } from "zod";
 import {
   buildSessionCookieHeader,
   devLoginWithEmail,
+  isSyntheticDevEmail,
 } from "@/lib/auth/session";
+import { verifyHeaderSecret } from "@/lib/auth/verify";
 
 const DevLoginSchema = z.object({
   email: z.string().email(),
@@ -13,8 +15,22 @@ const DevLoginSchema = z.object({
   commerceFree: z.boolean().optional(),
 });
 
+function isDevAuthEnabled(): boolean {
+  if (
+    process.env.NOBITAX_DEV_AUTH === "0" ||
+    process.env.NOBITAX_DEV_AUTH_ENABLED === "false"
+  ) {
+    return false;
+  }
+  if (process.env.NOBITAX_DEV_AUTH === "1") {
+    return true;
+  }
+  return process.env.NODE_ENV === "test";
+}
+
 export async function POST(request: Request) {
-  if (process.env.NOBITAX_DEV_AUTH_ENABLED === "false") {
+  // P0.2: Fail closed unless explicitly opted in via NOBITAX_DEV_AUTH=1 (or NODE_ENV=test)
+  if (!isDevAuthEnabled()) {
     return NextResponse.json(
       { error: "dev_auth_disabled" },
       { status: 403 },
@@ -34,6 +50,24 @@ export async function POST(request: Request) {
       { error: "invalid_payload", issues: parsed.error.issues },
       { status: 400 },
     );
+  }
+
+  // Restrict dev-login to isolated synthetic emails unless an explicit configured secret matches
+  const email = parsed.data.email.trim().toLowerCase();
+  if (!isSyntheticDevEmail(email)) {
+    const devSecret = process.env.NOBITAX_DEV_LOGIN_SECRET;
+    if (
+      !verifyHeaderSecret(request, "x-nobitax-dev-login-secret", devSecret)
+    ) {
+      return NextResponse.json(
+        {
+          error: "dev_login_email_restricted",
+          message:
+            "Dev login is restricted to synthetic emails (@nobitax.test, @example.com, +dev@) unless a valid dev login secret is presented.",
+        },
+        { status: 403 },
+      );
+    }
   }
 
   try {

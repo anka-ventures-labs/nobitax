@@ -573,6 +573,55 @@ export async function requireDocumentConsent<T>(
   );
 }
 
+export interface BaselineConsentCheckpoints {
+  core: ConsentCheckpoint<BaselinePurpose>;
+  adult: ConsentCheckpoint<BaselinePurpose>;
+}
+
+export async function captureBaselineConsentCheckpoints(
+  accountId: string,
+  repo: NobitaxRepository = getRepository(),
+): Promise<BaselineConsentCheckpoints | null> {
+  const locale = await resolveEvaluationLocale(
+    repo,
+    accountId,
+    ["core", "adult"],
+    "vi",
+  );
+  const registry = await getBaselineRegistry(locale);
+  const reader = createConsentReader<BaselinePurpose>(repo, accountId);
+  const [core, adult] = await Promise.all([
+    captureConsent(reader, registry, "core"),
+    captureConsent(reader, registry, "adult"),
+  ]);
+  if (!core || !adult) {
+    return null;
+  }
+  return { core, adult };
+}
+
+export async function recheckBaselineConsentCheckpoints(
+  accountId: string,
+  checkpoints: BaselineConsentCheckpoints,
+  repo: NobitaxRepository = getRepository(),
+): Promise<boolean> {
+  return repo.withAccountLock(accountId, async () => {
+    const locale = await resolveEvaluationLocale(
+      repo,
+      accountId,
+      ["core", "adult"],
+      "vi",
+    );
+    const registry = await getBaselineRegistry(locale);
+    const reader = createConsentReader<BaselinePurpose>(repo, accountId);
+    const [coreOk, adultOk] = await Promise.all([
+      recheckConsent(reader, registry, checkpoints.core),
+      recheckConsent(reader, registry, checkpoints.adult),
+    ]);
+    return coreOk && adultOk;
+  });
+}
+
 export async function captureDocumentConsentCheckpoint(
   accountId: string,
   repo: NobitaxRepository = getRepository(),
@@ -606,6 +655,29 @@ export async function recheckDocumentConsentCheckpoint(
       accountId,
     );
     return recheckConsent(docReader, docRegistry, checkpoint);
+  });
+}
+
+export async function verifyDocumentConsentReceiptCurrent(
+  accountId: string,
+  expectedReceiptId: string,
+  repo: NobitaxRepository = getRepository(),
+): Promise<boolean> {
+  return repo.withAccountLock(accountId, async () => {
+    try {
+      await requireDocumentConsent(accountId, () => true, undefined, repo);
+    } catch {
+      return false;
+    }
+    const latest = (
+      await repo.listLatestConsentReceipts(NOBITAX_APP_ID, accountId, [
+        "sensitive_doc_processing",
+      ])
+    ).get("sensitive_doc_processing");
+    if (!latest || latest.action !== "grant") {
+      return false;
+    }
+    return latest.id === expectedReceiptId;
   });
 }
 

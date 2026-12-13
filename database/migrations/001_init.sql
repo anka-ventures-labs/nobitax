@@ -3,6 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY,
+  sha256 TEXT NOT NULL DEFAULT '',
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

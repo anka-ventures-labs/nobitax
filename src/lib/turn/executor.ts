@@ -13,9 +13,12 @@ import {
   settlePaidMessageReservation,
 } from "@/lib/commerce/ledger";
 import {
+  captureBaselineConsentCheckpoints,
   ConsentRequiredError,
   NOBITAX_APP_ID,
+  recheckBaselineConsentCheckpoints,
   requireBaselineConsent,
+  type BaselineConsentCheckpoints,
 } from "@/lib/consent/service";
 import {
   CHAT_COPY,
@@ -40,6 +43,7 @@ import {
 import {
   getHonestNoChargeFallback,
   scrubEgressPii,
+  scrubTurnPii,
   verifyDraftPrivately,
   verifyTurnOutput,
   type VerificationGateContext,
@@ -113,6 +117,8 @@ export interface ExecuteTurnInput {
   atumLinkEpoch?: number;
   atumBindingRevision?: number;
   targetChatId?: number;
+  signal?: AbortSignal;
+  claimLeaseMs?: number;
   hooks?: TurnPipelineHooks;
 }
 
@@ -127,6 +133,7 @@ export type ExecuteTurnResult =
       replayed: boolean;
       deliveredToSurface: boolean;
       deliveryBlockedReason?: string;
+      outboxDeliveryId?: string;
       statusPills: string[];
       starterRemaining: number;
       paidRemaining: number;
@@ -145,7 +152,10 @@ export type ExecuteTurnResult =
         | "starter_exhausted"
         | "no_active_entity"
         | "stale_link_epoch"
-        | "english_disabled";
+        | "english_disabled"
+        | "input_fingerprint_mismatch"
+        | "turn_in_progress"
+        | "aborted";
       message: string;
       starterRemaining?: number;
       paidRemaining?: number;
@@ -266,6 +276,30 @@ export async function executePrivateVerifiedTurn(
     input.hooks?.englishEnabled ??
     process.env.NOBITAX_ENGLISH_ENABLED === "true";
 
+  // 0. Run deterministic PII screen BEFORE persistence or model egress (P1.9)
+  const { sanitizedText: sanitizedUserText } = scrubTurnPii(input.userText);
+
+  if (input.signal?.aborted) {
+    return {
+      kind: "refused",
+      code: "aborted",
+      message: "Turn request was aborted before execution.",
+    };
+  }
+
+  // Single root deadline + caller AbortSignal controller for the entire turn (P1.9)
+  const rootAbortController = new AbortController();
+  const onCallerAbort = () => {
+    rootAbortController.abort(input.signal?.reason ?? new Error("caller_aborted"));
+  };
+  if (input.signal) {
+    input.signal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  const rootDeadlineTimer = setTimeout(() => {
+    rootAbortController.abort(new Error("turn_deadline_exceeded"));
+  }, Math.max(1, budgets.totalDeadlineMs));
+
+  try {
   // 1. Check English availability before reserving anything
   if (locale === "en" && !englishEnabled && !input.hooks?.localizer) {
     return {
@@ -311,15 +345,79 @@ export async function executePrivateVerifiedTurn(
       }
     }
 
-    // 2b. Replay check (I1.2-8 / F1.2-04): exact saved bytes, zero new debit, recheck epoch!
-    const existingTurn = await repo.findTurnByRequestKey(input.requestKey);
-    if (
-      existingTurn &&
-      (existingTurn.status === "completed" ||
-        existingTurn.status === "fallback") &&
-      existingTurn.canonicalReplyText !== null &&
-      existingTurn.canonicalMessageId !== null
-    ) {
+    // 2b. Hard baseline consent gate (`core` + `adult`, NEVER `sensitive_doc_processing`)
+    // Checked BEFORE returning any saved replay bytes (P0.1 + P1.8)!
+    try {
+      await requireBaselineConsent(input.accountId, () => true, undefined, repo);
+    } catch (err) {
+      if (err instanceof ConsentRequiredError) {
+        return {
+          kind: "refused" as const,
+          code: "consent_required" as const,
+          message: `Baseline consent required (${err.purpose}: ${err.decision.state}).`,
+        };
+      }
+      throw err;
+    }
+
+    const baselineCheckpoints = await captureBaselineConsentCheckpoints(
+      input.accountId,
+      repo,
+    );
+    if (!baselineCheckpoints) {
+      return {
+        kind: "refused" as const,
+        code: "consent_required" as const,
+        message: "Baseline consent checkpoints (core and adult) are not current.",
+      };
+    }
+
+    const coreEpochRec = await repo.getConsentEpoch(input.accountId, "core");
+    const adultEpochRec = await repo.getConsentEpoch(input.accountId, "adult");
+    const coreEpoch = coreEpochRec?.epoch ?? 0;
+    const adultEpoch = adultEpochRec?.epoch ?? 0;
+
+    // 2c. Active self-only entity & 5-part scope key
+    let entity: TaxEntityRecord | null = await repo.getActiveTaxEntity(
+      input.accountId,
+    );
+    if (!entity) {
+      const all = await repo.listTaxEntities(input.accountId);
+      entity = all[0] ?? null;
+    }
+    if (!entity) {
+      return {
+        kind: "refused" as const,
+        code: "no_active_entity" as const,
+        message: "Please create a tax entity profile before chatting.",
+      };
+    }
+
+    const context = await repo.getOrCreateActiveContext(entity);
+    const scopeKey = formatScopeKey({
+      accountId: entity.accountId,
+      taxpayerKey: entity.taxpayerKey,
+      entityId: entity.id,
+      taxPeriod: String(entity.taxYear),
+      revision: entity.entityRevision,
+    });
+    const inputFingerprint = computeInputFingerprint(
+      scopeKey,
+      locale,
+      sanitizedUserText,
+    );
+
+    // 2d. Scoped replay & claim-lease check (P0.1 + P1.5):
+    // Keyed by (account_id, surface, request_key); verifies entity_id, entity_revision,
+    // input_fingerprint, current baseline consent (core + adult), and Atum link epoch!
+    const existingTurn = await repo.findTurnByRequestKey(
+      input.accountId,
+      input.surface,
+      input.requestKey,
+    );
+    let reclaimedTurn: TurnRecord | null = null;
+
+    if (existingTurn) {
       if (
         (input.surface === "atum_bot" ||
           input.surface === "atum_specialist") &&
@@ -345,60 +443,70 @@ export async function executePrivateVerifiedTurn(
         }
       }
 
-      const used = await repo.countActiveStarterReservations(input.accountId);
-      const paidBal = getAccountPaidBalance(input.accountId);
-      return {
-        kind: "replay" as const,
-        turn: existingTurn,
-        starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
-        paidRemaining: paidBal.totalPaidRemaining,
-      };
-    }
+      if (
+        existingTurn.accountId !== input.accountId ||
+        existingTurn.surface !== input.surface ||
+        existingTurn.entityId !== entity.id ||
+        existingTurn.entityRevision !== entity.entityRevision ||
+        existingTurn.inputFingerprint !== inputFingerprint
+      ) {
+        return {
+          kind: "refused" as const,
+          code: "input_fingerprint_mismatch" as const,
+          message:
+            "Request key was already used with a different input, entity, or revision.",
+        };
+      }
 
-    // 2c. Hard baseline consent gate (`core` + `adult`, NEVER `sensitive_doc_processing`)
-    try {
-      await requireBaselineConsent(input.accountId, () => true, undefined, repo);
-    } catch (err) {
-      if (err instanceof ConsentRequiredError) {
+      if (existingTurn.consentEpoch !== coreEpoch) {
         return {
           kind: "refused" as const,
           code: "consent_required" as const,
-          message: `Baseline consent required (${err.purpose}: ${err.decision.state}).`,
+          message: "Replay refused because baseline consent changed since turn creation.",
         };
       }
-      throw err;
+
+      if (
+        (existingTurn.status === "completed" ||
+          existingTurn.status === "fallback") &&
+        existingTurn.canonicalReplyText !== null &&
+        existingTurn.canonicalMessageId !== null
+      ) {
+        const used = await repo.countActiveStarterReservations(input.accountId);
+        const paidBal = getAccountPaidBalance(input.accountId);
+        const existingOutbox =
+          input.surface === "atum_bot"
+            ? await repo.findOutboxDeliveryByTurnId(existingTurn.id)
+            : null;
+        return {
+          kind: "replay" as const,
+          turn: existingTurn,
+          outboxDeliveryId: existingOutbox?.id,
+          starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
+          paidRemaining: paidBal.totalPaidRemaining,
+        };
+      }
+
+      if (existingTurn.status === "claimed") {
+        const leaseMs =
+          input.claimLeaseMs ?? Math.max(budgets.totalDeadlineMs + 10_000, 65_000);
+        const claimAgeMs = Date.now() - Date.parse(existingTurn.createdAt);
+        if (Number.isFinite(claimAgeMs) && claimAgeMs < leaseMs) {
+          return {
+            kind: "refused" as const,
+            code: "turn_in_progress" as const,
+            message: "A turn with this request key is currently in progress.",
+          };
+        }
+      }
+
+      // Recoverable stale claimed or previously failed turn with matching fingerprint
+      reclaimedTurn = existingTurn;
     }
 
-    // 2d. Active self-only entity & 5-part scope key
-    let entity: TaxEntityRecord | null = await repo.getActiveTaxEntity(
-      input.accountId,
-    );
-    if (!entity) {
-      const all = await repo.listTaxEntities(input.accountId);
-      entity = all[0] ?? null;
-    }
-    if (!entity) {
-      return {
-        kind: "refused" as const,
-        code: "no_active_entity" as const,
-        message: "Please create a tax entity profile before chatting.",
-      };
-    }
-
-    const context = await repo.getOrCreateActiveContext(entity);
-    const scopeKey = formatScopeKey({
-      accountId: entity.accountId,
-      taxpayerKey: entity.taxpayerKey,
-      entityId: entity.id,
-      taxPeriod: String(entity.taxYear),
-      revision: entity.entityRevision,
-    });
-
-    const coreEpoch =
-      (await repo.getConsentEpoch(input.accountId, "core"))?.epoch ?? 0;
     const activeVersion = await repo.getActiveVersion();
-
-    const turnId = `trn_${randomUUID()}`;
+    const nowIso = new Date().toISOString();
+    const turnId = reclaimedTurn ? reclaimedTurn.id : `trn_${randomUUID()}`;
     const turn: TurnRecord = {
       id: turnId,
       requestKey: input.requestKey,
@@ -409,11 +517,7 @@ export async function executePrivateVerifiedTurn(
       entityId: entity.id,
       taxPeriod: String(entity.taxYear),
       entityRevision: entity.entityRevision,
-      inputFingerprint: computeInputFingerprint(
-        scopeKey,
-        locale,
-        input.userText,
-      ),
+      inputFingerprint,
       status: "claimed",
       outcome: null,
       canonicalMessageId: null,
@@ -425,10 +529,14 @@ export async function executePrivateVerifiedTurn(
       consentEpoch: coreEpoch,
       debitId: null,
       receiptCompleted: false,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
       completedAt: null,
     };
-    await repo.createTurn(turn);
+    if (reclaimedTurn) {
+      await repo.updateTurn(turn);
+    } else {
+      await repo.createTurn(turn);
+    }
 
     // 2e. Atomic message reservation in exact spec order: 5 starter -> paid pass -> pack/bonus
     let reservationSource: "starter" | "paid" = "starter";
@@ -481,6 +589,9 @@ export async function executePrivateVerifiedTurn(
       scopedHistory,
       activeVersion,
       reservationSource,
+      baselineCheckpoints,
+      coreEpoch,
+      adultEpoch,
     };
   });
 
@@ -498,6 +609,7 @@ export async function executePrivateVerifiedTurn(
       debited: false,
       replayed: true,
       deliveredToSurface: true,
+      outboxDeliveryId: admission.outboxDeliveryId,
       statusPills: [],
       starterRemaining: admission.starterRemaining,
       paidRemaining: admission.paidRemaining,
@@ -517,6 +629,9 @@ export async function executePrivateVerifiedTurn(
     scopedHistory,
     activeVersion,
     reservationSource,
+    baselineCheckpoints,
+    coreEpoch,
+    adultEpoch,
   } = admission;
 
   const statusPills: string[] = [
@@ -542,7 +657,7 @@ export async function executePrivateVerifiedTurn(
 
   // Build PII-scrubbed outbound payload with ZERO entity name & ZERO previous-entity history (I1.1-7, I1.4-7)
   const outboundPayload: WriterContextPayload = {
-    userText: scrubEgressPii(input.userText),
+    userText: sanitizedUserText,
     history: scopedHistory.map((m) => ({
       role: m.role,
       content: scrubEgressPii(m.content),
@@ -665,9 +780,10 @@ export async function executePrivateVerifiedTurn(
         }
       },
       writerBudget + budgets.repairMs,
+      rootAbortController.signal,
     );
 
-    if (!stageASecondFailure) {
+    if (!stageASecondFailure && !input.signal?.aborted) {
       // Stage B: Localizer (Gemini 3.8 Flash / deterministic offline / test hook)
       const locBudget = Math.min(budgets.localizerMs, timeRemainingForWork());
       if (locBudget <= 0) {
@@ -680,7 +796,12 @@ export async function executePrivateVerifiedTurn(
       const localized = await withTimeout(
         (s) => localizerFn(stageAResult.text, locale, s),
         locBudget,
+        rootAbortController.signal,
       );
+
+      if (input.signal?.aborted) {
+        throw new Error("caller_aborted");
+      }
 
       // Zero-LLM `verifyTurnOutput` (`@nobitax/legal-core` `runAfterWriterGate` + code claim/citation/scope render)
       const verified = verifyTurnOutput(localized, getGateCtx());
@@ -691,6 +812,34 @@ export async function executePrivateVerifiedTurn(
       }
     }
   } catch {
+    // If caller explicitly aborted, release reservation and mark turn failed instead of committing a fallback
+    if (input.signal?.aborted) {
+      await repo.withAccountLock(input.accountId, async () => {
+        if (reservationSource === "starter") {
+          await repo.settleStarterReservation(
+            input.accountId,
+            input.requestKey,
+            "released",
+          );
+        } else {
+          settlePaidMessageReservation(
+            input.accountId,
+            input.requestKey,
+            "released",
+          );
+        }
+        await repo.updateTurn({
+          ...turn,
+          status: "failed",
+          completedAt: new Date().toISOString(),
+        });
+      });
+      return {
+        kind: "refused",
+        code: "aborted",
+        message: "Turn request was aborted by caller.",
+      };
+    }
     // Timeout or runtime error -> honest no-charge fallback inside the reserved commit slice (I1.2-4, I1.2-8)
     outcome = "fallback";
     canonicalText = getHonestNoChargeFallback(locale);
@@ -701,77 +850,58 @@ export async function executePrivateVerifiedTurn(
     await input.hooks.onBeforeDelivery();
   }
 
-  // 4. Commit canonical answer + settle reservation + recheck link/consent epochs before delivery
-  return repo.withAccountLock(input.accountId, async () => {
+  if (input.signal?.aborted) {
+    await repo.withAccountLock(input.accountId, async () => {
+      if (reservationSource === "starter") {
+        await repo.settleStarterReservation(
+          input.accountId,
+          input.requestKey,
+          "released",
+        );
+      } else {
+        settlePaidMessageReservation(
+          input.accountId,
+          input.requestKey,
+          "released",
+        );
+      }
+      await repo.updateTurn({
+        ...turn,
+        status: "failed",
+        completedAt: new Date().toISOString(),
+      });
+    });
+    return {
+      kind: "refused",
+      code: "aborted",
+      message: "Turn request was aborted before commit.",
+    };
+  }
+
+  // 4. Commit canonical answer + settle reservation + recheck link/consent checkpoints atomically in ONE transaction
+  return await repo.withAccountLock(input.accountId, async () => {
     const now = new Date().toISOString();
     const messageId = `msg_${randomUUID()}`;
     const isFallback = outcome === "fallback";
 
-    let debitId: string | null = null;
-    if (reservationSource === "starter") {
-      const settled = await repo.settleStarterReservation(
-        input.requestKey,
-        isFallback ? "released" : "committed",
-      );
-      if (!isFallback && settled) debitId = settled.id;
-    } else {
-      const settledPaid = settlePaidMessageReservation(
-        input.requestKey,
-        isFallback ? "released" : "committed",
-      );
-      if (!isFallback && settledPaid) debitId = settledPaid.id;
-    }
-
-    const finalCards = isFallback ? [] : collectedCards;
-    const updatedTurn: TurnRecord = {
-      ...turn,
-      status: isFallback ? "fallback" : "completed",
-      outcome,
-      canonicalMessageId: messageId,
-      canonicalReplyText: canonicalText,
-      canonicalCards: finalCards,
-      debitId,
-      receiptCompleted: true,
-      completedAt: now,
-    };
-    await repo.updateTurn(updatedTurn);
-
-    // Save conversation messages strictly inside the active entity's scopeKey
-    await repo.appendTurnMessage({
-      id: `msg_u_${randomUUID()}`,
-      turnId: turn.id,
-      scopeKey: turn.scopeKey,
-      accountId: input.accountId,
-      entityId: entity.id,
-      role: "user",
-      content: input.userText,
-      locale,
-      createdAt: turn.createdAt,
-    });
-    await repo.appendTurnMessage({
-      id: messageId,
-      turnId: turn.id,
-      scopeKey: turn.scopeKey,
-      accountId: input.accountId,
-      entityId: entity.id,
-      role: "assistant",
-      content: canonicalText,
-      locale,
-      createdAt: now,
-    });
-
-    // Recheck link epoch & consent epoch right before surface delivery (I1.1-4, F1.1-03, F1.1-04)
+    // Recheck BOTH required baseline purposes (core AND adult) via exact checkpoint + epoch comparison (P1.8)
     let deliveredToSurface = true;
     let deliveryBlockedReason: string | undefined;
 
-    const currentCoreEpoch =
-      (await repo.getConsentEpoch(input.accountId, "core"))?.epoch ?? 0;
-    const currentCoreAction = (
-      await repo.getConsentEpoch(input.accountId, "core")
-    )?.currentAction;
+    const checkpointsCurrent = await recheckBaselineConsentCheckpoints(
+      input.accountId,
+      baselineCheckpoints as BaselineConsentCheckpoints,
+      repo,
+    );
+    const currentCoreRec = await repo.getConsentEpoch(input.accountId, "core");
+    const currentAdultRec = await repo.getConsentEpoch(input.accountId, "adult");
+
     if (
-      currentCoreAction !== "grant" ||
-      currentCoreEpoch !== turn.consentEpoch
+      !checkpointsCurrent ||
+      currentCoreRec?.currentAction !== "grant" ||
+      currentCoreRec.epoch !== coreEpoch ||
+      currentAdultRec?.currentAction !== "grant" ||
+      currentAdultRec.epoch !== adultEpoch
     ) {
       deliveredToSurface = false;
       deliveryBlockedReason = "stale_consent_epoch";
@@ -797,9 +927,70 @@ export async function executePrivateVerifiedTurn(
       }
     }
 
+    const shouldReleaseReservation =
+      isFallback || deliveryBlockedReason === "stale_consent_epoch";
+
+    let debitId: string | null = null;
+    if (reservationSource === "starter") {
+      const settled = await repo.settleStarterReservation(
+        input.accountId,
+        input.requestKey,
+        shouldReleaseReservation ? "released" : "committed",
+      );
+      if (!shouldReleaseReservation && settled) debitId = settled.id;
+    } else {
+      const settledPaid = settlePaidMessageReservation(
+        input.accountId,
+        input.requestKey,
+        shouldReleaseReservation ? "released" : "committed",
+      );
+      if (!shouldReleaseReservation && settledPaid) debitId = settledPaid.id;
+    }
+
+    const finalCards = isFallback ? [] : collectedCards;
+    const updatedTurn: TurnRecord = {
+      ...turn,
+      status: isFallback ? "fallback" : "completed",
+      outcome,
+      canonicalMessageId: messageId,
+      canonicalReplyText: canonicalText,
+      canonicalCards: finalCards,
+      debitId,
+      receiptCompleted: true,
+      completedAt: now,
+    };
+    await repo.updateTurn(updatedTurn);
+
+    // Save PII-scrubbed user message & assistant reply strictly inside the active entity's scopeKey (P1.9)
+    await repo.appendTurnMessage({
+      id: `msg_u_${randomUUID()}`,
+      turnId: turn.id,
+      scopeKey: turn.scopeKey,
+      accountId: input.accountId,
+      entityId: entity.id,
+      role: "user",
+      content: sanitizedUserText,
+      locale,
+      createdAt: turn.createdAt,
+    });
+    await repo.appendTurnMessage({
+      id: messageId,
+      turnId: turn.id,
+      scopeKey: turn.scopeKey,
+      accountId: input.accountId,
+      entityId: entity.id,
+      role: "assistant",
+      content: canonicalText,
+      locale,
+      createdAt: now,
+    });
+
+    // Persist a PENDING outbox row on turn commit for Bot surface (NEVER pre-mark delivered! — P1.6)
+    let outboxDeliveryId: string | undefined;
     if (input.surface === "atum_bot") {
+      outboxDeliveryId = `obx_${randomUUID()}`;
       await repo.enqueueOutboxDelivery({
-        id: `obx_${randomUUID()}`,
+        id: outboxDeliveryId,
         turnId: turn.id,
         accountId: input.accountId,
         surface: "atum_bot",
@@ -808,10 +999,10 @@ export async function executePrivateVerifiedTurn(
         bindingRevision: turn.bindingRevision,
         consentEpoch: turn.consentEpoch,
         payload: { messageId, text: canonicalText },
-        status: deliveredToSurface ? "delivered" : "blocked_stale_epoch",
-        attempts: deliveredToSurface ? 1 : 0,
+        status: deliveredToSurface ? "pending" : "blocked_stale_epoch",
+        attempts: 0,
         createdAt: now,
-        deliveredAt: deliveredToSurface ? now : null,
+        deliveredAt: null,
       });
     }
 
@@ -823,10 +1014,11 @@ export async function executePrivateVerifiedTurn(
       messageId,
       text: canonicalText,
       outcome,
-      debited: !isFallback,
+      debited: !shouldReleaseReservation,
       replayed: false,
       deliveredToSurface,
       deliveryBlockedReason,
+      outboxDeliveryId,
       statusPills,
       starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
       paidRemaining: paidBal.totalPaidRemaining,
@@ -839,6 +1031,12 @@ export async function executePrivateVerifiedTurn(
       telemetry: collectedTelemetry,
     };
   });
+  } finally {
+    clearTimeout(rootDeadlineTimer);
+    if (input.signal) {
+      input.signal.removeEventListener("abort", onCallerAbort);
+    }
+  }
 }
 
 /**

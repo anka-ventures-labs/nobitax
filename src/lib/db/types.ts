@@ -412,6 +412,9 @@ export interface NobitaxRepository {
   appendAtumLinkEvent(
     event: Omit<AtumLinkEventRecord, "seq">,
   ): Promise<AtumLinkEventRecord>;
+  findAtumLinkEventByEventId(
+    eventId: string,
+  ): Promise<AtumLinkEventRecord | null>;
   listAtumLinkEvents(atumMemberId: string): Promise<AtumLinkEventRecord[]>;
 
   upsertBotBinding(binding: AtumBotBindingRecord): Promise<AtumBotBindingRecord>;
@@ -453,7 +456,14 @@ export interface NobitaxRepository {
     record: TermsAcceptanceRecord,
   ): Promise<TermsAcceptanceRecord>;
   listTermsAcceptances(accountId: string): Promise<TermsAcceptanceRecord[]>;
-  insertMemoryNote(note: MemoryNoteRecord): Promise<MemoryNoteRecord>;
+  insertMemoryNote(
+    note: MemoryNoteRecord,
+    options?: {
+      expectedCoreReceiptId?: string;
+      expectedAdultReceiptId?: string;
+      expectedMemoryReceiptId?: string;
+    },
+  ): Promise<MemoryNoteRecord>;
   listMemoryNotes(accountId: string): Promise<MemoryNoteRecord[]>;
 
   // Self-Only Entity Vault & Scope Contexts
@@ -515,7 +525,11 @@ export interface NobitaxRepository {
 
   // Turns, Messages, Starter Reservations, Outbox, Versions
   getActiveVersion(): Promise<ActiveVersionRecord>;
-  findTurnByRequestKey(requestKey: string): Promise<TurnRecord | null>;
+  findTurnByRequestKey(
+    accountId: string,
+    surface: TurnSurface,
+    requestKey: string,
+  ): Promise<TurnRecord | null>;
   findTurnById(turnId: string): Promise<TurnRecord | null>;
   createTurn(turn: TurnRecord): Promise<TurnRecord>;
   updateTurn(turn: TurnRecord): Promise<TurnRecord>;
@@ -535,6 +549,7 @@ export interface NobitaxRepository {
     | { ok: false; reason: "starter_exhausted"; usedCount: number }
   >;
   settleStarterReservation(
+    accountId: string,
     requestKey: string,
     status: "committed" | "released",
   ): Promise<StarterReservationRecord | null>;
@@ -546,6 +561,9 @@ export interface NobitaxRepository {
   updateOutboxDelivery(
     delivery: OutboxDeliveryRecord,
   ): Promise<OutboxDeliveryRecord>;
+  findOutboxDeliveryByTurnId(
+    turnId: string,
+  ): Promise<OutboxDeliveryRecord | null>;
   listOutboxDeliveries(accountId: string): Promise<OutboxDeliveryRecord[]>;
 
   // Pre-consent dedup
@@ -561,6 +579,9 @@ export interface NobitaxRepository {
   ): Promise<PrivacyRequestRecord>;
   findPrivacyRequestById(
     accountId: string,
+    requestId: string,
+  ): Promise<PrivacyRequestRecord | null>;
+  findPrivacyRequestByIdOnly(
     requestId: string,
   ): Promise<PrivacyRequestRecord | null>;
   listPrivacyRequests(accountId: string): Promise<PrivacyRequestRecord[]>;
