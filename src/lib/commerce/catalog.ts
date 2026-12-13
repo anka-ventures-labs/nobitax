@@ -53,11 +53,11 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     sellable: true,
     rolloutStage: "stage_2",
     consumesFirstTimeOffer: false,
-    tagline: "Sổ doanh thu có công thức + so sánh phương pháp + bản nháp tờ khai",
+    tagline: "Bảng kê doanh thu có công thức + so sánh phương pháp + bảng đối chiếu tờ khai",
     bullets: [
-      "Sổ doanh thu S1a/S2a-HKD (Excel có công thức, TT 152/2025) hoặc Bảng tổng hợp TNCN đa nguồn",
-      "So sánh cách tính lợi nhất (% doanh thu vs 15% lợi nhuận / tối ưu miễn thuế & hoàn thuế)",
-      "Bản nháp tờ khai đúng mẫu hiện hành + Hướng dẫn điền từng ô trên eTax Mobile / HTKK",
+      "Bảng kê doanh thu (định dạng Nobitax, Excel công thức sống) hoặc Bảng tổng hợp TNCN đa nguồn",
+      "So sánh cách tính lợi nhất (% doanh thu vs lợi nhuận / tối ưu miễn thuế & hoàn thuế)",
+      "Bảng đối chiếu từng trường tờ khai (01/CNKD, 01/TKN-CNKD hoặc 02/QTT-TNCN) + Hướng dẫn trực quan trên eTax Mobile",
     ],
   },
   tax_rescue: {
@@ -70,10 +70,10 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     sellable: true,
     rolloutStage: "stage_3",
     consumesFirstTimeOffer: false,
-    tagline: "Đối soát tồn đọng nhiều năm, trình tự khai bổ sung 01/KHBS & Công văn giải trình điền sẵn",
+    tagline: "Đối soát tồn đọng 2025–2026, trình tự xử lý từng kỳ & Công văn giải trình điền sẵn",
     bullets: [
-      "Bảng Excel đối soát tồn đọng 2024–2026 có công thức sống tính thuế & tiền chậm nộp 0,03%/ngày",
-      "Trình tự nộp tờ khai bổ sung 01/KHBS từng kỳ trên HTKK & thuedientu.gdt.gov.vn",
+      "Bảng Excel đối soát tồn đọng 2025–2026 có công thức sống tính thuế & tiền chậm nộp 0,03%/ngày",
+      "Trình tự xử lý từng kỳ (nộp lần đầu quá hạn, điều chỉnh HKD theo kỳ hoặc khai bổ sung)",
       "Công văn giải trình thuế điền sẵn thông tin + bộ câu hỏi chuẩn bị khi cơ quan thuế liên hệ",
     ],
   },
@@ -129,6 +129,24 @@ export const SELLABLE_CATALOG_ORDER: readonly ProductSku[] = [
   "msg_pack_s",
   "monthly_pass",
 ];
+
+/**
+ * Runtime SKU sellability gate (OD-2 / Astra P0):
+ * `tax_rescue` defaults OFF in production until AG-5 sign-off unless explicitly opted in via
+ * `NOBITAX_ENABLE_TAX_RESCUE=true` (used on isolated dev/staging & E2E).
+ */
+export function isSkuSellableNow(sku: ProductSku): boolean {
+  const cfg = PRODUCT_CATALOG[sku];
+  if (!cfg || !cfg.sellable) return false;
+  if (sku === "tax_rescue") {
+    const flag = process.env.NOBITAX_ENABLE_TAX_RESCUE;
+    if (flag !== undefined) {
+      return flag.trim().toLowerCase() === "true" || flag.trim() === "1";
+    }
+    return process.env.NODE_ENV !== "production";
+  }
+  return true;
+}
 
 export interface ResolvedPriceResult {
   sku: ProductSku;

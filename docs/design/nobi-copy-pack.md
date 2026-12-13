@@ -1,7 +1,7 @@
-# Nobitax / Nobi — Authoritative VI/EN Copywriting & Voice Pack (v0.5)
+# Nobitax / Nobi — Authoritative VI/EN Copywriting & Voice Pack (v0.6)
 
 **Copywriting Authority:** Antigravity Gemini 4 Neon (locked per T3 Code Playbook).
-**Version:** `v0.5` (2026-12-13 — bumps consent notice version to `2026-12-v4`, locks the 6 UI strings from Opus R2 [Moon-layout drawer/`+` menu, `"Bắt đầu bằng"`, composer footer, `/atum/lien-ket`, web-search pill, MST red-flag warnings], adds ≤40-char Atum card field aliases for R01–R14, and adds neutral commerce-free checklist progress strings per Astra R2 P2).
+**Version:** `v0.6` (2026-12-13 — replaces legacy traffic-light wording per TA-12, narrows v1 coverage wording to 2025–2026 per OD-3/RV-8, and locks visual-walkthrough illustration caption & sign-here block strings per TA-1/C4).
 **Rule for UI/UX builders (Claude Opus & engineers):** Use the exact user-facing strings below verbatim across mockups, screens, cards, dialogs, consent screens, and tooltips. Do not substitute placeholder text or soften the non-legal-advice boundary.
 
 ---
@@ -280,7 +280,7 @@
    - Tagline: `Biết chính xác mình có đang hở sườn ở đâu không — trước khi cơ quan thuế gửi thông báo.`
    - Evidence count line: `Hồ sơ hiện tại: đã đủ {done}/{total} chứng từ cho {EntityName}`
    - Deliverables bullets:
-     - `Báo cáo Đèn Giao Thông (14 hạng mục rủi ro HKD & TNCN 2026)`
+     - `Bảng phân loại rủi ro 14 hạng mục tuân thủ thuế HKD & TNCN (2025–2026)`
      - `Ước tính khung phạt hành chính hiện hành & tiền chậm nộp 0,03%/ngày (nếu có)`
      - `Kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)`
    - CTA: `Kiểm tra rủi ro ngay · 190.000đ`
@@ -289,9 +289,9 @@
    - Price: `390.000đ` · Includes: `Tặng kèm 30 tin nhắn hỏi đáp cùng Nobi`
    - Tagline: `Xong sổ sách, tối ưu mọi khoản giảm trừ & hoàn thuế hợp lệ — chỉ việc nhập theo đúng từng ô.`
    - Deliverables bullets:
-     - `Sổ doanh thu S1a/S2a-HKD (Excel có công thức, TT 152/2025) hoặc Bảng tổng hợp TNCN đa nguồn`
-     - `So sánh cách tính lợi nhất (% doanh thu vs 15% lợi nhuận / tối ưu miễn thuế & hoàn thuế)`
-     - `Bản nháp tờ khai đúng mẫu hiện hành + Hướng dẫn điền từng ô trên eTax Mobile / HTKK`
+     - `Bảng kê doanh thu (định dạng Nobitax, Excel công thức sống) hoặc Bảng tổng hợp TNCN đa nguồn`
+     - `So sánh cách tính lợi nhất (% doanh thu vs lợi nhuận / tối ưu miễn thuế & hoàn thuế)`
+     - `Bảng đối chiếu từng trường thông tin & hướng dẫn trực quan từng màn hình trên eTax Mobile`
    - CTA: `Tạo bộ hồ sơ ngay · 390.000đ`
 
 3. **`tax_rescue` — Hồ Sơ Gỡ Rối & Giải Trình Thuế** *(Flagship — previewed / unlocked in Phase 2)*
@@ -335,6 +335,10 @@
 - Modal CTA: `Tải bộ hồ sơ`
 - Watermark inside exported PDF/Excel/DOCX: `BẢN NHÁP THAM KHẢO — NOBITAX (Cập nhật luật đến {asOfDate} · Kiểm tra lại trước khi nộp)`
 - Unfilled cell marker in Excel/guide: `[CẦN BẠN ĐIỀN]`
+- Visual walkthrough illustration caption: `Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức`
+- Visual walkthrough OTP safety note: `Bạn tự nhập trên điện thoại của mình — Nobi không bao giờ hỏi mã này`
+- Sign-here box (letter): `[KÝ & GHI RÕ HỌ TÊN TẠI ĐÂY]`
+- Sign-here box (self-reconciliation archive): `[KÝ & GHI RÕ HỌ TÊN — LƯU HỒ SƠ CÁ NHÂN]`
 
 ---
 

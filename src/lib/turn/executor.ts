@@ -7,6 +7,7 @@ import {
   type InlineActionChip,
   type OrdinaryPrivateScope,
 } from "@anka-ventures/expert-runtime";
+import type { VisualWalkthroughSpec } from "@anka-ventures/expert-react";
 import type { LedgerClaim, RenderedCitation } from "@nobitax/legal-core";
 import {
   getAccountPaidBalanceAsync,
@@ -39,11 +40,15 @@ import {
   buildInlineActionsForTurn,
   ConsentWithdrawnMidTurnError,
   evaluateNobitaxSalesOpportunity,
+  getEntityFilingProfileAsync,
+  resolvePersistedWalkthroughCard,
   runLc2Localizer,
   runLc2RepairWriter,
   runLc2WriterPipeline,
+  selectPersistedWalkthroughForTurn,
   type CacheTelemetry,
   type NobiToolName,
+  type PersistedWalkthroughCard,
 } from "@/lib/nobi";
 import {
   getHonestNoChargeFallback,
@@ -148,6 +153,7 @@ export type ExecuteTurnResult =
       toolsUsed: NobiToolName[];
       citations: readonly RenderedCitation[];
       inlineActions?: readonly InlineActionChip[];
+      visualWalkthrough?: VisualWalkthroughSpec | null;
       claims: readonly LedgerClaim[];
       telemetry?: CacheTelemetry;
     }
@@ -643,6 +649,38 @@ export async function executePrivateVerifiedTurn(
       (c): c is { kind: string; payload?: { actions?: InlineActionChip[] } } =>
         Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
     );
+    const rawActions = actionsCard?.payload?.actions ?? [];
+    const filteredActions = commerceFree
+      ? rawActions.filter(
+          (a) =>
+            a.kind !== "offer" &&
+            !(
+              typeof a.href === "string" &&
+              (a.href.includes("/goi-ho-so") || a.href.includes("/nap-tin-nhan"))
+            ),
+        )
+      : rawActions;
+
+    const vwCard = replayCards.find(
+      (c): c is { kind: string; payload?: PersistedWalkthroughCard } =>
+        Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "visual_walkthrough"),
+    );
+    let resolvedReplayWalkthrough: VisualWalkthroughSpec | null = null;
+    if (vwCard?.payload && vwCard.payload.kind === "visual_walkthrough") {
+      const replayEntity = await repo.findTaxEntityById(
+        input.accountId,
+        admission.turn.entityId,
+      );
+      const replayProfile =
+        !commerceFree && replayEntity
+          ? await getEntityFilingProfileAsync(replayEntity)
+          : null;
+      resolvedReplayWalkthrough = resolvePersistedWalkthroughCard(vwCard.payload, {
+        profile: replayProfile,
+        commerceFree,
+      });
+    }
+
     return {
       kind: "replay",
       turnId: admission.turn.id,
@@ -660,11 +698,16 @@ export async function executePrivateVerifiedTurn(
       versionSetId: admission.turn.versionSetId,
       cards: replayCards.filter((c) => {
         const k = c && typeof c === "object" ? (c as { kind?: string }).kind : null;
-        return k !== "verified_citations" && k !== "inline_actions";
+        return (
+          k !== "verified_citations" &&
+          k !== "inline_actions" &&
+          k !== "visual_walkthrough"
+        );
       }),
       toolsUsed: [],
       citations: citationCard?.payload?.citations ?? [],
-      inlineActions: actionsCard?.payload?.actions ?? [],
+      inlineActions: filteredActions,
+      visualWalkthrough: resolvedReplayWalkthrough,
       claims: [],
     };
   }
@@ -1104,6 +1147,54 @@ export async function executePrivateVerifiedTurn(
           commerceFree,
         });
 
+    // Deterministic walkthrough card selection (TA-10: reads ONLY tool calls, claims, & sanitized userText — NEVER model reply!)
+    const boundClaimsMap: Record<string, { value: string; claimId: string }> = {};
+    for (const c of collectedClaims) {
+      const fmtClaimVnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
+      if (c.field === "hkd.person_year.total_revenue" && typeof c.value === "number") {
+        boundClaimsMap.totalRevenue = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+      } else if (c.field === "hkd.vat.due" && typeof c.value === "number") {
+        boundClaimsMap.vatDue = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+      } else if (c.field === "hkd.pit.due" && typeof c.value === "number") {
+        boundClaimsMap.pitDue = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+      } else if (c.field === "hkd.filing.form" && typeof c.value === "string") {
+        boundClaimsMap.formCode = { value: c.value, claimId: c.claimId };
+      } else if (c.field === "pit.finalization.tax_withheld" && typeof c.value === "number") {
+        boundClaimsMap.taxWithheld = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+      } else if (c.field === "pit.finalization.balance" && typeof c.value === "number") {
+        boundClaimsMap.pitBalance = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+        if (c.polarity === "refund" || c.polarity === "due") {
+          boundClaimsMap.balanceDirection = { value: c.polarity, claimId: c.claimId };
+        }
+      } else if (c.field === "penalty.late_payment_interest" && typeof c.value === "number") {
+        boundClaimsMap.lateInterest = { value: fmtClaimVnd(c.value), claimId: c.claimId };
+      }
+    }
+
+    const persistedWalkthrough = selectPersistedWalkthroughForTurn({
+      userText: sanitizedUserText,
+      entity,
+      toolCallsUsed: collectedToolsUsed,
+      boundClaims: boundClaimsMap,
+      isFallbackTurn: isFallback,
+    });
+    const walkthroughWithinBudget =
+      persistedWalkthrough !== null &&
+      Buffer.byteLength(JSON.stringify(persistedWalkthrough), "utf8") <= 8192
+        ? persistedWalkthrough
+        : null;
+
+    const activeProfile =
+      !commerceFree && walkthroughWithinBudget
+        ? await getEntityFilingProfileAsync(entity)
+        : null;
+    const resolvedWalkthrough = walkthroughWithinBudget
+      ? resolvePersistedWalkthroughCard(walkthroughWithinBudget, {
+          profile: activeProfile,
+          commerceFree,
+        })
+      : null;
+
     const finalCards = isFallback
       ? []
       : [
@@ -1123,6 +1214,15 @@ export async function executePrivateVerifiedTurn(
                   kind: "inline_actions",
                   ref: "actions",
                   payload: { actions: inlineActions },
+                },
+              ]
+            : []),
+          ...(walkthroughWithinBudget
+            ? [
+                {
+                  kind: "visual_walkthrough",
+                  ref: walkthroughWithinBudget.guideId,
+                  payload: walkthroughWithinBudget,
                 },
               ]
             : []),
@@ -1210,10 +1310,18 @@ export async function executePrivateVerifiedTurn(
       paidRemaining: paidBal.totalPaidRemaining,
       scopeKey: turn.scopeKey,
       versionSetId: turn.versionSetId,
-      cards: finalCards,
+      cards: finalCards.filter((c) => {
+        const k = c && typeof c === "object" ? (c as { kind?: string }).kind : null;
+        return (
+          k !== "verified_citations" &&
+          k !== "inline_actions" &&
+          k !== "visual_walkthrough"
+        );
+      }),
       toolsUsed: collectedToolsUsed,
       citations: isFallback ? [] : collectedCitations,
       inlineActions,
+      visualWalkthrough: resolvedWalkthrough,
       claims: isFallback ? [] : collectedClaims,
       telemetry: collectedTelemetry,
     };

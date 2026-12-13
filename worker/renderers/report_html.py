@@ -37,6 +37,12 @@ from constants import (
     UNFILLED_ADMIN_CELL_MARKER,
     format_draft_watermark,
 )
+from .visual_guides import (
+    assert_no_unfilled_placeholders,
+    render_sign_here_box,
+    render_visual_walkthroughs_html,
+    visual_guides_css,
+)
 
 # Minimal geometric round-glasses SVG emblem (zero cartoon faces/manga — copy pack §1)
 NOBITAX_GLASSES_SVG = (
@@ -433,6 +439,7 @@ tbody tr:nth-child(even) {{
   .page {{ border: none; box-shadow: none; border-radius: 0; max-width: none; }}
   tr, .banner, .scope-box {{ break-inside: avoid; }}
 }}
+{visual_guides_css()}
 """
 
 
@@ -556,7 +563,14 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
         for p in penalties:
             days = int(p.get("days_late") or 0)
             tax_amt = int(p.get("tax_amount_vnd") or 0)
-            interest = int(p.get("interest_vnd") if p.get("interest_vnd") is not None else round(tax_amt * 0.0003 * days))
+            if p.get("interest_vnd") is not None:
+                interest = int(p.get("interest_vnd"))
+            else:
+                raw_rate = p.get("daily_interest_rate") or snapshot.get("daily_interest_rate")
+                if isinstance(raw_rate, dict) and raw_rate.get("num") and raw_rate.get("den"):
+                    interest = round(tax_amt * int(raw_rate["num"]) * days / int(raw_rate["den"]))
+                else:
+                    interest = 0
             pmin = int(p.get("penalty_min_vnd") or 0)
             pmax = int(p.get("penalty_max_vnd") or 0)
             total_interest += interest
@@ -713,6 +727,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
       </div>
 
       {penalties_html}
+      {render_visual_walkthroughs_html(snapshot.get('visual_walkthroughs'))}
       {scope_html}
       {action_html}
 
@@ -779,23 +794,24 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
         for line in optimization_lines
     )
 
-    # Field-by-field eTax Mobile / HTKK mapping table
-    # Enforce rule: [CẦN BẠN ĐIỀN] allowed ONLY when `is_admin_field=True`!
+    # Field-by-field named-field guide table (RV-1: structured field names, zero invented [nn] box codes!)
+    # Enforce rule: [CẦN BẠN ĐIỀN] allowed ONLY when `is_admin_field=True` AND profile is not marked complete.
     mapping_fields = snapshot.get("etax_field_mapping") or []
     mapping_rows_parts = []
     for fld in mapping_fields:
         is_admin = bool(fld.get("is_admin_field", False))
         raw_val = fld.get("value")
+        field_key = fld.get("field_id") or fld.get("box_code") or "—"
         if raw_val is None or str(raw_val).strip() == "":
             if not is_admin:
                 raise ValueError(
-                    f"Missing non-administrative tax field in filing_pack mapping: {fld.get('box_code')!r}"
+                    f"Missing non-administrative tax field in filing_pack mapping: {field_key!r}"
                 )
             display_val = f'<span class="todo-marker">{_esc(UNFILLED_ADMIN_CELL_MARKER)}</span>'
         elif str(raw_val).strip() == UNFILLED_ADMIN_CELL_MARKER:
             if not is_admin:
                 raise ValueError(
-                    f"[CẦN BẠN ĐIỀN] marker not permitted on tax calculation field: {fld.get('box_code')!r}"
+                    f"[CẦN BẠN ĐIỀN] marker not permitted on tax calculation field: {field_key!r}"
                 )
             display_val = f'<span class="todo-marker">{_esc(UNFILLED_ADMIN_CELL_MARKER)}</span>'
         else:
@@ -803,32 +819,53 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
 
         mapping_rows_parts.append(
             "<tr>"
-            f"<td><code>{_esc(fld.get('box_code') or '')}</code></td>"
+            f"<td><code>{_esc(field_key)}</code></td>"
             f"<td><strong>{_esc(fld.get('field_name') or '')}</strong></td>"
             f"<td class='num'>{display_val}</td>"
-            f"<td>{_esc(fld.get('screen_path') or 'eTax Mobile / HTKK')}</td>"
+            f"<td>{_esc(fld.get('screen_path') or 'eTax Mobile')}</td>"
             f"<td>{_esc(fld.get('note') or '')}</td>"
             "</tr>"
         )
 
     checklist_items = list(snapshot.get("verification_checklist") or [])
     if not checklist_items:
-        checklist_items = [
-            "Đối chiếu lại họ tên, mã số thuế (MST), địa chỉ và kỳ kê khai trước khi ký gửi trên eTax Mobile / HTKK.",
-            "Kiểm tra khớp số tổng doanh thu / thu nhập với sao kê ngân hàng, báo cáo sàn và chứng từ khấu trừ gốc.",
-            "Lưu trữ bản xuất PDF/Excel cùng toàn bộ hóa đơn, chứng từ ít nhất 5 năm theo quy định.",
-        ]
+        checklist_items = (
+            [
+                "Đối chiếu lại họ tên, số định danh cá nhân / MST, địa chỉ và kỳ quyết toán trước khi gửi trên eTax Mobile.",
+                "Kiểm tra khớp tổng thu nhập và tổng thuế TNCN đã khấu trừ với từng chứng từ khấu trừ của đơn vị chi trả.",
+                "Lưu giữ bảng tổng hợp Excel, bản hướng dẫn đối chiếu, chứng từ khấu trừ và thông báo tiếp nhận hồ sơ từ cơ quan thuế.",
+            ]
+            if variant == "pit"
+            else [
+                "Đối chiếu lại họ tên, số định danh cá nhân / MST, địa chỉ kinh doanh và nhóm ngành nghề trước khi gửi trên eTax Mobile.",
+                "Kiểm tra khớp số tổng doanh thu với sao kê ngân hàng, báo cáo sàn TMĐT và hóa đơn điện tử gốc.",
+                "Lưu giữ Bảng kê doanh thu Excel, bảng tự đối chiếu này cùng chứng từ gốc theo quy định lưu trữ hồ sơ kế toán.",
+            ]
+        )
     checklist_html = "".join(f"<li>{_esc(item)}</li>" for item in checklist_items)
 
     title = (
-        f"Hướng Dẫn Điền Tờ Khai HKD ({form_code}) — eTax Mobile / HTKK"
+        f"Hướng Dẫn Đối Chiếu Khai Thuế HKD ({form_code})"
         if variant == "hkd"
-        else f"Hướng Dẫn Quyết Toán Thuế TNCN ({form_code}) — eTax Mobile / HTKK"
+        else f"Hướng Dẫn Đối Chiếu Quyết Toán Thuế TNCN ({form_code})"
     )
     subtitle = (
-        "Bộ hồ sơ khai thuế Hộ kinh doanh (Thông tư 152/2025 & mẫu tờ khai hiện hành)"
+        "Bộ tài liệu tham khảo & bảng đối chiếu số liệu theo tên trường cho Hộ kinh doanh (không thay thế tờ khai chính thức)"
         if variant == "hkd"
-        else "Bộ hồ sơ quyết toán thuế TNCN đa nguồn & tối ưu giảm trừ / hoàn thuế"
+        else "Bộ tài liệu tham khảo quyết toán thuế TNCN đa nguồn theo tên trường (không thay thế tờ khai chính thức)"
+    )
+
+    owner_name = str(entity.get("owner_name") or entity_name)
+    sign_place = str(entity.get("sign_place") or "Việt Nam")
+    sign_date = str(entity.get("sign_date") or as_of_date)
+    walkthrough_html = render_visual_walkthroughs_html(snapshot.get("visual_walkthroughs"))
+    reconcile_sign_html = render_sign_here_box(
+        block_id="self_reconciliation_sign",
+        label="[KÝ & GHI RÕ HỌ TÊN — LƯU HỒ SƠ CÁ NHÂN]",
+        subline="Biên bản tự đối chiếu để người nộp thuế tự lưu cùng sao kê và chứng từ gốc. Khi nộp điện tử trên eTax Mobile không cần ký tay bản giấy này.",
+        signer_name=owner_name,
+        sign_place=sign_place,
+        sign_date=sign_date,
     )
 
     body_html = f"""<!DOCTYPE html>
@@ -876,30 +913,36 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
       </div>
 
       <div class="section">
-        <h2>3. Bảng hướng dẫn nhập từng ô trên eTax Mobile / HTKK</h2>
+        <h2>3. Bảng đối chiếu từng trường thông tin trên eTax Mobile</h2>
         <p style="font-size:12.5px;color:#5C6475;margin-top:0;">
-          Các ô đánh dấu <span class="todo-marker">{_esc(UNFILLED_ADMIN_CELL_MARKER)}</span> chỉ là thông tin hành chính cá nhân
-          (họ tên, MST, địa chỉ, ngày ký) — toàn bộ số liệu tính thuế đã được đối khớp đầy đủ từ hồ sơ.
+          Bảng dưới đây liệt kê theo <strong>tên trường thông tin</strong> để bạn tự kiểm tra và đối chiếu trên cổng thuế chính thức.
+          Mục <em>Đại lý thuế / Nhân viên đại lý thuế</em> luôn để trống vì bạn tự khai.
         </p>
         <table>
           <thead>
             <tr>
-              <th style="width:11%;">Mã chỉ tiêu</th>
-              <th style="width:27%;">Tên chỉ tiêu trên tờ khai</th>
-              <th class="num" style="width:18%;">Giá trị cần nhập</th>
-              <th style="width:22%;">Vị trí trên eTax / HTKK</th>
-              <th style="width:22%;">Lưu ý đối chiếu</th>
+              <th style="width:16%;">Mã trường</th>
+              <th style="width:27%;">Tên trường thông tin</th>
+              <th class="num" style="width:19%;">Giá trị tham chiếu</th>
+              <th style="width:20%;">Vị trí đối chiếu</th>
+              <th style="width:18%;">Ghi chú</th>
             </tr>
           </thead>
-          <tbody>{''.join(mapping_rows_parts) or '<tr><td colspan="5">Chưa có danh sách chỉ tiêu.</td></tr>'}</tbody>
+          <tbody>{''.join(mapping_rows_parts) or '<tr><td colspan="5">Chưa có danh sách trường thông tin.</td></tr>'}</tbody>
         </table>
+        <div class="agent-blank-box">
+          <strong>Mục Nhân viên Đại lý thuế / Chứng chỉ hành nghề số:</strong> <em>Để trống — người nộp thuế tự khai và chịu trách nhiệm. Nobitax không phải Đại lý thuế.</em>
+        </div>
       </div>
+
+      {walkthrough_html}
 
       <div class="section">
         <div class="scope-box">
-          <h3>4. Danh sách kiểm tra trước khi bấm Nộp tờ khai</h3>
+          <h3>4. Biên bản tự đối chiếu &amp; danh sách kiểm tra trước khi nộp</h3>
           <ol style="margin:0;padding-left:20px;">{checklist_html}</ol>
         </div>
+        {reconcile_sign_html}
       </div>
 
       <div class="disclaimer-footer">
@@ -911,6 +954,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
 </html>
 """
 
+    assert_no_unfilled_placeholders(snapshot, body_html, "filing_guide_html")
     pdf_bytes, cap = render_html_to_pdf(body_html, allow_pdf=try_pdf)
     slug = _sanitize_filename(entity_name)
     form_slug = _sanitize_filename(form_code)

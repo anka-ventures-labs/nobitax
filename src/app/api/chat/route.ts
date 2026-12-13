@@ -3,7 +3,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { requireBaselineConsent } from "@/lib/consent/service";
-import { formatScopeKey, getRepository, resolvePgExecutor } from "@/lib/db";
+import { formatScopeKey, getRepository } from "@/lib/db";
+import { getEntityFilingProfileAsync } from "@/lib/nobi/state";
+import {
+  resolvePersistedWalkthroughCard,
+  type PersistedWalkthroughCard,
+} from "@/lib/nobi/visual-guides";
 import { executePrivateVerifiedTurn } from "@/lib/turn/executor";
 
 const ChatRequestSchema = z.object({
@@ -55,32 +60,57 @@ export async function GET(request: Request) {
     revision: entity.entityRevision,
   });
 
-  const rows = await repo.listTurnMessagesByScope(scopeKey);
+  const commerceFree = Boolean(auth.session.commerceFree);
+  const [rows, profile] = await Promise.all([
+    repo.listTurnMessagesByScope(scopeKey),
+    commerceFree ? Promise.resolve(null) : getEntityFilingProfileAsync(entity),
+  ]);
+
   const citationsByTurnId = new Map<string, unknown[]>();
   const actionsByTurnId = new Map<string, unknown[]>();
-  const pg = resolvePgExecutor();
-  if (pg && rows.length > 0) {
-    const turnIds = [...new Set(rows.map((m) => m.turnId).filter((id): id is string => Boolean(id)))];
-    if (turnIds.length > 0) {
-      const turnRes = await pg.query(
-        `SELECT id, canonical_cards_json FROM turns WHERE id = ANY($1::text[])`,
-        [turnIds],
+  const walkthroughByTurnId = new Map<string, unknown>();
+
+  if (rows.length > 0) {
+    const turnIds = [
+      ...new Set(rows.map((m) => m.turnId).filter((id): id is string => Boolean(id))),
+    ];
+    const turns = await repo.listTurnsByIds(auth.account.id, turnIds);
+    for (const t of turns) {
+      const cards = Array.isArray(t.canonicalCards) ? t.canonicalCards : [];
+      const citCard = cards.find(
+        (c: unknown): c is { kind?: string; payload?: { citations?: unknown[] } } =>
+          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "verified_citations"),
       );
-      for (const r of turnRes.rows) {
-        const cards = Array.isArray(r.canonical_cards_json) ? r.canonical_cards_json : [];
-        const citCard = cards.find(
-          (c: unknown): c is { kind?: string; payload?: { citations?: unknown[] } } =>
-            Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "verified_citations"),
-        );
-        if (citCard?.payload?.citations && Array.isArray(citCard.payload.citations)) {
-          citationsByTurnId.set(String(r.id), citCard.payload.citations);
-        }
-        const actCard = cards.find(
-          (c: unknown): c is { kind?: string; payload?: { actions?: unknown[] } } =>
-            Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
-        );
-        if (actCard?.payload?.actions && Array.isArray(actCard.payload.actions)) {
-          actionsByTurnId.set(String(r.id), actCard.payload.actions);
+      if (citCard?.payload?.citations && Array.isArray(citCard.payload.citations)) {
+        citationsByTurnId.set(t.id, citCard.payload.citations);
+      }
+
+      const actCard = cards.find(
+        (c: unknown): c is { kind?: string; payload?: { actions?: Array<{ kind?: string; route?: string }> } } =>
+          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
+      );
+      if (actCard?.payload?.actions && Array.isArray(actCard.payload.actions)) {
+        const filtered = commerceFree
+          ? actCard.payload.actions.filter(
+              (a) =>
+                a.kind !== "offer" &&
+                !(typeof a.route === "string" && (a.route.includes("/goi-ho-so") || a.route.includes("/nap-tin-nhan"))),
+            )
+          : actCard.payload.actions;
+        actionsByTurnId.set(t.id, filtered);
+      }
+
+      const vwCard = cards.find(
+        (c: unknown): c is { kind?: string; payload?: PersistedWalkthroughCard } =>
+          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "visual_walkthrough"),
+      );
+      if (vwCard?.payload && vwCard.payload.kind === "visual_walkthrough") {
+        const resolved = resolvePersistedWalkthroughCard(vwCard.payload, {
+          profile,
+          commerceFree,
+        });
+        if (resolved) {
+          walkthroughByTurnId.set(t.id, resolved);
         }
       }
     }
@@ -104,6 +134,10 @@ export async function GET(request: Request) {
       inlineActions:
         m.role === "assistant" && m.turnId
           ? actionsByTurnId.get(m.turnId) ?? []
+          : undefined,
+      visualWalkthrough:
+        m.role === "assistant" && m.turnId
+          ? walkthroughByTurnId.get(m.turnId) ?? null
           : undefined,
     })),
   });

@@ -8,7 +8,9 @@ import {
   DEFAULT_RULE_BUNDLE,
   runRiskAudit,
   type BlurryFieldItem,
+  type CivilDate as EngineCivilDate,
   type EvidenceGapAnalysisOutput,
+  type HkdBusinessCategory,
   type NormalizedLedgerEntry,
   type RiskAuditInput,
   type RiskAuditOutput,
@@ -23,24 +25,168 @@ import {
   type TaxEntityRecord,
 } from "@/lib/db";
 
+export type TaxIdKind = "personal_id12" | "mst10" | "mst13";
+
+export type OverdueKind =
+  | "never_filed"
+  | "filed_understated"
+  | "filed_paid_late";
+
+export type InspectionStatus =
+  | "none"
+  | "notice_received"
+  | "decision_announced";
+
+export type OverdueRegime =
+  | "ke_khai"
+  | "khoan"
+  | "exempt_notice"
+  | "pit_self_finalization";
+
+export interface OverduePeriodInput {
+  periodKey: string; // e.g. "2025-Q3", "2026-Q1", "2025"
+  taxYear: number;
+  obligation: "hkd_return" | "pit_finalization";
+  regime: OverdueRegime;
+  kind: OverdueKind;
+  originalFiledDate?: EngineCivilDate;
+  declaredRevenueVnd?: number;
+  taxAlreadyPaidVnd?: {
+    vat: number;
+    pit: number;
+    paidDate?: EngineCivilDate;
+  };
+  plannedFilingDate: EngineCivilDate;
+  plannedPaymentDate: EngineCivilDate;
+  hasMitigatingCircumstances?: boolean;
+  inspectionStatus: InspectionStatus;
+}
+
 export interface FilingProfile {
   taxpayerName: string;
+  taxIdKind?: TaxIdKind;
   taxCode: string;
   businessAddress: string;
   taxAuthority: string;
+  hkdCategory?: HkdBusinessCategory;
   sectorLine?: string;
+  resident?: boolean;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankHolderName?: string;
+  filingPeriod?: "year" | "Q1" | "Q2" | "Q3" | "Q4";
+  signPlace?: string;
   plannedFilingDate?: string;
+  plannedPaymentDate?: string;
+  phone?: string;
   delayReason?: string;
+  overduePeriods?: OverduePeriodInput[];
+}
+
+export const HKD_CATEGORY_LABELS_VI: Readonly<Record<HkdBusinessCategory, string>> = Object.freeze({
+  distribution: "Phân phối, cung cấp hàng hóa (TMĐT / bán lẻ — GTGT 1%, TNCN 0,5%)",
+  services: "Dịch vụ, xây dựng không bao thầu NVL (GTGT 5%, TNCN 2%)",
+  rental_agency: "Cho thuê tài sản, đại lý bảo hiểm/xổ số/bán hàng đa cấp (GTGT 5%, TNCN 5%)",
+  production: "Sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu NVL (GTGT 3%, TNCN 1,5%)",
+  digital_content: "Nội dung thông tin số / sản phẩm phần mềm số (GTGT 5%, TNCN 5%)",
+  other: "Hoạt động kinh doanh khác (GTGT 2%, TNCN 1%)",
+});
+
+export function validateTaxId(raw: string): {
+  valid: boolean;
+  kind?: TaxIdKind;
+  normalized?: string;
+  reason?: string;
+} {
+  const trimmed = raw.trim().replace(/\s+/g, "");
+  if (/^\d{12}$/.test(trimmed)) {
+    return { valid: true, kind: "personal_id12", normalized: trimmed };
+  }
+  if (/^\d{10}$/.test(trimmed)) {
+    return { valid: true, kind: "mst10", normalized: trimmed };
+  }
+  const m13 = /^(\d{10})-?(\d{3})$/.exec(trimmed);
+  if (m13) {
+    return { valid: true, kind: "mst13", normalized: `${m13[1]}-${m13[2]}` };
+  }
+  return {
+    valid: false,
+    reason:
+      "Mã số định danh / MST phải là 12 chữ số (Số định danh cá nhân từ 01/07/2025), 10 chữ số (MST) hoặc 10-3 chữ số (MST chi nhánh).",
+  };
+}
+
+export function maskTaxIdForDisplay(taxCode?: string | null): string {
+  const clean = (taxCode ?? "").trim();
+  if (!clean) return "";
+  if (clean.length <= 4) return "****";
+  return `${"*".repeat(Math.max(4, clean.length - 4))}${clean.slice(-4)}`;
 }
 
 export function isFilingProfileComplete(profile?: FilingProfile | null): boolean {
   if (!profile) return false;
+  const idCheck = validateTaxId(profile.taxCode ?? "");
   return Boolean(
-    profile.taxpayerName.trim() &&
-      profile.taxCode.trim().length >= 10 &&
-      profile.businessAddress.trim() &&
-      profile.taxAuthority.trim(),
+    profile.taxpayerName.trim().length >= 2 &&
+      idCheck.valid &&
+      profile.businessAddress.trim().length >= 3 &&
+      profile.taxAuthority.trim().length >= 3,
   );
+}
+
+export interface FilingProfileGateResult {
+  complete: boolean;
+  missing: string[];
+  filledCount: number;
+  totalCount: number;
+}
+
+export function evaluateFilingProfileGate(
+  entity: Pick<TaxEntityRecord, "entityType" | "taxYear">,
+  profile: FilingProfile | null | undefined,
+  sku: "risk_audit" | "filing_pack" | "tax_rescue",
+): FilingProfileGateResult {
+  if (sku === "risk_audit") {
+    return { complete: true, missing: [], filledCount: 0, totalCount: 0 };
+  }
+  const checks: Array<{ key: string; ok: boolean }> = [
+    { key: "taxpayerName", ok: Boolean(profile?.taxpayerName?.trim() && profile.taxpayerName.trim().length >= 2) },
+    { key: "taxCode", ok: validateTaxId(profile?.taxCode ?? "").valid },
+    { key: "businessAddress", ok: Boolean(profile?.businessAddress?.trim() && profile.businessAddress.trim().length >= 3) },
+    { key: "taxAuthority", ok: Boolean(profile?.taxAuthority?.trim() && profile.taxAuthority.trim().length >= 3) },
+  ];
+  if (entity.entityType === "hkd") {
+    checks.push({
+      key: "hkdCategory",
+      ok: Boolean(profile?.hkdCategory && profile.hkdCategory in HKD_CATEGORY_LABELS_VI),
+    });
+    checks.push({
+      key: "resident",
+      ok: typeof profile?.resident === "boolean",
+    });
+  }
+  if (sku === "tax_rescue") {
+    const periods = profile?.overduePeriods ?? [];
+    const hasSupportedPeriod =
+      periods.length > 0 &&
+      periods.every(
+        (p) =>
+          (p.taxYear === 2025 || p.taxYear === 2026) &&
+          Boolean(p.periodKey?.trim()) &&
+          Boolean(p.plannedPaymentDate?.trim()),
+      );
+    checks.push({
+      key: "overduePeriods",
+      ok: hasSupportedPeriod,
+    });
+  }
+  const missing = checks.filter((c) => !c.ok).map((c) => c.key);
+  return {
+    complete: missing.length === 0,
+    missing,
+    filledCount: checks.length - missing.length,
+    totalCount: checks.length,
+  };
 }
 
 export interface DeclaredFactRecord {
@@ -207,9 +353,20 @@ export async function getEntityFilingProfileAsync(
         taxCode: String(p.taxCode ?? ""),
         businessAddress: String(p.businessAddress ?? ""),
         taxAuthority: String(p.taxAuthority ?? ""),
+        ...(p.taxIdKind ? { taxIdKind: p.taxIdKind } : {}),
+        ...(p.hkdCategory ? { hkdCategory: p.hkdCategory } : {}),
         ...(p.sectorLine ? { sectorLine: String(p.sectorLine) } : {}),
+        ...(typeof p.resident === "boolean" ? { resident: p.resident } : {}),
+        ...(p.bankName ? { bankName: String(p.bankName) } : {}),
+        ...(p.bankAccountNumber ? { bankAccountNumber: String(p.bankAccountNumber) } : {}),
+        ...(p.bankHolderName ? { bankHolderName: String(p.bankHolderName) } : {}),
+        ...(p.filingPeriod ? { filingPeriod: p.filingPeriod } : {}),
+        ...(p.signPlace ? { signPlace: String(p.signPlace) } : {}),
         ...(p.plannedFilingDate ? { plannedFilingDate: String(p.plannedFilingDate) } : {}),
+        ...(p.plannedPaymentDate ? { plannedPaymentDate: String(p.plannedPaymentDate) } : {}),
+        ...(p.phone ? { phone: String(p.phone) } : {}),
         ...(p.delayReason ? { delayReason: String(p.delayReason) } : {}),
+        ...(Array.isArray(p.overduePeriods) ? { overduePeriods: p.overduePeriods } : {}),
       };
       saveEntityIntakeState({ ...state, filingProfile: profile });
       return profile;
@@ -224,30 +381,65 @@ export async function saveEntityFilingProfileAsync(
   entity: TaxEntityRecord,
   profile: FilingProfile,
 ): Promise<FilingProfile> {
+  const idCheck = validateTaxId(profile.taxCode ?? "");
+  if (!idCheck.valid || !idCheck.normalized || !idCheck.kind) {
+    throw new Error(idCheck.reason ?? "invalid_tax_code");
+  }
+
+  const hkdCat =
+    profile.hkdCategory && profile.hkdCategory in HKD_CATEGORY_LABELS_VI
+      ? profile.hkdCategory
+      : undefined;
+
   const clean: FilingProfile = {
     taxpayerName: profile.taxpayerName.trim(),
-    taxCode: profile.taxCode.trim(),
+    taxIdKind: idCheck.kind,
+    taxCode: idCheck.normalized,
     businessAddress: profile.businessAddress.trim(),
     taxAuthority: profile.taxAuthority.trim(),
-    ...(profile.sectorLine?.trim() ? { sectorLine: profile.sectorLine.trim() } : {}),
+    ...(hkdCat ? { hkdCategory: hkdCat } : {}),
+    ...(profile.sectorLine?.trim()
+      ? { sectorLine: profile.sectorLine.trim() }
+      : hkdCat
+        ? { sectorLine: HKD_CATEGORY_LABELS_VI[hkdCat] }
+        : {}),
+    ...(typeof profile.resident === "boolean" ? { resident: profile.resident } : {}),
+    ...(profile.bankName?.trim() ? { bankName: profile.bankName.trim() } : {}),
+    ...(profile.bankAccountNumber?.trim()
+      ? { bankAccountNumber: profile.bankAccountNumber.trim().replace(/\s+/g, "") }
+      : {}),
+    ...(profile.bankHolderName?.trim()
+      ? { bankHolderName: profile.bankHolderName.trim() }
+      : {}),
+    ...(profile.filingPeriod ? { filingPeriod: profile.filingPeriod } : {}),
+    ...(profile.signPlace?.trim() ? { signPlace: profile.signPlace.trim() } : {}),
     ...(profile.plannedFilingDate?.trim()
       ? { plannedFilingDate: profile.plannedFilingDate.trim() }
       : {}),
+    ...(profile.plannedPaymentDate?.trim()
+      ? { plannedPaymentDate: profile.plannedPaymentDate.trim() }
+      : {}),
+    ...(profile.phone?.trim() ? { phone: profile.phone.trim() } : {}),
     ...(profile.delayReason?.trim() ? { delayReason: profile.delayReason.trim() } : {}),
+    ...(Array.isArray(profile.overduePeriods) && profile.overduePeriods.length > 0
+      ? { overduePeriods: profile.overduePeriods }
+      : {}),
   };
-  const state = getOrCreateEntityIntakeState(entity);
-  saveEntityIntakeState({ ...state, filingProfile: clean });
+
+  // G-13 / F-TA-14: Persist to PostgreSQL FIRST and fail loudly on write error or zero rows affected.
   const pg = resolvePgExecutor();
   if (pg) {
-    try {
-      await pg.query(
-        `UPDATE tax_entities SET filing_profile_json = $3::jsonb, updated_at = NOW() WHERE id = $1 AND account_id = $2`,
-        [entity.id, entity.accountId, JSON.stringify(clean)],
-      );
-    } catch {
-      /* non-fatal fallback to memory */
+    const res = await pg.query(
+      `UPDATE tax_entities SET filing_profile_json = $3::jsonb, updated_at = NOW() WHERE id = $1 AND account_id = $2`,
+      [entity.id, entity.accountId, JSON.stringify(clean)],
+    );
+    if (res.rowCount !== null && res.rowCount === 0) {
+      throw new Error("filing_profile_entity_not_found");
     }
   }
+
+  const state = getOrCreateEntityIntakeState(entity);
+  saveEntityIntakeState({ ...state, filingProfile: clean });
   return clean;
 }
 
@@ -267,10 +459,17 @@ export function computeEvidenceSnapshotHash(
         .map(([k, v]) => [k, [...v].sort()]),
     ),
     uploadedCertificatesForPayers: [...state.uploadedCertificatesForPayers].sort(),
-    ledgerCount: state.ledgerEntries.length,
-    ledgerTotalInflow: state.ledgerEntries
-      .filter((e) => e.direction === "inflow")
-      .reduce((acc, e) => acc + e.amount, 0),
+    ledgerEntries: state.ledgerEntries.map((e) => ({
+      date: e.date,
+      direction: e.direction,
+      amount: e.amount,
+      sourceKind: e.sourceKind,
+      taxWithheldVat: e.taxWithheldVat ?? 0,
+      taxWithheldPit: e.taxWithheldPit ?? 0,
+    })),
+    filingProfileHash: state.filingProfile
+      ? createHash("sha256").update(JSON.stringify(state.filingProfile)).digest("hex").slice(0, 16)
+      : null,
     blurryFields: state.blurryFields.map((b) => ({
       fieldId: b.fieldId,
       confirmedValue: b.confirmedValue ?? null,

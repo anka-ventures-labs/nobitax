@@ -1403,6 +1403,18 @@ export class PgNobitaxRepository implements NobitaxRepository {
     return res.rows.map(mapTurnMessage);
   }
 
+  async listTurnsByIds(
+    accountId: string,
+    turnIds: readonly string[],
+  ): Promise<TurnRecord[]> {
+    if (turnIds.length === 0) return [];
+    const res = await this.executor.query(
+      "SELECT * FROM turns WHERE account_id = $1 AND id = ANY($2::text[])",
+      [accountId, [...turnIds]],
+    );
+    return res.rows.map(mapTurn);
+  }
+
   async listAllAccountTurnMessages(
     accountId: string,
   ): Promise<TurnMessageRecord[]> {

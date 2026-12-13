@@ -57,6 +57,39 @@ function escapeIcsText(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
+export function resolveStatutoryDueDate(
+  obligation: 'hkd_return' | 'pit_finalization' | 'rental_return',
+  periodKey: string,
+  regime: 'ke_khai' | 'khoan' | 'exempt_notice' | 'pit_self_finalization' | 'pit_org_finalization' | 'profit',
+  bundle: RuleTableBundle = DEFAULT_RULE_BUNDLE,
+): { readonly statutoryDate: CivilDate; readonly shiftedDate: CivilDate; readonly shifted: boolean } | null {
+  const yearMatch = /^(\d{4})(?:-(Q[1-4]|H1))?$/i.exec(periodKey.trim());
+  if (!yearMatch) return null;
+  const y = Number(yearMatch[1]);
+  const part = yearMatch[2]?.toUpperCase();
+  let statutoryDate: CivilDate;
+
+  if (obligation === 'pit_finalization') {
+    statutoryDate =
+      regime === 'pit_org_finalization' ? endOfMonth(y + 1, 3) : endOfMonth(y + 1, 4);
+  } else if (obligation === 'rental_return') {
+    statutoryDate = part === 'H1' ? `${y}-07-31` : `${y + 1}-01-31`;
+  } else if (regime === 'exempt_notice') {
+    statutoryDate = `${y + 1}-01-31`;
+  } else if (regime === 'profit') {
+    statutoryDate = `${y + 1}-03-31`;
+  } else {
+    if (part === 'Q1') statutoryDate = endOfMonth(y, 4);
+    else if (part === 'Q2') statutoryDate = endOfMonth(y, 7);
+    else if (part === 'Q3') statutoryDate = endOfMonth(y, 10);
+    else statutoryDate = `${y + 1}-01-31`;
+  }
+
+  const holidays = getHolidaySet(bundle.holidays);
+  const { effectiveDate: shiftedDate, shifted } = shiftToNextWorkingDay(statutoryDate, holidays);
+  return { statutoryDate, shiftedDate, shifted };
+}
+
 export function generateTaxCalendarIcs(
   input: TaxCalendarInput,
   scope: EngineScope,
@@ -215,11 +248,9 @@ export function generateTaxCalendarIcs(
     });
   }
 
-  // Deterministic RFC 5545 .ics (frozen DTSTAMP from scope.asOfDate)
+  // Deterministic RFC 5545 .ics (frozen DTSTAMP from scope.asOfDate; neutral calendar title without personal names)
   const dtstamp = `${toIcsDate(scope.asOfDate)}T000000Z`;
-  const calName = input.entityDisplayName
-    ? `Lich thue Nobitax - ${input.entityDisplayName}`
-    : `Lich thue Nobitax ${y}`;
+  const calName = `Lich thue Nobitax ${y}`;
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',

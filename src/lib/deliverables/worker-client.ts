@@ -282,11 +282,11 @@ function buildFallbackRenderResponse(
 
     const html = `<!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="utf-8"><title>Báo cáo Đèn Giao Thông — ${escapeHtml(entityName)}</title></head>
+<head><meta charset="utf-8"><title>Báo cáo Kiểm tra Rủi ro Thuế — ${escapeHtml(entityName)}</title></head>
 <body>
   <header>
     <p class="watermark">${escapeHtml(watermark)}</p>
-    <h1>Báo cáo Đèn Giao Thông (14 hạng mục rủi ro HKD &amp; TNCN ${taxYear})</h1>
+    <h1>Báo cáo Kiểm tra Rủi ro Thuế (14 hạng mục tuân thủ HKD &amp; TNCN ${taxYear})</h1>
     <p>Chủ thể: ${escapeHtml(entityName)} · Tổng trạng thái: <strong>${escapeHtml(audit?.overallBadgeFull ?? "")}</strong></p>
     ${audit?.greenSubcopy ? `<p>${escapeHtml(audit.greenSubcopy)}</p>` : ""}
   </header>
@@ -379,9 +379,8 @@ function buildFallbackRenderResponse(
 <head><meta charset="utf-8"><title>Bộ Hồ Sơ Khai Thuế — ${escapeHtml(entityName)}</title></head>
 <body>
   <p class="watermark">${escapeHtml(watermark)}</p>
-  <h1>Hướng dẫn điền tờ khai (${escapeHtml(variant.toUpperCase())}) — ${escapeHtml(entityName)} (${taxYear})</h1>
-  <p>Các trường hành chính cần người nộp thuế tự điền: [CẦN BẠN ĐIỀN] Họ tên, Địa chỉ, Ngày ký.</p>
-  <p>Mẫu sổ: ${escapeHtml(ledgerCode)}-HKD · Quy định cập nhật đến ${escapeHtml(asOfDate)}.</p>
+  <h1>Hướng dẫn đối chiếu khai thuế (${escapeHtml(variant.toUpperCase())}) — ${escapeHtml(entityName)} (${taxYear})</h1>
+  <p>Mẫu tham khảo: ${escapeHtml(ledgerCode)} · Quy định cập nhật đến ${escapeHtml(asOfDate)}.</p>
 </body>
 </html>`;
     const htmlBytes = Buffer.from(html, "utf8");

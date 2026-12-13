@@ -181,8 +181,7 @@ export function calcAnnualPitFinalization(
   // Deductions
   let medicalRequested = 0;
   let educationRequested = 0;
-  let pensionRequested = 0;
-  let pensionMonths = 12;
+  let pensionAllowed = 0;
   let charityRequested = 0;
 
   for (const c of input.deductionClaims ?? []) {
@@ -190,18 +189,15 @@ export function calcAnnualPitFinalization(
     if (c.kind === 'medical') medicalRequested += c.amount;
     if (c.kind === 'education') educationRequested += c.amount;
     if (c.kind === 'pension') {
-      pensionRequested += c.amount;
-      if (c.months !== undefined) pensionMonths = Math.min(12, Math.max(1, c.months));
+      const m = c.months !== undefined ? Math.min(12, Math.max(1, c.months)) : 12;
+      pensionAllowed += Math.min(c.amount, rules.voluntaryPensionMonthlyCap * m);
     }
     if (c.kind === 'charity') charityRequested += c.amount;
   }
 
   const medicalAllowed = Math.min(medicalRequested, rules.medicalDeductionAnnualCap);
   const educationAllowed = Math.min(educationRequested, rules.educationDeductionAnnualCap);
-  const pensionAllowed = Math.min(
-    pensionRequested,
-    rules.voluntaryPensionMonthlyCap * pensionMonths,
-  );
+  pensionAllowed = Math.min(pensionAllowed, rules.voluntaryPensionMonthlyCap * 12);
   const charityAllowed = charityRequested;
 
   // Dependents validation
@@ -253,8 +249,8 @@ export function calcAnnualPitFinalization(
     }
   }
 
-  // If may_authorize_employer and has qualifying casual <= limit withheld 10%, exclude casual from progressive pool
-  const includeCasualInPool = duty === 'must_self_finalize';
+  // Include casual sources when self-finalizing OR when casual is the taxpayer's sole income (no contract salary).
+  const includeCasualInPool = duty === 'must_self_finalize' || contractSources.length === 0;
   const includedSources = includeCasualInPool
     ? input.sources
     : input.sources.filter((s) => s.kind !== 'casual');
@@ -274,12 +270,17 @@ export function calcAnnualPitFinalization(
 
   const annualTaxableIncome = Math.max(0, totalGrossIncome - totalAnnualDeductions);
   const monthlyAvgTaxableIncome = divIntVnd(annualTaxableIncome, 12, pitRow.roundingPolicy);
-  const { totalTax: monthlyTax } = computeProgressivePit(
-    monthlyAvgTaxableIncome,
-    rules.brackets,
+  // Compute directly on annual brackets (monthly bounds * 12) so small taxable amounts never round to zero.
+  const annualBrackets = rules.brackets.map((b) => ({
+    ...b,
+    min: b.min * 12,
+    max: b.max === null ? null : b.max * 12,
+  }));
+  const { totalTax: annualTaxLiability } = computeProgressivePit(
+    annualTaxableIncome,
+    annualBrackets,
     pitRow.roundingPolicy,
   );
-  const annualTaxLiability = monthlyTax * 12;
 
   const diff = annualTaxLiability - totalTaxWithheld;
   const balanceDirection: 'due' | 'refund' | 'even' =

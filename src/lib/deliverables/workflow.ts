@@ -22,8 +22,8 @@ import {
 } from "@/lib/db";
 import {
   computeDeterministicRiskAudit,
-  computeEntityKnownRevenue,
   evaluateEntityEvidence,
+  evaluateFilingProfileGate,
   getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
   saveEntityIntakeState,
@@ -33,6 +33,13 @@ import {
   generatePersonalizedAdvisorMemo,
   type AdvisorMemo,
 } from "./advisor-memo";
+import {
+  buildDated30DayActionPlan,
+  buildDossierVisualWalkthroughs,
+  buildNamedFieldMapping,
+  computePreparedDeliverable,
+  type PreparedEngineComputation,
+} from "./prepared-computation";
 import { getStorageAdapter, type VaultStorageAdapter } from "@/lib/storage";
 import {
   claimWorkflowLeaseAsync,
@@ -101,6 +108,8 @@ interface PreparedSnapshot {
   hkdMethod: string;
   softwareStack: string[];
   filingProfile: FilingProfile | null;
+  profileComplete: boolean;
+  computed: PreparedEngineComputation;
   workerEntries: WorkerEntrySnapshot[];
   zeroActivityDeclarations: Array<{
     source: string;
@@ -341,6 +350,35 @@ export async function admitAndExecuteDeliverableRun(
           };
         }
 
+        const filingProfile = await getEntityFilingProfileAsync(entity);
+        const resolvedSku: "risk_audit" | "filing_pack" | "tax_rescue" =
+          entitlement.sku === "tax_rescue"
+            ? "tax_rescue"
+            : entitlement.sku === "filing_pack"
+              ? "filing_pack"
+              : "risk_audit";
+
+        const profileGate = evaluateFilingProfileGate(
+          entity,
+          filingProfile,
+          resolvedSku,
+        );
+        if (!profileGate.complete) {
+          await saveDeliverableRunAsync(
+            {
+              ...(await findDeliverableRunByIdAsync(runId, repo))!,
+              status: "held_for_evidence",
+              holdReason: `filing_profile_incomplete:${profileGate.missing.join(",")}`,
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
+          return {
+            status: "refused",
+            reason: `filing_profile_incomplete:${profileGate.missing.join(",")}`,
+          };
+        }
+
         const consentCheckpoint = await captureDocumentConsentCheckpoint(
           entitlement.accountId,
           repo,
@@ -350,17 +388,32 @@ export async function admitAndExecuteDeliverableRun(
           activeVersion.legalDataAsOf,
           activeVersion.versionSetId,
         );
-        const intake = getOrCreateEntityIntakeState(entity);
-        const totalRevenueVnd = Math.round(
-          entity.entityType === "hkd"
-            ? evaluated.personYearHkdRevenue
-            : computeEntityKnownRevenue(intake),
-        );
-        const deductibleExpensesVnd = Math.round(
-          intake.ledgerEntries
-            .filter((e) => e.direction === "outflow")
-            .reduce((acc, e) => acc + Math.max(0, Math.round(e.amount)), 0),
-        );
+        const computed = computePreparedDeliverable({
+          evaluated,
+          filingProfile,
+          sku: resolvedSku,
+          asOfDate: activeVersion.legalDataAsOf,
+          versionSetId: activeVersion.versionSetId,
+        });
+        if (computed.holdReason) {
+          await saveDeliverableRunAsync(
+            {
+              ...(await findDeliverableRunByIdAsync(runId, repo))!,
+              status: "held_for_evidence",
+              holdReason: computed.holdReason,
+              updatedAt: new Date().toISOString(),
+            },
+            repo,
+          );
+          return {
+            status: "refused",
+            reason: computed.holdReason,
+          };
+        }
+
+        const intake = evaluated.state;
+        const sectorLabel =
+          computed.hkdCategoryLabelVi ?? "Phân phối, cung cấp hàng hóa";
         const workerEntries: WorkerEntrySnapshot[] = intake.ledgerEntries
           .filter((e) => e.direction === "inflow")
           .map((e, idx) => ({
@@ -368,7 +421,7 @@ export async function admitAndExecuteDeliverableRun(
             voucher_no: `${e.sourceKind.toUpperCase()}-${String(idx + 1).padStart(3, "0")}`,
             description: `Doanh thu đối chiếu từ ${e.sourceKind} (${e.counterpartyKey})`,
             quarter: quarterFromCivilDate(e.date),
-            sector_line: "Sản xuất, vận tải, dịch vụ gắn hàng hóa",
+            sector_line: sectorLabel,
             gross_revenue_vnd: Math.max(0, Math.round(e.amount)),
             platform_vat_withheld_vnd: Math.max(0, Math.round(e.taxWithheldVat ?? 0)),
             platform_pit_withheld_vnd: Math.max(0, Math.round(e.taxWithheldPit ?? 0)),
@@ -380,13 +433,6 @@ export async function admitAndExecuteDeliverableRun(
           declared_at: z.declaredAt,
         }));
 
-        const filingProfile = await getEntityFilingProfileAsync(entity);
-        const resolvedSku: "risk_audit" | "filing_pack" | "tax_rescue" =
-          entitlement.sku === "tax_rescue"
-            ? "tax_rescue"
-            : entitlement.sku === "filing_pack"
-              ? "filing_pack"
-              : "risk_audit";
         const prepared: PreparedSnapshot = {
           runId,
           accountId: entitlement.accountId,
@@ -400,11 +446,13 @@ export async function admitAndExecuteDeliverableRun(
           versionSetId: activeVersion.versionSetId,
           evidenceRevision: entity.evidenceRevision,
           evidenceSnapshotHash: evaluated.evidenceSnapshotHash,
-          totalRevenueVnd,
-          deductibleExpensesVnd,
+          totalRevenueVnd: computed.totalRevenueVnd,
+          deductibleExpensesVnd: computed.deductibleExpensesVnd,
           hkdMethod: intake.hkdMethod ?? "percentage",
           softwareStack: entity.softwareStack,
           filingProfile,
+          profileComplete: profileGate.complete,
+          computed,
           workerEntries,
           zeroActivityDeclarations,
           audit,
@@ -496,38 +544,36 @@ export async function admitAndExecuteDeliverableRun(
           .filter((c) => c.severity === "red" || c.severity === "yellow")
           .map((c) => `${c.id}: ${c.nextStep}`);
 
-        const exemptionForMemo = prepared.taxYear >= 2026 ? 1_000_000_000 : 100_000_000;
-        const vatForMemo =
-          prepared.totalRevenueVnd > exemptionForMemo
-            ? Math.round(prepared.totalRevenueVnd * 0.03)
-            : 0;
-        const pitBaseForMemo = Math.max(0, prepared.totalRevenueVnd - exemptionForMemo);
-        const pitRawForMemo = Math.round(pitBaseForMemo * 0.015);
-        const pitReliefForMemo =
-          prepared.taxYear >= 2026 ? Math.round(pitRawForMemo * 0.3) : 0;
-        const pitDueForMemo = Math.max(0, pitRawForMemo - pitReliefForMemo);
-        const rescueDaysLate = prepared.sku === "tax_rescue" ? 45 : 0;
-        const rescueLateInterest = Math.round((vatForMemo + pitDueForMemo) * 0.0003 * rescueDaysLate);
-
+        const comp = prepared.computed;
+        // S0 / TA-8: Strictly closed-enum facts ONLY (zero delayReason, zero free text, zero PII!)
         const advisorMemo = await generatePersonalizedAdvisorMemo({
           accountId: prepared.accountId,
           sku: prepared.sku,
           entityType: prepared.entityType,
           taxYear: prepared.taxYear,
-          totalRevenueVnd: prepared.totalRevenueVnd,
-          deductibleExpensesVnd: prepared.deductibleExpensesVnd,
-          hkdMethod: prepared.hkdMethod,
-          vatPayableVnd: vatForMemo,
-          pitPayableVnd: pitDueForMemo,
-          pitReliefVnd: pitReliefForMemo,
-          topRiskSummaries: urgentSteps,
+          totalRevenueVnd: comp.totalRevenueVnd,
+          deductibleExpensesVnd: comp.deductibleExpensesVnd,
+          hkdMethod: comp.workerMethod,
+          categories: comp.hkdCategory ? [comp.hkdCategory] : [],
+          formCode: comp.formCode,
+          vatPayableVnd: comp.vatPayableVnd,
+          pitPayableVnd: comp.pitPayableVnd,
+          pitReliefVnd: comp.pitReliefVnd,
+          pitBalanceDirection: comp.pitBalanceDirection,
+          riskCodes: prepared.audit.categories.map((c) => ({
+            id: c.id,
+            severity: c.severity,
+          })),
           softwareStack: prepared.softwareStack,
-          delayReason: prepared.filingProfile?.delayReason,
-          lateInterestVnd: rescueLateInterest,
+          filingDaysLate: comp.maxFilingDaysLate,
+          interestDays: comp.maxInterestDays,
+          lateInterestVnd: comp.totalLateInterestVnd,
           penaltyRangeVnd:
-            prepared.sku === "tax_rescue"
-              ? { min: 1_000_000, max: 4_000_000 }
+            prepared.sku === "tax_rescue" && comp.totalPenaltyMaxVnd > 0
+              ? { min: comp.totalPenaltyMinVnd, max: comp.totalPenaltyMaxVnd }
               : undefined,
+          rescueActionKinds: comp.rescuePeriods.map((r) => r.actionKind),
+          escalationRequired: comp.escalationRequired,
         });
 
         const digest: InterpretedDigest = {
@@ -589,26 +635,8 @@ export async function admitAndExecuteDeliverableRun(
           repo,
         );
 
-        const exemptionVnd = prepared.taxYear >= 2026 ? 1_000_000_000 : 100_000_000;
-        const ledgerType = prepared.totalRevenueVnd <= exemptionVnd ? "S1a" : "S2a";
-        const workerMethod =
-          prepared.hkdMethod === "profit"
-            ? "profit"
-            : prepared.totalRevenueVnd <= exemptionVnd
-              ? "exempt"
-              : "percentage";
-        const taxablePitBaseVnd = Math.max(0, prepared.totalRevenueVnd - exemptionVnd);
-        const vatRate = 0.03;
-        const pitRate = 0.015;
-        const reliefRate = prepared.taxYear >= 2026 ? 0.3 : 0.0;
-        const vatPayableVnd =
-          prepared.totalRevenueVnd > exemptionVnd
-            ? Math.round(prepared.totalRevenueVnd * vatRate)
-            : 0;
-        const pitBeforeReliefVnd = Math.round(taxablePitBaseVnd * pitRate);
-        const pitReliefVnd = Math.round(pitBeforeReliefVnd * reliefRate);
-        const pitPayableVnd = Math.max(0, pitBeforeReliefVnd - pitReliefVnd);
-
+        const comp = prepared.computed;
+        const fp = prepared.filingProfile;
         const workerFindings = prepared.audit.categories.map((c) => ({
           id: c.id,
           severity: c.severity,
@@ -618,53 +646,158 @@ export async function admitAndExecuteDeliverableRun(
               ? `Thiếu: ${c.missingEvidence.join("; ")}`
               : "Chứng từ đã đối chiếu trong Kho hồ sơ",
           legal_basis: c.legalBasis || "—",
-          effective_dates: prepared.taxYear >= 2026 ? "2026-01-01.." : "2025-01-01..",
+          effective_dates: `${prepared.taxYear}-01-01..`,
           next_step: c.nextStep || "Kiểm tra lại trước khi nộp.",
         }));
 
-        const fp = prepared.filingProfile;
-        const principalTaxVnd = vatPayableVnd + pitPayableVnd;
-        const rescueDaysLate = prepared.sku === "tax_rescue" ? 45 : 0;
-        const rescueLateInterestVnd = Math.round(principalTaxVnd * 0.0003 * rescueDaysLate);
+        const principalTaxVnd =
+          comp.variant === "pit"
+            ? comp.pit?.balanceDirection === "due"
+              ? comp.pit.balanceAmount
+              : 0
+            : comp.vatPayableVnd + comp.pitPayableVnd;
+
+        const namedFieldMapping = buildNamedFieldMapping({
+          comp,
+          profile: fp,
+          entityName: prepared.entityName,
+          taxYear: prepared.taxYear,
+        });
+
+        const visualWalkthroughs = buildDossierVisualWalkthroughs({
+          sku: prepared.sku,
+          comp,
+          profile: fp,
+          taxYear: prepared.taxYear,
+        });
+
+        const ruleVersionsFromTrace = comp.trace.map((t) => ({
+          provision: t.provision,
+          effective_interval: `${prepared.taxYear}-01-01..`,
+          applicability_interval: `Kỳ thuế ${prepared.taxYear}`,
+          tier: t.tier,
+          note: `${t.ruleId} (${t.version})${t.note ? ` · ${t.note}` : ""}`,
+        }));
+
+        const reconciledSummary =
+          comp.variant === "pit"
+            ? [
+                {
+                  label: `Tổng thu nhập chịu thuế năm ${prepared.taxYear}`,
+                  amount_vnd: comp.pit?.totalGrossIncome ?? 0,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+                {
+                  label: "Thu nhập tính thuế sau giảm trừ gia cảnh & bảo hiểm",
+                  amount_vnd: comp.pit?.annualTaxableIncome ?? 0,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+                {
+                  label: "Thuế TNCN phát sinh theo biểu thuế lũy tiến",
+                  amount_vnd: comp.pit?.annualTaxLiability ?? 0,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+                {
+                  label: "Thuế TNCN đã khấu trừ theo chứng từ",
+                  amount_vnd: comp.pit?.totalTaxWithheld ?? 0,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+                {
+                  label:
+                    comp.pit?.balanceDirection === "refund"
+                      ? "Thuế TNCN nộp thừa dự kiến đề nghị hoàn"
+                      : "Thuế TNCN còn phải nộp dự kiến",
+                  amount_vnd: comp.pit?.balanceAmount ?? 0,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+              ]
+            : [
+                {
+                  label: `Tổng doanh thu đối chiếu kỳ ${prepared.taxYear}`,
+                  amount_vnd: comp.totalRevenueVnd,
+                  legal_basis: comp.trace[0]?.provision ?? "Bảng quy tắc HKD",
+                },
+                {
+                  label: "Thuế GTGT dự kiến theo nhóm ngành (không giảm theo NĐ 398)",
+                  amount_vnd: comp.vatPayableVnd,
+                  legal_basis: "Luật Thuế GTGT 48/2024/QH15 Điều 12 khoản 2",
+                },
+                {
+                  label:
+                    comp.pitReliefVnd > 0
+                      ? "Thuế TNCN dự kiến sau phần giảm NĐ 398/2026 (chỉ giảm TNCN)"
+                      : "Thuế TNCN dự kiến",
+                  amount_vnd: comp.pitPayableVnd,
+                  legal_basis: comp.trace[0]?.provision ?? "Luật Thuế TNCN",
+                },
+              ];
 
         const snapshotPayload: Record<string, unknown> = {
           run_id: runId,
           entity_id: prepared.entityId,
           entity_name: fp?.taxpayerName || prepared.entityName,
           entity_type: prepared.entityType,
+          profile_complete: prepared.profileComplete,
           entity: {
             id: prepared.entityId,
             name: fp?.taxpayerName || prepared.entityName,
             owner_name: fp?.taxpayerName || prepared.entityName,
+            preparer_name: fp?.taxpayerName || prepared.entityName,
             tax_code: fp?.taxCode || null,
+            tax_id_kind: fp?.taxIdKind || null,
             address: fp?.businessAddress || null,
             tax_authority: fp?.taxAuthority || null,
+            sign_place: fp?.signPlace || "Việt Nam",
             sign_date: fp?.plannedFilingDate || prepared.asOfDate,
+            signature_date: fp?.plannedFilingDate || prepared.asOfDate,
+            bank_name: fp?.bankName || null,
+            bank_account_number: fp?.bankAccountNumber || null,
+            bank_holder_name: fp?.bankHolderName || fp?.taxpayerName || null,
+            phone: fp?.phone || null,
             type: prepared.entityType,
           },
           advisor_memo: interpretation.advisorMemo,
+          visual_walkthroughs: visualWalkthroughs,
           tax_principal_vnd: principalTaxVnd,
-          days_late: rescueDaysLate,
-          late_interest_vnd: rescueLateInterestVnd,
-          penalty_min_vnd: prepared.sku === "tax_rescue" ? 1_000_000 : 0,
-          penalty_max_vnd: prepared.sku === "tax_rescue" ? 4_000_000 : 0,
+          days_late: comp.maxFilingDaysLate,
+          interest_days: comp.maxInterestDays,
+          late_interest_vnd: comp.totalLateInterestVnd,
+          daily_interest_rate: comp.dailyInterestRate,
+          penalty_min_vnd: comp.totalPenaltyMinVnd,
+          penalty_max_vnd: comp.totalPenaltyMaxVnd,
+          escalation_required: comp.escalationRequired,
           delay_reason: fp?.delayReason || null,
-          rescue_periods:
-            prepared.sku === "tax_rescue"
-              ? [
-                  {
-                    period_label: `Kỳ tồn đọng ${prepared.taxYear}`,
-                    tax_year: prepared.taxYear,
-                    threshold_vnd: exemptionVnd,
-                    revenue_vnd: prepared.totalRevenueVnd,
-                    tax_principal_vnd: principalTaxVnd,
-                    days_late: rescueDaysLate,
-                    late_interest_vnd: rescueLateInterestVnd,
-                    penalty_min_vnd: 1_000_000,
-                    penalty_max_vnd: 4_000_000,
-                  },
-                ]
-              : [],
+          rescue_periods: comp.rescuePeriods.map((r) => ({
+            period_label: r.periodKey,
+            tax_year: r.taxYear,
+            obligation: r.obligation,
+            regime: r.regime,
+            kind: r.kind,
+            action_kind: r.actionKind,
+            action_label_vi: r.actionLabelVi,
+            form_code: r.formCode,
+            threshold_vnd: r.thresholdVnd,
+            declared_revenue_vnd: r.declaredRevenueVnd,
+            revenue_vnd: r.reconciledRevenueVnd,
+            vat_diff_vnd: r.vatDiffVnd,
+            pit_diff_vnd: r.pitDiffVnd,
+            tax_principal_vnd: r.principalTaxVnd,
+            statutory_due_date: r.statutoryDueDate,
+            effective_due_date: r.effectiveDueDate,
+            planned_filing_date: r.plannedFilingDate,
+            planned_payment_date: r.plannedPaymentDate,
+            days_late: r.filingDaysLate,
+            interest_days: r.interestDays,
+            late_interest_vnd: r.lateInterestVnd,
+            penalty_band_id: r.penaltyBandId,
+            penalty_min_vnd: r.penaltyMinVnd,
+            penalty_max_vnd: r.penaltyMaxVnd,
+            penalty_provision: r.penaltyProvision,
+            past_ninety_day_cliff: r.pastNinetyDayCliff,
+            escalation_required: r.escalationRequired,
+            excluded_from_totals: r.excludedFromTotals,
+            notes: r.notes,
+          })),
           taxpayer_key: prepared.taxpayerKey,
           tax_year: prepared.taxYear,
           as_of_date: prepared.asOfDate,
@@ -672,49 +805,72 @@ export async function admitAndExecuteDeliverableRun(
           evidence_snapshot_hash: prepared.evidenceSnapshotHash,
           evidence_complete: true,
           legal_data_stale: false,
-          variant: prepared.entityType === "hkd" ? "hkd" : "pit",
-          ledger_type: ledgerType,
-          ledger_code: ledgerType,
-          method: workerMethod,
-          total_revenue_vnd: prepared.totalRevenueVnd,
-          person_year_other_revenue_vnd: 0,
+          variant: comp.variant,
+          ledger_type: comp.ledgerType === "PIT" ? "S2a" : comp.ledgerType,
+          ledger_code: comp.ledgerType,
+          method: comp.workerMethod === "pit" ? "percentage" : comp.workerMethod,
+          hkd_category: comp.hkdCategory ?? null,
+          hkd_category_label: comp.hkdCategoryLabelVi ?? null,
+          total_revenue_vnd: comp.totalRevenueVnd,
+          person_year_other_revenue_vnd: Math.max(
+            0,
+            comp.totalRevenueVnd -
+              prepared.workerEntries.reduce((a, e) => a + e.gross_revenue_vnd, 0),
+          ),
           entries: prepared.workerEntries,
+          pit_sources: comp.pitSources.map((s) => ({
+            payer_ref: s.payerRef,
+            payer_label: s.payerLabel,
+            kind: s.kind,
+            months: s.months,
+            income_vnd: s.incomeVnd,
+            insurance_vnd: s.insuranceVnd,
+            tax_withheld_vnd: s.taxWithheldVnd,
+            certificate_received: s.certificateReceived,
+          })),
+          pit_brackets: comp.pitBrackets,
+          pit_summary: comp.pit
+            ? {
+                duty: comp.pit.duty,
+                duty_reasons: comp.pit.dutyReasons,
+                total_gross_income: comp.pit.totalGrossIncome,
+                total_insurance: comp.pit.totalInsurance,
+                personal_deduction_annual: comp.pit.personalDeductionAnnual,
+                dependent_deduction_annual: comp.pit.dependentDeductionAnnual,
+                annual_taxable_income: comp.pit.annualTaxableIncome,
+                annual_tax_liability: comp.pit.annualTaxLiability,
+                total_tax_withheld: comp.pit.totalTaxWithheld,
+                balance_amount: comp.pit.balanceAmount,
+                balance_direction: comp.pit.balanceDirection,
+                form: comp.pit.form,
+              }
+            : null,
           thresholds: {
-            exemption_vnd: exemptionVnd,
-            profit_mandatory_vnd: 3_000_000_000,
+            exemption_vnd: comp.hkdRates?.exemptThresholdVnd ?? 0,
+            profit_mandatory_vnd: comp.hkdRates?.profitMandatoryVnd ?? 0,
           },
           comparison: {
-            resident: true,
-            vat_rate: vatRate,
-            pit_rate: pitRate,
-            profit_tax_rate: 0.15,
-            deductible_expenses_vnd: prepared.deductibleExpensesVnd,
-            decree_398_relief_rate: reliefRate,
-            decree_398_revenue_ceiling_vnd: 10_000_000_000,
+            resident: comp.resident,
+            vat_rate: comp.hkdRates
+              ? comp.hkdRates.vatRate.num / comp.hkdRates.vatRate.den
+              : 0,
+            vat_rate_rational: comp.hkdRates?.vatRate ?? { num: 0, den: 1 },
+            pit_rate: comp.hkdRates
+              ? comp.hkdRates.pitRate.num / comp.hkdRates.pitRate.den
+              : 0,
+            pit_rate_rational: comp.hkdRates?.pitRate ?? { num: 0, den: 1 },
+            profit_tax_rate: comp.hkdRates
+              ? comp.hkdRates.profitTaxRate.num / comp.hkdRates.profitTaxRate.den
+              : 0,
+            profit_tax_rate_rational: comp.hkdRates?.profitTaxRate ?? { num: 0, den: 1 },
+            deductible_expenses_vnd: comp.deductibleExpensesVnd,
+            decree_398_relief_rate: comp.hkdRates
+              ? comp.hkdRates.reliefRate.num / comp.hkdRates.reliefRate.den
+              : 0,
+            decree_398_relief_rate_rational: comp.hkdRates?.reliefRate ?? { num: 0, den: 1 },
+            decree_398_revenue_ceiling_vnd: comp.hkdRates?.reliefCeilingVnd ?? 0,
           },
-          rule_versions: [
-            {
-              provision: "Luật 109/2025/QH15 Điều 7 & NĐ 141/2026/NĐ-CP Điều 1",
-              effective_interval: "2026-01-01..",
-              applicability_interval: `Kỳ thuế ${prepared.taxYear}`,
-              tier: 1,
-              note: "Ngưỡng miễn thuế 1 tỷ đồng & thuế suất HKD",
-            },
-            {
-              provision: "Nghị định 398/2026/NĐ-CP Điều 2",
-              effective_interval: "2026-10-29..",
-              applicability_interval: "Kỳ thuế 2026–2027",
-              tier: 1,
-              note: "Giảm 30% thuế TNCN kinh doanh (chỉ áp dụng TNCN, không giảm GTGT)",
-            },
-            {
-              provision: "Thông tư 152/2025/TT-BTC",
-              effective_interval: "2026-01-01..",
-              applicability_interval: `Kỳ thuế ${prepared.taxYear}`,
-              tier: 1,
-              note: "Sổ doanh thu S1a-HKD / S2a-HKD",
-            },
-          ],
+          rule_versions: ruleVersionsFromTrace,
           overall_severity: prepared.audit.overall,
           audit: prepared.audit,
           categories: prepared.audit.categories,
@@ -722,113 +878,38 @@ export async function admitAndExecuteDeliverableRun(
           zero_activity_declarations: prepared.zeroActivityDeclarations,
           summary_vi: interpretation.summaryVi,
           action_plan: interpretation.actionPlanSteps,
-          action_plan_30d: interpretation.actionPlanSteps.map((step, idx) => ({
-            title: step,
-            target_date: prepared.asOfDate,
-            form_or_guide:
-              idx === 0
-                ? "eTax Mobile / Thuedientu"
-                : "Kho hồ sơ Nobitax (Bản nháp tham khảo)",
-            done_criteria: "Đã đối chiếu lại số liệu với chứng từ gốc",
+          action_plan_30d: buildDated30DayActionPlan(
+            interpretation.actionPlanSteps,
+            prepared.asOfDate,
+            comp.calendarEvents,
+          ),
+          calendar_items: comp.calendarEvents.map((ev) => ({
+            id: ev.uid,
+            due_date: ev.dueDate,
+            statutory_date: ev.statutoryDate,
+            shifted: ev.shifted,
+            title: ev.obligation,
+            description: `Mẫu ${ev.form} · Kỳ ${ev.period}${ev.shifted ? ` (dời từ ${ev.statutoryDate})` : ""}`,
           })),
-          calendar_items: [
-            {
-              id: `q4-${prepared.taxYear}`,
-              due_date: `${prepared.taxYear + 1}-02-01`,
-              title: `Hạn nộp tờ khai & thuế Q4/${prepared.taxYear}`,
-              description: "Nộp trên eTax Mobile hoặc Thuedientu trước hạn.",
-            },
-            {
-              id: `q1-${prepared.taxYear + 1}`,
-              due_date: `${prepared.taxYear + 1}-05-04`,
-              title: `Hạn nộp tờ khai & thuế Q1/${prepared.taxYear + 1}`,
-              description: "Đối chiếu sổ doanh thu và chứng từ sàn trước hạn.",
-            },
-          ],
-          form_code: prepared.entityType === "hkd" ? "01/CNKD" : "02/QTT-TNCN",
-          filing_period: `Kỳ thuế năm ${prepared.taxYear}`,
-          reconciled_summary: [
-            {
-              label: `Tổng doanh thu đối chiếu năm ${prepared.taxYear}`,
-              amount_vnd: prepared.totalRevenueVnd,
-              legal_basis: "TT 152/2025/TT-BTC",
-            },
-            {
-              label: "Phần doanh thu tính thuế TNCN (sau trừ ngưỡng miễn)",
-              amount_vnd: taxablePitBaseVnd,
-              legal_basis: "NĐ 141/2026/NĐ-CP Điều 1",
-            },
-            {
-              label: "Thuế GTGT dự kiến theo tỷ lệ ngành (không thuộc phạm vi giảm NĐ 398)",
-              amount_vnd: vatPayableVnd,
-              legal_basis: "Luật GTGT; NĐ 68/2026",
-            },
-            {
-              label: "Thuế TNCN sau giảm NĐ 398/2026/NĐ-CP (chỉ giảm TNCN)",
-              amount_vnd: pitPayableVnd,
-              legal_basis: "Luật 109/2025/QH15; NĐ 398/2026/NĐ-CP Điều 2",
-            },
-          ],
-          optimization_trace: [
-            {
-              step: "Kiểm tra giảm thuế TNCN theo NĐ 398/2026/NĐ-CP",
-              detail:
-                "Chỉ áp dụng giảm 30% trên phần thuế TNCN của cá nhân cư trú (không áp dụng cho thuế GTGT).",
-              amount_vnd: pitReliefVnd,
-              legal_basis: "NĐ 398/2026/NĐ-CP Điều 2",
-            },
-          ],
-          etax_field_mapping: [
-            {
-              box_code: "[04]",
-              field_name: "Mã số thuế người nộp thuế",
-              value: fp?.taxCode || null,
-              is_admin_field: true,
-              screen_path: "eTax Mobile → Hộ, CNKD → Khai thuế → 01/CNKD → Thông tin chung",
-            },
-            {
-              box_code: "[05]",
-              field_name: "Tên người nộp thuế / Hộ kinh doanh",
-              value: fp?.taxpayerName || prepared.entityName,
-              is_admin_field: true,
-              screen_path: "Thông tin chung",
-            },
-            {
-              box_code: "[08]",
-              field_name: "Địa chỉ kinh doanh",
-              value: fp?.businessAddress || null,
-              is_admin_field: true,
-              screen_path: "Thông tin chung",
-            },
-            {
-              box_code: "[CQT]",
-              field_name: "Cơ quan thuế quản lý trực tiếp",
-              value: fp?.taxAuthority || null,
-              is_admin_field: true,
-              screen_path: "Thông tin chung (tự động ánh xạ theo MST)",
-            },
-            {
-              box_code: "[28]",
-              field_name: "Tổng doanh thu tính thuế GTGT",
-              value: prepared.totalRevenueVnd,
-              is_admin_field: false,
-              screen_path: "Mục A · Doanh thu nhóm ngành",
-            },
-            {
-              box_code: "[29]",
-              field_name: "Thuế GTGT phải nộp (dự kiến)",
-              value: vatPayableVnd,
-              is_admin_field: false,
-              screen_path: "Mục A · Đối chiếu lại trên cổng eTax",
-            },
-            {
-              box_code: "[31]",
-              field_name: "Thuế TNCN phải nộp sau giảm NĐ 398",
-              value: pitPayableVnd,
-              is_admin_field: false,
-              screen_path: "Mục A · Đính kèm bảng kê giảm thuế TNCN",
-            },
-          ],
+          calendar_ics: comp.calendarIcs,
+          form_code: comp.formCode,
+          filing_period: fp?.filingPeriod
+            ? `${fp.filingPeriod}/${prepared.taxYear}`
+            : `Kỳ thuế năm ${prepared.taxYear}`,
+          reconciled_summary: reconciledSummary,
+          optimization_trace:
+            comp.variant === "hkd" && comp.pitReliefVnd > 0
+              ? [
+                  {
+                    step: "Áp dụng giảm thuế TNCN kinh doanh theo Nghị định 398/2026/NĐ-CP",
+                    detail:
+                      "Chỉ áp dụng giảm trên phần thuế TNCN của cá nhân cư trú đạt điều kiện hạn mức; giữ nguyên 100% thuế GTGT.",
+                    amount_vnd: comp.pitReliefVnd,
+                    legal_basis: "Nghị định 398/2026/NĐ-CP Điều 2",
+                  },
+                ]
+              : [],
+          etax_field_mapping: namedFieldMapping,
         };
 
         let workerResponse: WorkerRenderResponse;
@@ -863,6 +944,58 @@ export async function admitAndExecuteDeliverableRun(
             status: "uncertain",
             reason,
           };
+        }
+
+        // OD-4: Attach structured reference payload JSON + UTF-8 CSV (no HTKK/eTax XML in v1!)
+        if (prepared.sku === "filing_pack") {
+          const payloadDoc = {
+            schema: "nobitax.filing.v1",
+            disclaimer:
+              "Bản tổng hợp tham khảo theo tên trường (không phải tệp XML nộp trực tiếp).",
+            form_code: comp.formCode,
+            tax_year: prepared.taxYear,
+            as_of_date: prepared.asOfDate,
+            version_set: prepared.versionSetId,
+            evidence_snapshot_hash: prepared.evidenceSnapshotHash,
+            fields: namedFieldMapping.map((f) => ({
+              field_id: f.field_id,
+              field_name: f.field_name,
+              value: f.value,
+            })),
+          };
+          const jsonText = JSON.stringify(payloadDoc, null, 2);
+          const jsonBytes = Buffer.from(jsonText, "utf8");
+          workerResponse.artifacts.push({
+            kind: "filing_payload_json",
+            filename: `Du_lieu_doi_chieu_${prepared.taxYear}.json`,
+            content_type: "application/json; charset=utf-8",
+            sha256: createHash("sha256").update(jsonBytes).digest("hex"),
+            size_bytes: jsonBytes.byteLength,
+            encoding: "utf-8",
+            content: jsonText,
+          });
+
+          const csvEscape = (v: unknown) => {
+            const s = String(v ?? "");
+            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+          };
+          const csvLines = [
+            "field_id,field_name,value",
+            ...namedFieldMapping.map((f) =>
+              [csvEscape(f.field_id), csvEscape(f.field_name), csvEscape(f.value)].join(","),
+            ),
+          ];
+          const csvText = `\uFEFF${csvLines.join("\r\n")}\r\n`;
+          const csvBytes = Buffer.from(csvText, "utf8");
+          workerResponse.artifacts.push({
+            kind: "filing_payload_csv",
+            filename: `Du_lieu_doi_chieu_${prepared.taxYear}.csv`,
+            content_type: "text/csv; charset=utf-8",
+            sha256: createHash("sha256").update(csvBytes).digest("hex"),
+            size_bytes: csvBytes.byteLength,
+            encoding: "utf-8",
+            content: csvText,
+          });
         }
 
         const afterRender = (await findDeliverableRunByIdAsync(runId, repo))!;

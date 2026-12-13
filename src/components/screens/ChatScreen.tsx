@@ -14,10 +14,12 @@ import {
 import {
   ExpertInlineActions,
   ExpertNudgeBar,
+  ExpertVisualWalkthrough,
   selectActiveNudges,
   type DeliverableResumeSignal,
   type ExpertNudgeItem,
   type InlineActionChipItem,
+  type VisualWalkthroughSpec,
 } from "@anka-ventures/expert-react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
@@ -59,6 +61,7 @@ interface ChatItem {
   pills?: string[];
   citations?: ChatCitation[];
   inlineActions?: InlineActionChipWire[];
+  visualWalkthrough?: VisualWalkthroughSpec | null;
   refusal?: Refusal;
   retrying?: boolean;
 }
@@ -123,6 +126,7 @@ export function ChatScreen() {
             text: m.text,
             citations: m.citations,
             inlineActions: m.inlineActions,
+            visualWalkthrough: m.visualWalkthrough ?? null,
             state: "done" as const,
           })),
         );
@@ -368,6 +372,7 @@ export function ChatScreen() {
                   pills: res.statusPills,
                   citations: res.citations,
                   inlineActions: res.inlineActions,
+                  visualWalkthrough: res.visualWalkthrough ?? null,
                   retrying: false,
                 }
               : it,
@@ -553,6 +558,14 @@ export function ChatScreen() {
                     ) : null}
                     <div className="nx-bub">
                       <ReplyText text={it.text} citations={it.citations} onCite={setCitation} />
+                      {it.visualWalkthrough ? (
+                        <div className="mt-3">
+                          <ExpertVisualWalkthrough
+                            spec={it.visualWalkthrough}
+                            onCopy={() => toast("Đã sao chép giá trị vào bộ nhớ tạm")}
+                          />
+                        </div>
+                      ) : null}
                       {it.inlineActions && it.inlineActions.length > 0 ? (
                         <ExpertInlineActions
                           actions={it.inlineActions}

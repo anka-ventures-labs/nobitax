@@ -19,12 +19,38 @@ import { getRepository } from "@/lib/db";
 import { callWorkerOcrRedact } from "@/lib/deliverables/worker-client";
 import {
   evaluateEntityEvidence,
+  evaluateFilingProfileGate,
   getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
   isFilingProfileComplete,
   saveEntityFilingProfileAsync,
   saveEntityIntakeState,
+  validateTaxId,
+  type OverduePeriodInput,
 } from "@/lib/nobi/state";
+
+const OverduePeriodSchema = z.object({
+  periodKey: z.string().min(4).max(16),
+  taxYear: z.number().int().refine((y) => y === 2025 || y === 2026, {
+    message: "Bản v1 chỉ hỗ trợ kỳ thuế năm 2025 hoặc 2026.",
+  }),
+  obligation: z.enum(["hkd_return", "pit_finalization"]),
+  regime: z.enum(["ke_khai", "khoan", "exempt_notice", "pit_self_finalization"]),
+  kind: z.enum(["never_filed", "filed_understated", "filed_paid_late"]),
+  originalFiledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  declaredRevenueVnd: z.number().int().nonnegative().optional(),
+  taxAlreadyPaidVnd: z
+    .object({
+      vat: z.number().int().nonnegative(),
+      pit: z.number().int().nonnegative(),
+      paidDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    })
+    .optional(),
+  plannedFilingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  plannedPaymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hasMitigatingCircumstances: z.boolean().optional(),
+  inspectionStatus: z.enum(["none", "notice_received", "decision_announced"]),
+});
 
 const ChecklistActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -89,12 +115,37 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("set_filing_profile"),
     entityId: z.string().min(1).optional(),
-    taxpayerName: z.string().min(1).max(200),
-    taxCode: z.string().min(10).max(14),
+    taxpayerName: z.string().min(2).max(200),
+    taxCode: z.string().min(10).max(16),
     businessAddress: z.string().min(3).max(300),
-    taxAuthority: z.string().min(2).max(200),
+    taxAuthority: z.string().min(3).max(200),
+    hkdCategory: z
+      .enum([
+        "distribution",
+        "services",
+        "rental_agency",
+        "production",
+        "digital_content",
+        "other",
+      ])
+      .optional(),
     sectorLine: z.string().max(160).optional(),
+    resident: z.boolean().optional(),
+    bankName: z.string().max(120).optional(),
+    bankAccountNumber: z.string().max(32).optional(),
+    bankHolderName: z.string().max(160).optional(),
+    filingPeriod: z.enum(["year", "Q1", "Q2", "Q3", "Q4"]).optional(),
+    signPlace: z.string().max(120).optional(),
     plannedFilingDate: z.string().max(20).optional(),
+    plannedPaymentDate: z.string().max(20).optional(),
+    phone: z.string().max(24).optional(),
+    delayReason: z.string().max(500).optional(),
+    overduePeriods: z.array(OverduePeriodSchema).max(12).optional(),
+  }),
+  z.object({
+    action: z.literal("set_overdue_periods"),
+    entityId: z.string().min(1).optional(),
+    overduePeriods: z.array(OverduePeriodSchema).min(1).max(12),
     delayReason: z.string().max(500).optional(),
   }),
 ]);
@@ -119,10 +170,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "no_active_entity" }, { status: 404 });
   }
 
+  const isCommerceFreeSurface =
+    request.headers.get("x-nobitax-surface") === "atum_bot" ||
+    request.headers.get("x-nobitax-commerce-free") === "1";
+
   const activeVersion = await repo.getActiveVersion();
   const [evaluated, filingProfile] = await Promise.all([
     evaluateEntityEvidence(entity, repo),
-    getEntityFilingProfileAsync(entity),
+    isCommerceFreeSurface ? Promise.resolve(null) : getEntityFilingProfileAsync(entity),
   ]);
 
   const guideIds = new Set<RetrievalGuideSource>();
@@ -163,8 +218,14 @@ export async function GET(request: Request) {
     zeroDeclarations: evaluated.state.zeroDeclarations,
     hkdMethod: evaluated.state.hkdMethod ?? null,
     freelancerClassification: evaluated.state.freelancerClassification ?? null,
-    filingProfile: filingProfile ?? null,
-    filingProfileComplete: isFilingProfileComplete(filingProfile),
+    filingProfile: isCommerceFreeSurface ? null : (filingProfile ?? null),
+    filingProfileComplete: isCommerceFreeSurface ? false : isFilingProfileComplete(filingProfile),
+    filingProfileGates: isCommerceFreeSurface
+      ? null
+      : {
+          filing_pack: evaluateFilingProfileGate(entity, filingProfile, "filing_pack"),
+          tax_rescue: evaluateFilingProfileGate(entity, filingProfile, "tax_rescue"),
+        },
     guides,
     hrRequestTemplate: renderHrRequestMessage({
       fullName: auth.account.displayName,
@@ -217,21 +278,129 @@ export async function POST(request: Request) {
     }
 
     if (data.action === "set_filing_profile") {
-      const saved = await saveEntityFilingProfileAsync(targetEntity, {
-        taxpayerName: data.taxpayerName,
-        taxCode: data.taxCode,
-        businessAddress: data.businessAddress,
-        taxAuthority: data.taxAuthority,
-        sectorLine: data.sectorLine,
-        plannedFilingDate: data.plannedFilingDate,
-        delayReason: data.delayReason,
-      });
-      return NextResponse.json({
-        ok: true,
-        action: data.action,
-        filingProfile: saved,
-        filingProfileComplete: isFilingProfileComplete(saved),
-      });
+      if (
+        request.headers.get("x-nobitax-surface") === "atum_bot" ||
+        request.headers.get("x-nobitax-commerce-free") === "1"
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "first_party_web_only",
+            message: "Thông tin định danh tờ khai chỉ được nhập trực tiếp trên trang web Nobitax.",
+          },
+          { status: 403 },
+        );
+      }
+      const idCheck = validateTaxId(data.taxCode);
+      if (!idCheck.valid) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "invalid_tax_code",
+            message: idCheck.reason,
+          },
+          { status: 422 },
+        );
+      }
+      const existingProfile = await getEntityFilingProfileAsync(targetEntity);
+      try {
+        const saved = await saveEntityFilingProfileAsync(targetEntity, {
+          taxpayerName: data.taxpayerName,
+          taxCode: data.taxCode,
+          businessAddress: data.businessAddress,
+          taxAuthority: data.taxAuthority,
+          hkdCategory: data.hkdCategory ?? existingProfile?.hkdCategory,
+          sectorLine: data.sectorLine ?? existingProfile?.sectorLine,
+          resident: data.resident ?? existingProfile?.resident,
+          bankName: data.bankName ?? existingProfile?.bankName,
+          bankAccountNumber:
+            data.bankAccountNumber ?? existingProfile?.bankAccountNumber,
+          bankHolderName: data.bankHolderName ?? existingProfile?.bankHolderName,
+          filingPeriod: data.filingPeriod ?? existingProfile?.filingPeriod,
+          signPlace: data.signPlace ?? existingProfile?.signPlace,
+          plannedFilingDate:
+            data.plannedFilingDate ?? existingProfile?.plannedFilingDate,
+          plannedPaymentDate:
+            data.plannedPaymentDate ?? existingProfile?.plannedPaymentDate,
+          phone: data.phone ?? existingProfile?.phone,
+          delayReason: data.delayReason ?? existingProfile?.delayReason,
+          overduePeriods:
+            (data.overduePeriods as OverduePeriodInput[] | undefined) ??
+            existingProfile?.overduePeriods,
+        });
+        return NextResponse.json({
+          ok: true,
+          action: data.action,
+          filingProfile: saved,
+          filingProfileComplete: isFilingProfileComplete(saved),
+          filingProfileGates: {
+            filing_pack: evaluateFilingProfileGate(targetEntity, saved, "filing_pack"),
+            tax_rescue: evaluateFilingProfileGate(targetEntity, saved, "tax_rescue"),
+          },
+        });
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "filing_profile_persist_failed",
+            message:
+              err instanceof Error
+                ? `Không thể lưu thông tin tờ khai (${err.message}). Vui lòng thử lại.`
+                : "Không thể lưu thông tin tờ khai. Vui lòng thử lại.",
+          },
+          { status: 500 },
+        );
+      }
+    }
+
+    if (data.action === "set_overdue_periods") {
+      const existing = await getEntityFilingProfileAsync(targetEntity);
+      if (!existing || !isFilingProfileComplete(existing)) {
+        const state = getOrCreateEntityIntakeState(targetEntity);
+        state.declaredFacts["overdue_periods"] = {
+          fact: "overdue_periods",
+          value: JSON.stringify(data.overduePeriods),
+          date: activeVersion.legalDataAsOf,
+          source: "user_declared",
+          recordedAt: new Date().toISOString(),
+        };
+        saveEntityIntakeState(state);
+        return NextResponse.json({
+          ok: true,
+          action: data.action,
+          overduePeriods: data.overduePeriods,
+          needsFilingProfile: true,
+        });
+      }
+      try {
+        const saved = await saveEntityFilingProfileAsync(targetEntity, {
+          ...existing,
+          overduePeriods: data.overduePeriods as OverduePeriodInput[],
+          ...(data.delayReason?.trim() ? { delayReason: data.delayReason.trim() } : {}),
+        });
+        return NextResponse.json({
+          ok: true,
+          action: data.action,
+          filingProfile: saved,
+          overduePeriods: saved.overduePeriods ?? [],
+          filingProfileGates: {
+            filing_pack: evaluateFilingProfileGate(targetEntity, saved, "filing_pack"),
+            tax_rescue: evaluateFilingProfileGate(targetEntity, saved, "tax_rescue"),
+          },
+        });
+      } catch (err) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "filing_profile_persist_failed",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Không thể lưu danh sách kỳ tồn đọng.",
+          },
+          { status: 500 },
+        );
+      }
     }
 
     if (data.action === "confirm_blurry_field") {
@@ -472,18 +641,9 @@ export async function POST(request: Request) {
     } else {
       // Tabular source: bank_statement | misa_sales | shopee_settlement | tiktok_settlement
       const tabularKind = data.sourceKind as TabularSourceKind;
-      const existingPeriods = new Set(state.uploadedSourcesByPeriod[tabularKind] ?? [  z.object({
-    action: z.literal("set_filing_profile"),
-    entityId: z.string().min(1).optional(),
-    taxpayerName: z.string().min(1).max(200),
-    taxCode: z.string().min(10).max(14),
-    businessAddress: z.string().min(3).max(300),
-    taxAuthority: z.string().min(2).max(200),
-    sectorLine: z.string().max(160).optional(),
-    plannedFilingDate: z.string().max(20).optional(),
-    delayReason: z.string().max(500).optional(),
-  }),
-]);
+      const existingPeriods = new Set<string>(
+        state.uploadedSourcesByPeriod[tabularKind] ?? [],
+      );
       for (const p of data.periods ?? []) {
         existingPeriods.add(p);
       }

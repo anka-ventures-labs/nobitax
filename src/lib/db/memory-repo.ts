@@ -875,6 +875,21 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
       .map((m) => ({ ...m }));
   }
 
+  async listTurnsByIds(
+    accountId: string,
+    turnIds: readonly string[],
+  ): Promise<TurnRecord[]> {
+    if (turnIds.length === 0) return [];
+    const wanted = new Set(turnIds);
+    const out: TurnRecord[] = [];
+    for (const t of this.turns.values()) {
+      if (t.accountId === accountId && wanted.has(t.id)) {
+        out.push({ ...t });
+      }
+    }
+    return out;
+  }
+
   async listAllAccountTurnMessages(
     accountId: string,
   ): Promise<TurnMessageRecord[]> {

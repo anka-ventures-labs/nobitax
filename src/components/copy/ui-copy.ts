@@ -178,7 +178,7 @@ export const LOCKED_CATALOG = {
       tagline:
         "Biết chính xác mình có đang hở sườn ở đâu không — trước khi cơ quan thuế gửi thông báo.",
       bullets: [
-        "Báo cáo Đèn Giao Thông (14 hạng mục rủi ro HKD & TNCN 2026)",
+        "Bảng phân loại rủi ro 14 hạng mục tuân thủ thuế HKD & TNCN (2025–2026)",
         "Ước tính khung phạt hành chính hiện hành & tiền chậm nộp 0,03%/ngày (nếu có)",
         "Kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)",
       ],

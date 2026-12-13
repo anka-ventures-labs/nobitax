@@ -462,7 +462,10 @@ export function calcHkdTax(
       hkdRow.roundingPolicy,
     );
 
-    const pitDiff = pctResult.pitDue - profitResult.pitDue;
+    // Compare assessed PIT burden after relief (before platform credits) so full credits don't mask real tax differences.
+    const pctAssessedPit = Math.max(0, pctResult.basePit - pctResult.reliefPit);
+    const profitAssessedPit = Math.max(0, profitResult.basePit - profitResult.reliefPit);
+    const pitDiff = pctAssessedPit - profitAssessedPit;
     const cheaper: 'percentage' | 'profit' | 'equal' =
       pitDiff > 0 ? 'profit' : pitDiff < 0 ? 'percentage' : 'equal';
 

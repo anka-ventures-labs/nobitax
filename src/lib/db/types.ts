@@ -538,6 +538,7 @@ export interface NobitaxRepository {
     requestKey: string,
   ): Promise<TurnRecord | null>;
   findTurnById(turnId: string): Promise<TurnRecord | null>;
+  listTurnsByIds(accountId: string, turnIds: readonly string[]): Promise<TurnRecord[]>;
   createTurn(turn: TurnRecord): Promise<TurnRecord>;
   updateTurn(turn: TurnRecord): Promise<TurnRecord>;
   appendTurnMessage(msg: TurnMessageRecord): Promise<TurnMessageRecord>;

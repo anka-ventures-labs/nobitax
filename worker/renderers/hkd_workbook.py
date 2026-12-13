@@ -254,22 +254,31 @@ def render_hkd_workbook(snapshot: dict[str, Any]) -> tuple[bytes, WorkbookMetada
     _apply_watermark_banner(ws1, 10, watermark)
 
     ledger_label = (
-        "Mẫu S1a-HKD (≤ 1 tỷ VND · Miễn thuế)"
+        "Phân loại tham chiếu S1a (doanh thu không vượt ngưỡng)"
         if ledger_type == "S1a"
-        else "Mẫu S2a-HKD (> 1 tỷ VND · Phương pháp tỷ lệ % doanh thu)"
+        else "Phân loại tham chiếu S2a (phương pháp tỷ lệ % doanh thu)"
     )
     _apply_title_banner(
         ws1,
         2,
         10,
-        f"SỔ CHI TIẾT DOANH THU BÁN HÀNG HÓA, DỊCH VỤ — {ledger_label} (TT 152/2025/TT-BTC)",
+        f"BẢNG KÊ DOANH THU (ĐỊNH DẠNG NOBITAX) — {ledger_label}",
     )
 
-    # Admin metadata block (ONLY administrative fields may carry [CẦN BẠN ĐIỀN])
+    # Admin metadata block (TA-7: when profile_complete=True, zero [CẦN BẠN ĐIỀN] permitted!)
+    owner_val = _admin_value(entity.get("owner_name") or entity.get("preparer_name"))
+    tax_code_val = _admin_value(entity.get("tax_code"))
+    address_val = _admin_value(entity.get("address"))
+    authority_val = _admin_value(entity.get("tax_authority"))
+    if snapshot.get("profile_complete"):
+        for val in (owner_val, tax_code_val, address_val, authority_val):
+            if val == UNFILLED_ADMIN_CELL_MARKER:
+                raise ValueError("TA-7 violation: unfilled admin marker in HKD workbook with profile_complete=True")
+
     admin_rows = [
-        ("Tên hộ kinh doanh:", entity_name, "Mã số thuế (MST):", _admin_value(entity.get("tax_code")), "Năm thuế:", tax_year),
-        ("Chủ hộ kinh doanh:", _admin_value(entity.get("owner_name")), "Địa chỉ kinh doanh:", _admin_value(entity.get("address")), "Cập nhật luật đến:", as_of_date),
-        ("Cơ quan thuế quản lý:", _admin_value(entity.get("tax_authority")), "Mẫu sổ áp dụng:", f"{ledger_type}-HKD", "Bộ phiên bản luật:", str(snapshot.get("version_set") or "v1-dev")),
+        ("Tên hộ kinh doanh:", entity_name, "Số định danh / MST:", tax_code_val, "Năm thuế:", tax_year),
+        ("Người lập / Chủ hộ:", owner_val, "Địa chỉ kinh doanh:", address_val, "Cập nhật luật đến:", as_of_date),
+        ("Cơ quan thuế quản lý:", authority_val, "Phân loại tham chiếu:", ledger_type, "Bộ phiên bản luật:", str(snapshot.get("version_set") or "v1-dev")),
     ]
     for offset, (l1, v1, l2, v2, l3, v3) in enumerate(admin_rows):
         r = 4 + offset
@@ -589,13 +598,14 @@ def render_hkd_workbook(snapshot: dict[str, Any]) -> tuple[bytes, WorkbookMetada
         ],
     )
 
+    pit_base_formula_pct = "=IF(C5<=C6,0,C5)" if tax_year < 2026 else "=MAX(0,C5-C6)"
     comp_rows = [
         (19, 1, "Doanh thu tính thuế cả năm", "=C5", "=C5", "Cùng cơ sở tổng doanh thu cá nhân (person-year)", False),
-        (20, 2, "Cơ sở tính thuế TNCN (doanh thu vượt ngưỡng / lợi nhuận)", "=MAX(0,C5-C6)", "=MAX(0,C5-C7)", "PP %: trừ ngưỡng 1 tỷ · PP lợi nhuận: doanh thu − chi phí", False),
-        (21, 3, "Thuế GTGT cơ bản (KHÔNG áp dụng giảm thuế NĐ 398/2026)", "=ROUND(C5*C8,0)", "=ROUND(C5*C8,0)", "Giống nhau ở cả hai phương pháp · NĐ 398 không giảm GTGT", False),
-        (22, 4, "Trừ: Thuế GTGT sàn TMĐT đã khấu trừ hộ", "=C14", "=C14", "Đối chiếu chứng từ khấu trừ sàn (NĐ 252/2026)", False),
+        (20, 2, "Cơ sở tính thuế TNCN (doanh thu tính thuế / lợi nhuận)", pit_base_formula_pct, "=IF(C5<=C6,0,MAX(0,C5-C7))", "PP %: theo quy tắc năm thuế · PP lợi nhuận: doanh thu − chi phí", False),
+        (21, 3, "Thuế GTGT cơ bản (KHÔNG áp dụng giảm thuế NĐ 398/2026)", "=IF(C5<=C6,0,ROUND(C5*C8,0))", "=IF(C5<=C6,0,ROUND(C5*C8,0))", "Miễn thuế nếu doanh thu không vượt ngưỡng · NĐ 398 không giảm GTGT", False),
+        (22, 4, "Trừ: Thuế GTGT sàn TMĐT đã khấu trừ hộ", "=C14", "=C14", "Đối chiếu chứng từ khấu trừ sàn", False),
         (23, 5, "Thuế GTGT còn phải nộp / (nộp thừa)", "=C21-C22", "=D21-D22", "Số âm thể hiện GTGT nộp thừa có thể đề nghị hoàn/bù trừ", True),
-        (24, 6, "Thuế TNCN cơ bản (trước giảm thuế)", "=ROUND(C20*C9,0)", "=ROUND(D20*C10,0)", "Luật 109/2025/QH15 Đ.7 · NĐ 68/2026", False),
+        (24, 6, "Thuế TNCN cơ bản (trước giảm thuế)", "=ROUND(C20*C9,0)", "=ROUND(D20*C10,0)", "Theo biểu thuế suất năm áp dụng", False),
         (
             25,
             7,
@@ -605,9 +615,9 @@ def render_hkd_workbook(snapshot: dict[str, Any]) -> tuple[bytes, WorkbookMetada
             "Chỉ áp dụng cá nhân cư trú & doanh thu trong trần quy định",
             False,
         ),
-        (26, 8, "Trừ: Thuế TNCN sàn TMĐT đã khấu trừ hộ", "=C15", "=C15", "Đối chiếu chứng từ khấu trừ sàn (NĐ 252/2026)", False),
+        (26, 8, "Trừ: Thuế TNCN sàn TMĐT đã khấu trừ hộ", "=C15", "=C15", "Đối chiếu chứng từ khấu trừ sàn", False),
         (27, 9, "Thuế TNCN còn phải nộp / (nộp thừa)", "=C24-C25-C26", "=D24-D25-D26", "Số âm thể hiện TNCN nộp thừa có thể đề nghị hoàn/bù trừ", True),
-        (28, 10, "TỔNG THUẾ CÒN PHẢI NỘP (GTGT + TNCN)", "=C23+C27", "=D23+D27", "Tổng nghĩa vụ thuế sau giảm thuế & khấu trừ sàn", True),
+        (28, 10, "TỔNG THUẾ CÒN PHẢI NỘP (GTGT + TNCN)", "=MAX(0,C23)+MAX(0,C27)", "=MAX(0,D23)+MAX(0,D27)", "Tổng nghĩa vụ thuế phải nộp (không bù trừ chéo âm giữa hai sắc thuế)", True),
     ]
     for r, idx, label, f_pct, f_prof, note, is_bold in comp_rows:
         ws2.cell(row=r, column=1, value=idx).alignment = Alignment(horizontal="center")
@@ -869,14 +879,20 @@ def render_penalty_workbook(snapshot: dict[str, Any]) -> tuple[bytes, WorkbookMe
         tax_due = _require_int_vnd(item.get("tax_amount_vnd", 0), f"penalties[{idx - 1}].tax_amount_vnd")
         band_min = _require_int_vnd(item.get("penalty_min_vnd", 0), f"penalties[{idx - 1}].penalty_min_vnd")
         band_max = _require_int_vnd(item.get("penalty_max_vnd", 0), f"penalties[{idx - 1}].penalty_max_vnd")
-        rate_str = str(item.get("daily_interest_rate", 0.0003))
+        raw_rate = item.get("daily_interest_rate") or snapshot.get("daily_interest_rate")
+        if isinstance(raw_rate, dict) and raw_rate.get("num") and raw_rate.get("den"):
+            rate_expr = f"{int(raw_rate['num'])}/{int(raw_rate['den'])}"
+        elif raw_rate is not None:
+            rate_expr = str(raw_rate)
+        else:
+            raise ValueError(f"penalties[{idx - 1}].daily_interest_rate is required")
 
         ws.cell(row=r, column=1, value=idx).alignment = Alignment(horizontal="center")
         ws.cell(row=r, column=2, value=str(item.get("obligation") or ""))
         ws.cell(row=r, column=3, value=str(item.get("due_date") or "")).alignment = Alignment(horizontal="center")
         ws.cell(row=r, column=4, value=days_late).alignment = Alignment(horizontal="right")
         ws.cell(row=r, column=5, value=tax_due)
-        ws.cell(row=r, column=6, value=f"=ROUND(E{r}*D{r}*{rate_str},0)")
+        ws.cell(row=r, column=6, value=f"=ROUND(E{r}*D{r}*{rate_expr},0)")
         ws.cell(row=r, column=7, value=band_min)
         ws.cell(row=r, column=8, value=band_max)
         ws.cell(row=r, column=9, value=str(item.get("legal_basis") or ""))
@@ -1002,6 +1018,73 @@ def render_pit_summary_workbook(snapshot: dict[str, Any]) -> tuple[bytes, Workbo
     _set_column_widths(ws, {1: 7, 2: 26, 3: 18, 4: 12, 5: 20, 6: 20, 7: 22, 8: 22})
     _configure_print(ws, landscape=True)
 
+    # Sheet 2: Bieu_Thue (real progressive brackets for 2025 [7 brackets] or 2026 [5 brackets])
+    ws_b = wb.create_sheet("Bieu_Thue")
+    _apply_watermark_banner(ws_b, 5, watermark)
+    _apply_title_banner(ws_b, 2, 5, f"BIỂU THUẾ LŨY TIẾN TỪNG PHẦN ÁP DỤNG NĂM {tax_year}")
+    _style_table_header(ws_b, 4, ["Bậc", "Thu nhập tính thuế từ (VND/năm)", "Đến (VND/năm)", "Thuế suất", "Ghi chú"])
+    brackets = list(snapshot.get("pit_brackets") or [])
+    for b_idx, br in enumerate(brackets, start=1):
+        rb = 4 + b_idx
+        ws_b.cell(row=rb, column=1, value=b_idx).alignment = Alignment(horizontal="center")
+        ws_b.cell(row=rb, column=2, value=int(br.get("minAnnualVnd") or 0)).number_format = VND_FORMAT
+        max_v = br.get("maxAnnualVnd")
+        c_max = ws_b.cell(row=rb, column=3, value=int(max_v) if max_v is not None else "Không giới hạn")
+        if max_v is not None:
+            c_max.number_format = VND_FORMAT
+        rate_num = int(br.get("rateNum") or 0)
+        rate_den = int(br.get("rateDen") or 100)
+        c_rate = ws_b.cell(row=rb, column=4, value=rate_num / rate_den if rate_den else 0)
+        c_rate.number_format = PCT_FORMAT
+        ws_b.cell(row=rb, column=5, value=f"Kỳ tính thuế {tax_year}")
+        for ci in range(1, 6):
+            ws_b.cell(row=rb, column=ci).border = BORDER_CELL
+    _set_column_widths(ws_b, {1: 8, 2: 26, 3: 24, 4: 14, 5: 24})
+
+    # Sheet 3: Quyet_Toan (live formulas tied to Tong_Hop_TNCN — ZERO VAT/GTGT!)
+    ws_q = wb.create_sheet("Quyet_Toan")
+    _apply_watermark_banner(ws_q, 4, watermark)
+    _apply_title_banner(ws_q, 2, 4, f"BẢNG QUYẾT TOÁN THUẾ TNCN NĂM {tax_year} (THAM KHẢO)")
+    _style_table_header(ws_q, 4, ["STT", "Chỉ tiêu quyết toán TNCN", "Giá trị (VND)", "Ghi chú"])
+    pit_sum = snapshot.get("pit_summary") or {}
+    q_rows = [
+        (5, 1, "Tổng thu nhập chịu thuế trong năm", f"=Tong_Hop_TNCN!E{tot_row}", "Liên kết từ Sheet Tong_Hop_TNCN"),
+        (6, 2, "Bảo hiểm bắt buộc được trừ", f"=Tong_Hop_TNCN!F{tot_row}", "Liên kết từ Sheet Tong_Hop_TNCN"),
+        (7, 3, "Giảm trừ gia cảnh bản thân cả năm", int(pit_sum.get("personal_deduction_annual") or 0), f"Theo quy tắc kỳ {tax_year}"),
+        (8, 4, "Giảm trừ người phụ thuộc cả năm", int(pit_sum.get("dependent_deduction_annual") or 0), "Theo hồ sơ đăng ký hợp lệ"),
+        (9, 5, "Thu nhập tính thuế cả năm", "=MAX(0,C5-C6-C7-C8)", "Công thức tự động"),
+        (10, 6, "Tổng số thuế TNCN phát sinh cả năm", int(pit_sum.get("annual_tax_liability") or 0), "Tính theo biểu thuế lũy tiến Sheet Bieu_Thue"),
+        (11, 7, "Tổng số thuế TNCN đã khấu trừ theo chứng từ", f"=Tong_Hop_TNCN!G{tot_row}", "Liên kết từ Sheet Tong_Hop_TNCN"),
+        (12, 8, "Số thuế TNCN còn phải nộp thêm", "=MAX(0,C10-C11)", "Nếu > 0: nộp bổ sung trước hạn"),
+        (13, 9, "Số thuế TNCN nộp thừa (có thể đề nghị hoàn)", "=MAX(0,C11-C10)", "Số tiền hoàn thực tế do cơ quan thuế giải quyết"),
+    ]
+    for qr, qidx, qlbl, qval, qnote in q_rows:
+        ws_q.cell(row=qr, column=1, value=qidx).alignment = Alignment(horizontal="center")
+        ws_q.cell(row=qr, column=2, value=qlbl)
+        cv = ws_q.cell(row=qr, column=3, value=qval)
+        cv.number_format = VND_FORMAT
+        cv.alignment = Alignment(horizontal="right")
+        ws_q.cell(row=qr, column=4, value=qnote)
+        for ci in range(1, 5):
+            c = ws_q.cell(row=qr, column=ci)
+            c.font = FONT_BOLD if qr in (9, 12, 13) else FONT_BODY
+            c.border = BORDER_CELL
+    _set_column_widths(ws_q, {1: 8, 2: 42, 3: 24, 4: 40})
+
+    # Sheet 4: Thong_Tin_Phap_Ly
+    ws_l = wb.create_sheet("Thong_Tin_Phap_Ly")
+    _apply_watermark_banner(ws_l, 3, watermark)
+    _apply_title_banner(ws_l, 2, 3, f"CĂN CỨ PHÁP LÝ ÁP DỤNG (Cập nhật đến {as_of_date})")
+    _style_table_header(ws_l, 4, ["Điều khoản / Văn bản", "Phiên bản / Ghi chú", "Kỳ áp dụng"])
+    for idx_rv, rv in enumerate(snapshot.get("rule_versions") or [], start=5):
+        ws_l.cell(row=idx_rv, column=1, value=str(rv.get("provision") or "")).border = BORDER_CELL
+        ws_l.cell(row=idx_rv, column=2, value=str(rv.get("note") or "")).border = BORDER_CELL
+        ws_l.cell(row=idx_rv, column=3, value=str(rv.get("applicability_interval") or tax_year)).border = BORDER_CELL
+    _set_column_widths(ws_l, {1: 48, 2: 46, 3: 18})
+
+    wb.calculation.calcMode = "auto"
+    wb.calculation.fullCalcOnLoad = True
+
     buf = BytesIO()
     wb.save(buf)
     slug = _sanitize_slug(entity_name)
@@ -1013,6 +1096,9 @@ def render_pit_summary_workbook(snapshot: dict[str, Any]) -> tuple[bytes, Workbo
             as_of_date=as_of_date,
             watermark=watermark,
             sheet_names=tuple(wb.sheetnames),
-            formula_cells={"Tong_Hop_TNCN": {"total_income": f"E{tot_row}", "total_insurance": f"F{tot_row}", "total_withheld": f"G{tot_row}"}},
+            formula_cells={
+                "Tong_Hop_TNCN": {"total_income": f"E{tot_row}", "total_insurance": f"F{tot_row}", "total_withheld": f"G{tot_row}"},
+                "Quyet_Toan": {"taxable_income": "C9", "tax_due": "C12", "tax_refund": "C13"},
+            },
         ),
     )

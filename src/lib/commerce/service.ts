@@ -6,8 +6,14 @@ import {
 import { evaluateSkuEligibility, type SkuCode } from "@nobitax/tax-engine";
 import { CHAT_COPY } from "@/lib/copy/nobi-copy";
 import { getRepository, type NobitaxRepository, type TaxEntityRecord } from "@/lib/db";
-import { evaluateEntityEvidence, getOrCreateEntityIntakeState } from "@/lib/nobi/state";
 import {
+  evaluateEntityEvidence,
+  evaluateFilingProfileGate,
+  getEntityFilingProfileAsync,
+  getOrCreateEntityIntakeState,
+} from "@/lib/nobi/state";
+import {
+  isSkuSellableNow,
   PRODUCT_CATALOG,
   resolvePurchasePrice,
   SELLABLE_CATALOG_ORDER,
@@ -56,6 +62,12 @@ export interface CatalogItemView {
   blockReasonCode?: string;
   blockDetail?: string;
   intakeGateMessage?: string;
+  profileGate?: {
+    complete: boolean;
+    missing: string[];
+    filledCount: number;
+    totalCount: number;
+  };
   evidenceSummary?: {
     entityId: string;
     entityName: string;
@@ -107,6 +119,7 @@ export async function buildCatalogForAccount(
 
   const evaluated = entity ? await evaluateEntityEvidence(entity, repo) : null;
   const intakeState = entity ? getOrCreateEntityIntakeState(entity) : null;
+  const filingProfile = entity ? await getEntityFilingProfileAsync(entity) : null;
   const paidSkus = await listAccountPaidSkusAsync(input.accountId, repo);
   const unlockGateActive = paidSkus.length === 0;
   const lookupPaid = async () => paidSkus;
@@ -114,9 +127,9 @@ export async function buildCatalogForAccount(
   const items: CatalogItemView[] = [];
   let firstTimeOfferAvailable = false;
 
-  // Notice: `tax_rescue` is deliberately excluded from SELLABLE_CATALOG_ORDER (sellable=false)!
   for (const sku of SELLABLE_CATALOG_ORDER) {
     const cfg = PRODUCT_CATALOG[sku];
+    const skuSellable = isSkuSellableNow(sku);
     const price: ResolvedPriceResult = await resolvePurchasePrice(sku, lookupPaid);
     if (sku === "msg_pack_s" && price.firstTimeApplied) {
       firstTimeOfferAvailable = true;
@@ -181,6 +194,30 @@ export async function buildCatalogForAccount(
       hasRuleUnderReview: intakeState.rulesUnderReviewCount > 0,
     });
 
+    const profileGate = evaluateFilingProfileGate(
+      entity,
+      filingProfile,
+      sku as "risk_audit" | "filing_pack" | "tax_rescue",
+    );
+
+    const effectiveEligible = skuSellable && elig.eligible;
+    const effectiveCheckoutAllowed =
+      skuSellable && elig.checkoutAllowed && profileGate.complete;
+    const effectiveBlockCode = !skuSellable
+      ? "sku_not_sellable"
+      : !elig.checkoutAllowed
+        ? elig.reasonCode
+        : !profileGate.complete
+          ? "filing_profile_incomplete"
+          : undefined;
+    const effectiveBlockDetail = !skuSellable
+      ? `Gói ${cfg.name} hiện chưa mở bán trên môi trường này.`
+      : !elig.checkoutAllowed
+        ? elig.detail
+        : !profileGate.complete
+          ? `Cần hoàn thiện đủ ${profileGate.filledCount}/${profileGate.totalCount} thông tin tờ khai trước khi thanh toán để hồ sơ điền sẵn 100%.`
+          : undefined;
+
     const done = evaluated.gapAnalysis.doneCount;
     const total = evaluated.gapAnalysis.totalCount;
     const intakeGateMessage =
@@ -202,12 +239,13 @@ export async function buildCatalogForAccount(
       bonusMessages: cfg.bonusMessages,
       tagline: cfg.tagline,
       bullets: cfg.bullets,
-      sellable: cfg.sellable,
-      eligible: elig.eligible,
-      checkoutAllowed: elig.checkoutAllowed,
-      blockReasonCode: elig.reasonCode,
-      blockDetail: elig.detail,
+      sellable: skuSellable,
+      eligible: effectiveEligible,
+      checkoutAllowed: effectiveCheckoutAllowed,
+      blockReasonCode: effectiveBlockCode,
+      blockDetail: effectiveBlockDetail,
       intakeGateMessage,
+      profileGate,
       evidenceSummary: {
         entityId: entity.id,
         entityName: entity.customName,
@@ -243,6 +281,7 @@ export interface CheckoutRefusal {
     | "commerce_free_surface"
     | "no_active_entity"
     | "evidence_incomplete"
+    | "filing_profile_incomplete"
     | "unsupported_method"
     | "needs_classification"
     | "needs_business_entity"
@@ -269,10 +308,11 @@ export type CreateCheckoutResult =
 /**
  * Create a PayOS checkout intent via `@anka-ventures/expert-commerce` `runCommerceOperation`.
  * Enforces:
- * - `tax_rescue` -> `403 sku_not_sellable` (zero purchase created)
+ * - Unsellable / feature-gated SKU (e.g. `tax_rescue` when disabled in production) -> `403 sku_not_sellable`
  * - Reader / commerce-free surface -> `403 commerce_free_surface`
  * - Server-side SKU eligibility (`F1.5-08`) -> `422`
- * - Server-side intake-first completeness gate (`F1.5-09`) -> `422 evidence_incomplete` (zero purchase created!)
+ * - Server-side intake-first completeness gate (`F1.5-09`) -> `422 evidence_incomplete`
+ * - Server-side filing profile gate (`C5 / TA-7`) -> `422 filing_profile_incomplete`
  * - Sol R2: Idempotency key strictly scoped to `(account_id, idempotency_key)` with full ownership,
  *   commerce-free, SKU, eligibility, and current evidence completeness verification BEFORE replay!
  */
@@ -323,7 +363,7 @@ export async function createCheckout(
         };
       }
 
-      if (!cfg.sellable) {
+      if (!isSkuSellableNow(request.sku)) {
         return {
           kind: "refused",
           reason: {
@@ -404,6 +444,26 @@ export async function createCheckout(
                 missingSummaryList: evaluated.gapAnalysis.missingSummaryList,
                 done: evaluated.gapAnalysis.doneCount,
                 total: evaluated.gapAnalysis.totalCount,
+              },
+            };
+          }
+
+          const profile = await getEntityFilingProfileAsync(entity);
+          const profileGate = evaluateFilingProfileGate(
+            entity,
+            profile,
+            request.sku as "risk_audit" | "filing_pack" | "tax_rescue",
+          );
+          if (!profileGate.complete) {
+            return {
+              kind: "refused" as const,
+              reason: {
+                code: "filing_profile_incomplete" as const,
+                httpStatus: 422,
+                message: `Cần hoàn thiện đủ thông tin tờ khai (${profileGate.filledCount}/${profileGate.totalCount}) trước khi thanh toán để hồ sơ được điền sẵn 100%.`,
+                missingSummaryList: profileGate.missing,
+                done: profileGate.filledCount,
+                total: profileGate.totalCount,
               },
             };
           }

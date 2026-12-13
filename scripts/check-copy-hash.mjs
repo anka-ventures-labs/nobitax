@@ -62,5 +62,5 @@ if (!versionMatch || !copyPackText.includes(`\`${versionMatch[1]}\``)) {
 }
 
 console.log(
-  `OK: Copy pack v0.5 SHA-256 verified (${actualHash}), notice=${versionMatch[1]}, 14/14 risk labels verbatim.`,
+  `OK: Copy pack v0.6 SHA-256 verified (${actualHash}), notice=${versionMatch[1]}, 14/14 risk labels verbatim.`,
 );

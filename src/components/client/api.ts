@@ -10,6 +10,7 @@ import type {
   TaxEntityRecord,
   VaultDocumentRecord,
 } from "@/lib/db/types";
+import type { VisualWalkthroughSpec } from "@anka-ventures/expert-react";
 import type { CopyLocale } from "@/lib/copy/nobi-copy";
 import type {
   BlurryFieldItem,
@@ -274,6 +275,8 @@ export interface ChatSuccess {
   citations?: ChatCitation[];
   /** Seamless in-bubble action chips (upload, MST lookup, offer, navigate). */
   inlineActions?: InlineActionChipWire[];
+  /** Parametric annotated external-app screen walkthrough (phone/desktop frames). */
+  visualWalkthrough?: VisualWalkthroughSpec | null;
 }
 
 export interface ChatHistoryMessage {
@@ -285,6 +288,7 @@ export interface ChatHistoryMessage {
   createdAt: string;
   citations?: ChatCitation[];
   inlineActions?: InlineActionChipWire[];
+  visualWalkthrough?: VisualWalkthroughSpec | null;
 }
 
 export interface ChatHistoryResponse {
@@ -503,14 +507,45 @@ export const getRiskAudit = (entityId?: string) =>
   request<RiskAuditResponse>("GET", withEntity("/api/risk/audit", entityId));
 
 /* ── evidence checklist ── */
+export interface OverduePeriodWire {
+  periodKey: string;
+  taxYear: number;
+  obligation: "hkd_return" | "pit_finalization";
+  regime: "ke_khai" | "khoan" | "exempt_notice" | "pit_self_finalization";
+  kind: "never_filed" | "filed_understated" | "filed_paid_late";
+  originalFiledDate?: string;
+  declaredRevenueVnd?: number;
+  plannedFilingDate: string;
+  plannedPaymentDate: string;
+  hasMitigatingCircumstances?: boolean;
+  inspectionStatus: "none" | "notice_received" | "decision_announced";
+}
+
 export interface FilingProfileView {
   taxpayerName: string;
+  taxIdKind?: "personal_id12" | "mst10" | "mst13";
   taxCode: string;
   businessAddress: string;
   taxAuthority: string;
+  hkdCategory?:
+    | "distribution"
+    | "services"
+    | "rental_agency"
+    | "production"
+    | "digital_content"
+    | "other";
   sectorLine?: string;
+  resident?: boolean;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankHolderName?: string;
+  filingPeriod?: "year" | "Q1" | "Q2" | "Q3" | "Q4";
+  signPlace?: string;
   plannedFilingDate?: string;
+  plannedPaymentDate?: string;
+  phone?: string;
   delayReason?: string;
+  overduePeriods?: OverduePeriodWire[];
 }
 
 export interface ChecklistView extends RiskEntityHeader {

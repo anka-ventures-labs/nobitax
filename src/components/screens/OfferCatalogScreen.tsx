@@ -58,21 +58,21 @@ const PRODUCTS: readonly ProductPresentation[] = [
     bandLabel: "BỘ HỒ SƠ KHAI THUẾ",
     badge: "Trọn gói",
     title: "Bộ Hồ Sơ Khai & Quyết Toán Thuế",
-    kicker: "Sổ doanh thu Excel điền sẵn 100% có công thức sống + hướng dẫn từng ô eTax Mobile / HTKK + thư tối ưu thuế.",
+    kicker: "Bảng kê Excel điền sẵn 100% có công thức sống + hình minh họa từng màn hình eTax Mobile + nhận định tối ưu thuế.",
     previewSrc: "/samples/filing-pack-preview.png",
     previewAlt: "Ảnh xem trước Bộ Hồ Sơ Khai & Quyết Toán Thuế",
     sampleHref: "/samples/filing-pack-sample.html",
     sampleLabel: "Xem mẫu bộ hồ sơ",
     featured: true,
     bullets: [
-      "Sổ doanh thu S1a/S2a-HKD (.xlsx) chuẩn Thông tư 152/2025 điền sẵn 100%, công thức tự tính",
-      "So sánh % doanh thu vs 15% lợi nhuận & áp dụng giảm 30% TNCN theo NĐ 398/2026",
-      "Bảng nhập từng mã chỉ tiêu [04], [28], [29], [31] trên eTax Mobile + lưu ý tránh sai sót",
+      "Bảng kê doanh thu (định dạng Nobitax, Excel công thức sống) hoặc Bảng tổng hợp TNCN đa nguồn",
+      "So sánh % doanh thu vs lợi nhuận & tính đúng giảm 30% TNCN theo NĐ 398/2026 (không giảm GTGT)",
+      "Bảng đối chiếu từng trường thông tin + hình minh họa từng màn hình eTax Mobile có số liệu của bạn",
     ],
     deliverables: [
-      { name: "Sổ doanh thu Excel công thức sống (.xlsx)", desc: "3 sheet chuẩn TT 152/2025 điền sẵn thông tin hành chính — không để trống" },
-      { name: "Hướng dẫn điền tờ khai 01/CNKD & Thư tối ưu (.html / PDF)", desc: "Đối chiếu từng ô nhập liệu trên eTax Mobile / HTKK + checklist lưu trữ 5 năm" },
-      { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng chỉ tiêu trước khi tự bấm nộp" },
+      { name: "Bảng kê Excel công thức sống (.xlsx) + dữ liệu đối chiếu (.json/.csv)", desc: "Tính đúng theo nhóm ngành nghề thực tế & điền sẵn 100% thông tin hành chính" },
+      { name: "Hướng dẫn trực quan eTax Mobile & Biên bản tự đối chiếu (.html / in PDF)", desc: "Hình minh họa từng màn hình có khung đỏ chỉ chỗ nhập + danh sách lưu trữ hồ sơ" },
+      { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng trường thông tin trước khi bạn tự bấm nộp" },
     ],
   },
   {
@@ -80,20 +80,20 @@ const PRODUCTS: readonly ProductPresentation[] = [
     bandLabel: "GỠ RỐI & GIẢI TRÌNH",
     badge: "Chuyên sâu",
     title: "Hồ Sơ Gỡ Rối & Giải Trình Thuế",
-    kicker: "Đối soát tồn đọng nhiều năm, tính tiền chậm nộp 0,03%/ngày, trình tự 01/KHBS & Công văn giải trình điền sẵn.",
+    kicker: "Đối soát tồn đọng 2025–2026 theo từng kỳ, tính tiền chậm nộp 0,03%/ngày loại trừ ngày nộp & văn bản giải trình điền sẵn.",
     previewSrc: "/samples/filing-pack-preview.png",
     previewAlt: "Ảnh xem trước Hồ Sơ Gỡ Rối & Giải Trình Thuế",
     sampleHref: "/samples/tax-rescue-sample.html",
     sampleLabel: "Xem mẫu hồ sơ gỡ rối",
     bullets: [
-      "File Excel đối soát nhiều năm (2024–2026) có công thức sống tính thuế & tiền chậm nộp 0,03%/ngày",
-      "Trình tự nộp tờ khai bổ sung 01/KHBS trên HTKK & thuedientu.gdt.gov.vn từ kỳ cũ nhất",
-      "Công văn giải trình điền sẵn thông tin + bộ câu hỏi chuẩn bị khi cán bộ thuế liên hệ",
+      "Bảng Excel đối soát 2025–2026 công thức sống — tự tính lại tiền chậm nộp khi đổi ngày nộp tiền",
+      "Phân loại đúng thủ tục từng kỳ (nộp lần đầu quá hạn, điều chỉnh HKD theo kỳ hoặc khai bổ sung)",
+      "Dự thảo văn bản giải trình điền sẵn có ô ký tên + bộ câu hỏi chuẩn bị khi cơ quan thuế liên hệ",
     ],
     deliverables: [
-      { name: "Bảng Excel đối soát tồn đọng nhiều năm (.xlsx)", desc: "Công thức sống tính chênh lệch thuế, tiền chậm nộp 0,03%/ngày & khung phạt cá nhân 50%" },
-      { name: "Hồ sơ giải trình & Công văn điền sẵn (.html / bản in PDF)", desc: "Bản dự thảo Công văn giải trình sẵn sàng rà soát, in & ký + bộ Q&A chuẩn bị làm việc" },
-      { name: "Lịch xử lý (.ics) + 50 tin nhắn hỏi Nobi", desc: "Đồng hành xử lý từng bước khai bổ sung" },
+      { name: "Bảng Excel đối soát nhiều kỳ (.xlsx)", desc: "Công thức sống tính thuế chênh lệch, số ngày tính lãi loại trừ ngày nộp & khung phạt cá nhân 50%" },
+      { name: "Hồ sơ giải trình, hướng dẫn màn hình & Văn bản điền sẵn (.html / in PDF)", desc: "Bản dự thảo văn bản giải trình tách riêng trang để rà soát, in & ký + bộ Q&A chuẩn bị" },
+      { name: "Lịch xử lý (.ics) + 50 tin nhắn hỏi Nobi", desc: "Đồng hành xử lý từng kỳ từ cũ nhất đến mới nhất" },
     ],
   },
 ];
@@ -256,8 +256,10 @@ export function OfferCatalogScreen() {
                 {pres.sku === "filing_pack" || pres.sku === "tax_rescue" ? (
                   <FilingProfileForm
                     entityId={activeEntity.id}
+                    entityType={activeEntity.entityType}
                     defaultName={activeEntity.customName}
                     showDelayReason={pres.sku === "tax_rescue"}
+                    onSaved={() => void load()}
                   />
                 ) : null}
               </div>
