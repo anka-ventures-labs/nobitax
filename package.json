@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build:packages": "tsc packages/tax-engine/src/index.ts --outDir packages/tax-engine/dist --rootDir packages/tax-engine/src --declaration --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck --esModuleInterop && tsc packages/legal-core/src/index.ts --outDir packages/legal-core/dist --rootDir packages/legal-core/src --declaration --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck --esModuleInterop",
+    "build:packages": "node scripts/build-packages.mjs",
     "build": "npm run build:packages && next build",
     "start": "next start",
     "lint": "eslint src tests --max-warnings=0",
