@@ -119,8 +119,8 @@ export function ChatScreen() {
     void getChatHistory(activeEntity.id)
       .then((res) => {
         if (cancelled) return;
-        setItems(
-          res.messages.map((m) => ({
+        setItems((prev) => {
+          const hydrated: ChatItem[] = res.messages.map((m) => ({
             id: m.id,
             role: m.role,
             text: m.text,
@@ -128,8 +128,17 @@ export function ChatScreen() {
             inlineActions: m.inlineActions,
             visualWalkthrough: m.visualWalkthrough ?? null,
             state: "done" as const,
-          })),
-        );
+          }));
+          if (switched) return hydrated;
+          // Preserve any in-flight optimistic turn if history hydration finishes mid-send!
+          const hasPending = prev.some((it) => it.state === "pending");
+          if (hasPending) {
+            const hydratedIds = new Set(hydrated.map((h) => h.id));
+            const inflight = prev.filter((it) => !hydratedIds.has(it.id));
+            return [...hydrated, ...inflight];
+          }
+          return hydrated;
+        });
       })
       .catch(() => {
         if (!cancelled && switched) setItems([]);
@@ -362,22 +371,24 @@ export function ChatScreen() {
       setPending(true);
       try {
         const res = await sendChat({ message: text, requestKey, locale: "vi" });
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === assistantId
-              ? {
-                  ...it,
-                  text: res.text,
-                  state: "done",
-                  pills: res.statusPills,
-                  citations: res.citations,
-                  inlineActions: res.inlineActions,
-                  visualWalkthrough: res.visualWalkthrough ?? null,
-                  retrying: false,
-                }
-              : it,
-          ),
-        );
+        setItems((prev) => {
+          const updatedItem: ChatItem = {
+            id: assistantId,
+            role: "assistant",
+            text: res.text,
+            requestKey,
+            state: "done",
+            pills: res.statusPills,
+            citations: res.citations,
+            inlineActions: res.inlineActions,
+            visualWalkthrough: res.visualWalkthrough ?? null,
+            retrying: false,
+          };
+          const exists = prev.some((it) => it.id === assistantId);
+          return exists
+            ? prev.map((it) => (it.id === assistantId ? { ...it, ...updatedItem } : it))
+            : [...prev, { id: `u_${requestKey}`, role: "user", text }, updatedItem];
+        });
       } catch (err) {
         const api = err instanceof ApiError ? err : null;
         const refusal: Refusal | null =
