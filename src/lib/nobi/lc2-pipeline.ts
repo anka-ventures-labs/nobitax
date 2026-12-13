@@ -913,7 +913,8 @@ export async function runLc2WriterPipeline(
               ...result,
               _claim_tokens_to_embed: result.claims.map((c) => ({
                 token: `{{claim:${c.claimId}}}`,
-                kind: c.kind,
+                field: c.field,
+                labelVi: c.labelVi,
               })),
             }
           : result;
@@ -1033,6 +1034,9 @@ export async function runLc2RepairWriter(params: {
   const offlineForced = process.env.NOBITAX_OFFLINE_MODE === "1";
 
   const claimTokens = params.claims.map((c) => `{{claim:${c.claimId}}}`);
+  const claimTokenGuide = params.claims.map(
+    (c) => `{{claim:${c.claimId}}} (${c.labelVi})`,
+  );
   if (!apiKey || offlineForced) {
     if (claimTokens.length > 0) {
       return `Theo dữ liệu kiểm tra cho hồ sơ đang xét: ${claimTokens.join("; ")}. Bạn có thể tải thêm chứng từ trong Kho hồ sơ để Nobi kiểm tra sâu hơn nhé.`;
@@ -1062,7 +1066,7 @@ export async function runLc2RepairWriter(params: {
         role: "user",
         content: [
           `Violations to fix: ${params.instruction}`,
-          `Allowed claim tokens: ${claimTokens.length > 0 ? claimTokens.join(", ") : "(none — do not include any numbers, dates, percentages, or legal citations)"}`,
+          `Allowed claim tokens: ${claimTokenGuide.length > 0 ? claimTokenGuide.join(", ") : "(none — do not include any numbers, dates, percentages, or legal citations)"}`,
           `Previous draft:\n${params.previousText}`,
         ].join("\n\n"),
       },
