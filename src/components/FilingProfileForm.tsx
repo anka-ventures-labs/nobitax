@@ -202,7 +202,7 @@ export function FilingProfileForm({
     <form
       id="ho-so-hanh-chinh"
       onSubmit={(e) => void handleSave(e)}
-      className="rounded-2xl p-4"
+      className="min-w-0 overflow-hidden rounded-2xl p-4"
       style={{ background: "var(--surf2)", border: "1px solid var(--line)" }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -215,7 +215,7 @@ export function FilingProfileForm({
         Điền một lần cho hồ sơ này để Nobi tính đúng thuế suất ngành nghề và xuất sẵn bảng đối chiếu không còn ô trống.
       </p>
 
-      <div className="grid gap-2.5">
+      <div className="grid min-w-0 gap-2.5 [&>*]:min-w-0">
         <div>
           <label className="nx-lbl">Số định danh cá nhân (12 số) hoặc MST (10 / 13 số)</label>
           <div className="mt-1 flex items-center gap-2">
@@ -260,7 +260,7 @@ export function FilingProfileForm({
           />
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
           <div>
             <label className="nx-lbl">Địa chỉ kinh doanh / cư trú</label>
             <input
@@ -284,11 +284,11 @@ export function FilingProfileForm({
         </div>
 
         {entityType === "hkd" ? (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
             <div>
               <label className="nx-lbl">Nhóm ngành nghề chính (tính thuế suất)</label>
               <select
-                className="nx-inp mt-1"
+                className="nx-inp mt-1 w-full max-w-full min-w-0 truncate"
                 value={hkdCategory}
                 onChange={(e) =>
                   setHkdCategory(e.target.value as NonNullable<FilingProfileView["hkdCategory"]>)
@@ -304,7 +304,7 @@ export function FilingProfileForm({
             <div>
               <label className="nx-lbl">Tình trạng cư trú thuế tại Việt Nam</label>
               <select
-                className="nx-inp mt-1"
+                className="nx-inp mt-1 w-full max-w-full min-w-0 truncate"
                 value={resident ? "yes" : "no"}
                 onChange={(e) => setResident(e.target.value === "yes")}
               >
@@ -315,7 +315,7 @@ export function FilingProfileForm({
           </div>
         ) : null}
 
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
           <div>
             <label className="nx-lbl">Ngân hàng (tùy chọn)</label>
             <input
@@ -342,7 +342,7 @@ export function FilingProfileForm({
             style={{ background: "var(--surf)", border: "1px solid var(--line)" }}
           >
             <b style={{ fontSize: 13 }}>Thông tin kỳ tồn đọng (2025–2026)</b>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
               <div>
                 <label className="nx-lbl">Kỳ cần xử lý</label>
                 <select
@@ -372,7 +372,7 @@ export function FilingProfileForm({
                 </select>
               </div>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 [&>*]:min-w-0">
               <div>
                 <label className="nx-lbl">Ngày dự kiến nộp tiền</label>
                 <input
