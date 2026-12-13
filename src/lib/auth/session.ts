@@ -135,7 +135,11 @@ export async function logoutSession(
 
 export function buildSessionCookieHeader(rawToken: string): string {
   const maxAge = Math.floor(DEFAULT_SESSION_TTL_MS / 1000);
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().toLowerCase();
+  const isHttpDev =
+    process.env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
+  const secure =
+    process.env.NODE_ENV === "production" && !isHttpDev ? "; Secure" : "";
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
