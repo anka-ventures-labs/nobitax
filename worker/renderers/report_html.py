@@ -431,6 +431,8 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
         if rid in DISABLED_RULE_IDS or rid not in dict(RISK_CATEGORIES):
             continue
         sev = str(raw.get("severity") or "insufficient_evidence").strip().lower()
+        if sev == "amber":
+            sev = "yellow"
         if sev not in VALID_SEVERITIES:
             sev = "insufficient_evidence"
         # Enforce invariant: stale legal data or incomplete evidence prevents green rows
@@ -538,7 +540,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
             "Các con số dưới đây là <strong>ước tính tham khảo</strong> tính đến ngày "
             f"{_esc(as_of_date)}; mức phạt thực tế do cơ quan thuế quyết định căn cứ tình tiết tăng nặng/giảm nhẹ."
             "</p>"
-            "<table><thead><tr>"
+            '<div style="overflow-x:auto"><table><thead><tr>'
             "<th>Nghĩa vụ / Tờ khai</th><th>Hạn nộp</th><th class='num'>Số ngày chậm</th>"
             "<th class='num'>Tiền thuế chậm</th><th class='num'>Lãi 0,03%/ngày</th>"
             "<th class='num'>Khung phạt cá nhân</th><th>Căn cứ pháp lý</th>"
@@ -549,7 +551,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
             f"<td class='num'>{_fmt_vnd(total_interest)}</td>"
             f"<td class='num'>{_fmt_vnd(total_min)} – {_fmt_vnd(total_max)}</td>"
             "<td>Ước tính</td>"
-            "</tr></tbody></table></div>"
+            "</tr></tbody></table></div></div>"
         )
 
     # Explicit "Phạm vi chưa kiểm tra" box (always present!)
