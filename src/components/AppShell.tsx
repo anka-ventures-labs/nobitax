@@ -16,6 +16,7 @@ import { EntityOnboarding } from "./EntityOnboarding";
 import { EntityPill } from "./EntityPill";
 import { GlassesMark } from "./GlassesMark";
 import { Icon } from "./Icon";
+import { ReferralModal } from "./ReferralModal";
 import { ShellContext, type ShellContextValue } from "./ShellContext";
 import {
   activateEntity,
@@ -59,6 +60,7 @@ export function AppShell({
   const [helpOpen, setHelpOpen] = useState(false);
   const [entityMenuOpen, setEntityMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [referralOpen, setReferralOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [dark, setDark] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
@@ -186,6 +188,11 @@ export function AppShell({
       (guard === "session" || (session?.consent.baselineGranted && activeEntity)));
 
   const showChrome = status === "ready" && session;
+  const isAccountPage =
+    Boolean(pathname?.startsWith("/profile")) ||
+    Boolean(pathname?.startsWith("/nap-tin-nhan")) ||
+    Boolean(pathname?.startsWith("/chinh-sach")) ||
+    Boolean(pathname?.startsWith("/atum"));
 
   return (
     <ShellContext.Provider value={ctx}>
@@ -213,7 +220,7 @@ export function AppShell({
               </Link>
             )}
 
-            {showChrome && activeEntity && guard !== "none" ? (
+            {showChrome && activeEntity && guard !== "none" && !isAccountPage ? (
               <EntityPill />
             ) : (
               <Link href={showChrome ? "/chat" : "/"} className="nx-brand nx-glass">
@@ -350,16 +357,18 @@ export function AppShell({
                     Nạp tin nhắn
                   </Link>
                 ) : null}
-                <Link
-                  href="/profile"
-                  className={`nx-md-it mt-1${pathname?.startsWith("/profile") ? " on" : ""}`}
+                <button
+                  type="button"
+                  className="nx-btn nx-btn-o block sm mt-2"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setReferralOpen(true);
+                  }}
                 >
-                  <span className="nx-md-ic">
-                    <Icon name="user" size="sm" />
-                  </span>
-                  <b>Tài khoản</b>
-                </Link>
-                <p className="nx-cap mt-2 text-center" style={{ color: "var(--tx3)" }}>
+                  <Icon name="users" size="sm" />
+                  Mời bạn bè
+                </button>
+                <p className="nx-cap mt-3 text-center" style={{ color: "var(--tx3)" }}>
                   Nobitax · Atum Platform
                 </p>
               </div>
@@ -395,6 +404,8 @@ export function AppShell({
             />
           ) : null}
         </Dialog>
+
+        <ReferralModal open={referralOpen} onClose={() => setReferralOpen(false)} />
 
         {toastMsg ? (
           <div className="nx-toast" role="status">

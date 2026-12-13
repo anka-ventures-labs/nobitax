@@ -74,6 +74,28 @@ export function EntityReadinessRing({
 
   if (!view) return null;
 
+  const resolvedType = (entityType ?? view.entityType ?? "hkd") as EntityType;
+  if (resolvedType === "sme" || view.totalCount === 0) {
+    return (
+      <section
+        className={compact ? "rounded-xl p-3" : "nx-card"}
+        style={
+          compact
+            ? { border: "1px solid var(--line)", background: "var(--surf2)" }
+            : undefined
+        }
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="nx-bdg navy shrink-0">Tra cứu luật (v1)</span>
+          <span className="nx-cap truncate">{entityName ?? view.entityName}</span>
+        </div>
+        <p className="nx-cap mt-1.5">
+          Hồ sơ doanh nghiệp nhỏ hỗ trợ hỏi đáp &amp; tra cứu quy định thuế 2026 ngay trong chat.
+        </p>
+      </section>
+    );
+  }
+
   const total = Math.max(1, view.totalCount);
   const pct = Math.min(100, Math.round((view.doneCount / total) * 100));
   const r = 22;
@@ -82,7 +104,6 @@ export function EntityReadinessRing({
   const missingCells = view.cells.filter(
     (c) => c.state !== "matched" && c.state !== "zero_declared",
   );
-  const resolvedType = (entityType ?? view.entityType ?? "hkd") as EntityType;
   const optionals = OPTIONAL_ITEMS_BY_TYPE[resolvedType] ?? [];
 
   return (

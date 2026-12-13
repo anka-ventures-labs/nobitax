@@ -4,26 +4,26 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageColumn } from "../AppShell";
-import { EntityReadinessRing } from "../EntityReadinessRing";
 import { Icon } from "../Icon";
+import { ReferralModal } from "../ReferralModal";
 import { useShell } from "../ShellContext";
 import { getCatalog, logout, type CatalogView } from "../client/api";
 import { DRAFT_UI } from "../copy/ui-copy";
-import { entityTypeBadge, initials } from "../format";
+import { ENTITY_ICON, entityTypeBadge, initials } from "../format";
 import { POLICY_PAGES } from "../policies";
 
 const THEME_KEY = "nobitax.chat-theme";
 
 /**
- * `/profile` — Account management page (Moon `/profile` parity):
- * account details, active entities shortcut, message balance + Nạp tin nhắn,
- * Atum channel link, chat theme toggle, privacy rights, legal policies, and sign-out.
+ * `/profile` — Clean Account Management page (account-level only; tax entities live inside
+ * the account and show per-entity readiness in `/kho-ho-so`).
  */
 export function ProfileScreen() {
   const router = useRouter();
-  const { session, entities, activeEntity, refresh } = useShell();
+  const { session, entities, switchEntity, openAddEntity, refresh } = useShell();
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
   const [darkChat, setDarkChat] = useState(false);
+  const [referralOpen, setReferralOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -31,10 +31,10 @@ export function ProfileScreen() {
     } catch {
       setDarkChat(false);
     }
-    getCatalog(activeEntity?.id)
+    getCatalog()
       .then(setCatalog)
       .catch(() => setCatalog(null));
-  }, [activeEntity?.id]);
+  }, []);
 
   function toggleDarkChat() {
     const next = !darkChat;
@@ -59,15 +59,23 @@ export function ProfileScreen() {
 
   return (
     <PageColumn>
-      <div className="mb-4 flex items-center gap-3.5">
-        <span
-          className="nx-md-av flex-none"
-          style={{ width: 48, height: 48, fontSize: 18 }}
+      {/* Left-aligned Account Header (no sidebar margin-left:auto bleed!) */}
+      <div className="mb-5 flex items-center gap-3.5">
+        <div
+          className="grid flex-none place-items-center font-semibold"
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: "50%",
+            background: "var(--nobitax-navy)",
+            color: "#fff",
+            fontSize: 19,
+          }}
           aria-hidden
         >
           {initials(session.account.displayName)}
-        </span>
-        <div className="min-w-0">
+        </div>
+        <div className="min-w-0 flex-1">
           <h1 className="nx-h1 truncate" style={{ fontSize: 22 }}>
             {session.account.displayName}
           </h1>
@@ -75,59 +83,106 @@ export function ProfileScreen() {
         </div>
       </div>
 
-      {/* Active entity data readiness progress ring (Moon profile completion parity) */}
-      {activeEntity ? (
-        <EntityReadinessRing
-          entityId={activeEntity.id}
-          entityType={activeEntity.entityType}
-          entityName={activeEntity.customName}
-        />
-      ) : null}
-
-      {/* Entities summary */}
-      <section className="nx-card">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="nx-h3">Hồ sơ thuế của bạn</div>
-            <p className="nx-cap mt-0.5">
-              {activeEntity
-                ? `Đang xét: ${activeEntity.customName} · ${entityTypeBadge(activeEntity.entityType)} (${entities.length} hồ sơ)`
-                : `${entities.length} hồ sơ đã tạo`}
-            </p>
+      {/* Tax entities owned by this account */}
+      <section className="nx-card" style={{ marginTop: 0 }}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="nx-h3">Hồ sơ thuế trong tài khoản</h2>
+            <p className="nx-cap mt-0.5">Mỗi hồ sơ có ngữ cảnh trò chuyện &amp; tiến độ chứng từ riêng</p>
           </div>
-          <Link href="/kho-ho-so" className="nx-btn nx-btn-o sm">
-            Kho hồ sơ
-          </Link>
+          <button
+            type="button"
+            className="nx-btn nx-btn-o sm shrink-0 whitespace-nowrap"
+            onClick={openAddEntity}
+          >
+            <Icon name="plus" size="sm" />
+            Thêm hồ sơ
+          </button>
+        </div>
+
+        <div className="grid gap-2">
+          {entities.map((ent) => (
+            <button
+              key={ent.id}
+              type="button"
+              onClick={async () => {
+                await switchEntity(ent.id);
+                router.push("/kho-ho-so");
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left"
+              style={{
+                background: "var(--surf2)",
+                border: ent.isActive ? "1.5px solid var(--nobitax-navy)" : "1px solid var(--line)",
+                cursor: "pointer",
+              }}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Icon name={ENTITY_ICON[ent.entityType]} size="sm" />
+                <span className="min-w-0">
+                  <b className="block truncate" style={{ fontSize: 14, color: "var(--tx)" }}>
+                    {ent.customName}
+                  </b>
+                  <span className="nx-cap block truncate">
+                    {entityTypeBadge(ent.entityType)} · Kỳ {ent.taxYear}
+                  </span>
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                {ent.isActive ? <span className="nx-bdg ok">Đang xét</span> : null}
+                <Icon name="chev-right" size="sm" />
+              </span>
+            </button>
+          ))}
         </div>
       </section>
 
-      {/* Message balance & top-up (hidden on commerce-free Atum reader) */}
+      {/* Account-level balance & referral */}
       {!commerceFree ? (
         <section className="nx-card">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="nx-h3">Tin nhắn với Nobi</div>
+            <div className="min-w-0 flex-1">
+              <h2 className="nx-h3">Tin nhắn với Nobi</h2>
               <p className="nx-cap mt-0.5 tabular-nums">
-                {balance > 0 ? `Còn ${balance} tin nhắn trả phí` : "Nạp tin nhắn hoặc chọn gói hồ sơ để tiếp tục trò chuyện"}
+                {balance > 0 ? `Còn ${balance} tin nhắn trả phí` : "Chưa có gói tin nhắn trả phí"}
               </p>
             </div>
-            <Link href="/nap-tin-nhan" className="nx-btn nx-btn-p sm">
-              <Icon name="chat" size="sm" />
+            <Link
+              href="/nap-tin-nhan"
+              className="nx-btn nx-btn-p sm shrink-0 whitespace-nowrap"
+            >
               Nạp tin nhắn
             </Link>
+          </div>
+          <div
+            className="mt-3 flex items-center justify-between gap-3 pt-3"
+            style={{ borderTop: "1px solid var(--line)" }}
+          >
+            <div className="min-w-0 flex-1">
+              <b style={{ fontSize: 14 }}>Mời bạn bè</b>
+              <p className="nx-cap mt-0.5">Nhận 3 tin nhắn thưởng cho mỗi bạn bè đăng ký</p>
+            </div>
+            <button
+              type="button"
+              className="nx-btn nx-btn-o sm shrink-0 whitespace-nowrap"
+              onClick={() => setReferralOpen(true)}
+            >
+              Lấy link mời
+            </button>
           </div>
         </section>
       ) : null}
 
-      {/* Connected channels */}
+      {/* Connected channel */}
       <section className="nx-card">
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="nx-h3">Kết nối Atum</div>
-            <p className="nx-cap mt-0.5">Đồng bộ trò chuyện Nobi giữa web và ứng dụng Atum</p>
+          <div className="min-w-0 flex-1">
+            <h2 className="nx-h3">Kết nối Atum</h2>
+            <p className="nx-cap mt-0.5">Đồng bộ trò chuyện giữa web và ứng dụng Atum</p>
           </div>
-          <Link href="/atum/lien-ket" className="nx-btn nx-btn-o sm">
-            <Icon name="link" size="sm" />
+          <Link
+            href="/atum/lien-ket"
+            className="nx-btn nx-btn-o sm shrink-0 whitespace-nowrap"
+          >
             Quản lý
           </Link>
         </div>
@@ -135,7 +190,7 @@ export function ProfileScreen() {
 
       {/* Preferences & Privacy */}
       <section className="nx-card">
-        <div className="nx-h3 mb-2">Tùy chọn &amp; Quyền riêng tư</div>
+        <h2 className="nx-h3 mb-2">Tùy chọn &amp; Quyền riêng tư</h2>
         <label className="nx-sw">
           <span className="flex items-center gap-2" style={{ fontSize: 14 }}>
             <Icon name={darkChat ? "moon" : "sun"} size="sm" />
@@ -146,7 +201,7 @@ export function ProfileScreen() {
         <div style={{ borderTop: "1px solid var(--line)", marginTop: 8, paddingTop: 10 }}>
           <Link
             href="/profile/privacy"
-            className="flex items-center justify-between py-1.5"
+            className="flex items-center justify-between gap-2 py-1"
             style={{ color: "var(--tx)", textDecoration: "none", fontSize: 14, fontWeight: 600 }}
           >
             <span className="flex items-center gap-2">
@@ -160,13 +215,13 @@ export function ProfileScreen() {
 
       {/* Policies */}
       <section className="nx-card">
-        <div className="nx-h3 mb-2">Chính sách &amp; Điều khoản</div>
+        <h2 className="nx-h3 mb-2">Chính sách &amp; Điều khoản</h2>
         <div className="grid gap-1">
           {POLICY_PAGES.map((p) => (
             <Link
               key={p.slug}
               href={`/chinh-sach/${p.slug}`}
-              className="flex items-center justify-between py-1.5"
+              className="flex items-center justify-between gap-2 py-1.5"
               style={{ color: "var(--tx2)", textDecoration: "none", fontSize: 14 }}
             >
               <span>{p.title}</span>
@@ -180,6 +235,8 @@ export function ProfileScreen() {
         <Icon name="logout" size="sm" />
         {DRAFT_UI.signOut}
       </button>
+
+      <ReferralModal open={referralOpen} onClose={() => setReferralOpen(false)} />
     </PageColumn>
   );
 }

@@ -22,6 +22,14 @@ export function EntryFlow() {
   useEffect(() => {
     const claim = readQueryParam("claim") ?? readQueryParam("claimToken");
     setAtumHref(claim ? `/atum/lien-ket?claim=${encodeURIComponent(claim)}` : null);
+    const ref = readQueryParam("ref");
+    if (ref && typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem("nobitax.pending-ref", ref.trim().toUpperCase());
+      } catch {
+        /* ignore storage errors */
+      }
+    }
   }, []);
 
   const consentOk = Boolean(session?.consent.baselineGranted);
@@ -35,6 +43,29 @@ export function EntryFlow() {
           : entities.length === 0
             ? "onboarding"
             : "ready";
+
+  // Claim pending referral code once the invited user has finished onboarding
+  useEffect(() => {
+    if (stage !== "ready" || typeof window === "undefined") return;
+    let pendingRef: string | null = null;
+    try {
+      pendingRef = window.sessionStorage.getItem("nobitax.pending-ref");
+    } catch {
+      pendingRef = null;
+    }
+    if (!pendingRef) return;
+    try {
+      window.sessionStorage.removeItem("nobitax.pending-ref");
+    } catch {
+      /* ignore */
+    }
+    void fetch("/api/referral", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: pendingRef }),
+    }).catch(() => {});
+  }, [stage]);
 
   // Always land at the top of the screen on mobile when advancing signin -> consent -> onboarding
   // (iOS Safari/Chrome otherwise keep the previous scroll offset after keyboard dismissal).
