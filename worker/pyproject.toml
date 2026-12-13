@@ -1,0 +1,23 @@
+[project]
+name = "nobitax-jobs"
+version = "0.1.0"
+description = "Nobitax Python worker for artifact rendering (S1a/S2a-HKD xlsx, HTML/PDF reports, ICS), local OCR/PII redaction, and official-portal legal watchlist checks."
+requires-python = ">=3.11"
+dependencies = [
+    "openpyxl>=3.1.5",
+    "starlette>=0.41.0",
+    "uvicorn>=0.32.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.3.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
