@@ -13,7 +13,15 @@ import { MstLookupSheet } from "../MstLookupSheet";
 import { PayosSheet } from "../PayosSheet";
 import { ReplyText } from "../ReplyText";
 import { useShell } from "../ShellContext";
-import { ApiError, getCatalog, sendChat, type CatalogItemView, type CatalogView, type ChatCitation } from "../client/api";
+import {
+  ApiError,
+  getCatalog,
+  getChatHistory,
+  sendChat,
+  type CatalogItemView,
+  type CatalogView,
+  type ChatCitation,
+} from "../client/api";
 import { readQueryParam } from "../client/hooks";
 import { DRAFT_UI, fill } from "../copy/ui-copy";
 import { formatVnd, newRequestKey } from "../format";
@@ -64,13 +72,37 @@ export function ChatScreen() {
   const epochRef = useRef(entityEpoch);
   const commerceFree = Boolean(session?.session.commerceFree);
 
-  // Entity switch → fresh thread (the server already started a fresh conversation context).
+  // Hydrate persisted PostgreSQL chat history for the active entity on mount & on entity switch.
   useEffect(() => {
-    if (epochRef.current === entityEpoch) return;
-    epochRef.current = entityEpoch;
-    setItems([]);
-    setPending(false);
-    setSwitchNote(activeEntity ? fill(DRAFT_UI.entitySwitched, { name: activeEntity.customName }) : null);
+    const switched = epochRef.current !== entityEpoch;
+    if (switched) {
+      epochRef.current = entityEpoch;
+      setPending(false);
+      setSwitchNote(activeEntity ? fill(DRAFT_UI.entitySwitched, { name: activeEntity.customName }) : null);
+    }
+    if (!activeEntity?.id) {
+      setItems([]);
+      return;
+    }
+    let cancelled = false;
+    void getChatHistory(activeEntity.id)
+      .then((res) => {
+        if (cancelled) return;
+        setItems(
+          res.messages.map((m) => ({
+            id: m.id,
+            role: m.role,
+            text: m.text,
+            state: "done" as const,
+          })),
+        );
+      })
+      .catch(() => {
+        if (!cancelled && switched) setItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [entityEpoch, activeEntity]);
 
   // Deep links from other screens prefill (never auto-send — a turn may consume a starter message).

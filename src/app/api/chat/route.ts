@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
+import { requireBaselineConsent } from "@/lib/consent/service";
+import { formatScopeKey, getRepository } from "@/lib/db";
 import { executePrivateVerifiedTurn } from "@/lib/turn/executor";
 
 const ChatRequestSchema = z.object({
@@ -9,6 +11,65 @@ const ChatRequestSchema = z.object({
   requestKey: z.string().min(1).max(160).optional(),
   locale: z.enum(["vi", "en"]).optional(),
 });
+
+/**
+ * Web Chat GET route: restores persisted PostgreSQL `turn_messages` strictly for
+ * the authenticated account's active entity & current revision `scopeKey`.
+ */
+export async function GET(request: Request) {
+  const auth = await resolveAuthenticatedSession(request);
+  if (!auth) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  const repo = getRepository();
+  try {
+    await requireBaselineConsent(auth.account.id, () => true, undefined, repo);
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "consent_required", messages: [] },
+      { status: 403 },
+    );
+  }
+
+  const url = new URL(request.url);
+  const requestedEntityId = url.searchParams.get("entityId");
+  const entity = requestedEntityId
+    ? await repo.findTaxEntityById(auth.account.id, requestedEntityId)
+    : await repo.getActiveTaxEntity(auth.account.id);
+
+  if (!entity) {
+    return NextResponse.json({
+      ok: true,
+      entityId: null,
+      scopeKey: null,
+      messages: [],
+    });
+  }
+
+  const scopeKey = formatScopeKey({
+    accountId: auth.account.id,
+    taxpayerKey: entity.taxpayerKey,
+    entityId: entity.id,
+    taxPeriod: String(entity.taxYear),
+    revision: entity.entityRevision,
+  });
+
+  const rows = await repo.listTurnMessagesByScope(scopeKey);
+  return NextResponse.json({
+    ok: true,
+    entityId: entity.id,
+    scopeKey,
+    messages: rows.map((m) => ({
+      id: m.id,
+      turnId: m.turnId,
+      role: m.role,
+      text: m.content,
+      locale: m.locale,
+      createdAt: m.createdAt,
+    })),
+  });
+}
 
 /**
  * Web Chat POST route: strictly completion-only (I1.2-1).

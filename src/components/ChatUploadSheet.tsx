@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { UPLOAD_ERROR_COPY } from "@/lib/copy/nobi-copy";
 import { Dialog } from "./Dialog";
+import { EntityReadinessRing } from "./EntityReadinessRing";
 import { Icon } from "./Icon";
 import { ScopedDocConsent } from "./ScopedDocConsent";
 import { useShell } from "./ShellContext";
@@ -174,6 +175,15 @@ export function ChatUploadSheet({
         <ScopedDocConsent onGranted={() => setGranted(true)} />
       ) : (
         <div className="grid gap-3.5">
+          {activeEntity ? (
+            <EntityReadinessRing
+              entityId={activeEntity.id}
+              entityType={activeEntity.entityType}
+              entityName={activeEntity.customName}
+              compact
+            />
+          ) : null}
+
           <p className="nx-sub" style={{ fontSize: 14 }}>
             Gửi sao kê ngân hàng, file xuất bán hàng (MISA, Shopee, TikTok), hóa đơn XML hoặc ảnh chụp ngay tại đây — Nobi tự đọc, lọc dữ liệu nhạy cảm và kiểm tra ngay trong cuộc trò chuyện.
           </p>

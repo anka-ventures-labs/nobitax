@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageColumn } from "../AppShell";
+import { EntityReadinessRing } from "../EntityReadinessRing";
 import { Icon } from "../Icon";
 import { useShell } from "../ShellContext";
 import { getCatalog, logout, type CatalogView } from "../client/api";
@@ -73,6 +74,15 @@ export function ProfileScreen() {
           <p className="nx-cap truncate">{session.account.email}</p>
         </div>
       </div>
+
+      {/* Active entity data readiness progress ring (Moon profile completion parity) */}
+      {activeEntity ? (
+        <EntityReadinessRing
+          entityId={activeEntity.id}
+          entityType={activeEntity.entityType}
+          entityName={activeEntity.customName}
+        />
+      ) : null}
 
       {/* Entities summary */}
       <section className="nx-card">

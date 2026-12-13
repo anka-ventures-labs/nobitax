@@ -47,3 +47,5 @@
   - Rebuilt sidebar in `AppShell.tsx` to match Moon's exact hierarchy (`Chủ đạo`: Chat, Kho hồ sơ; `Tính năng`: Gói hồ sơ, Kiểm tra rủi ro, Chứng từ; Footer: `Nạp tin nhắn` → `/nap-tin-nhan` + clickable header avatar → `/profile`).
   - Added `/profile` (`ProfileScreen.tsx`) account management page and `/nap-tin-nhan` (`TopUpScreen.tsx`) top-up page.
   - Enforced Moon `unlockGateActive` separation on server & UI (`msg_pack_unlock_mini` 20-msg 70k is one-time-only for first-time users and NEVER appears next to `msg_pack_s` 40-msg 70k first-topup discount) and upgraded `/chat` out-of-messages gate to Moon's 2-card side-by-side layout (Message Pack + `Rà Soát Rủi Ro 14 Hạng Mục` with inline `PayosSheet`).
+  - Added `GET /api/chat` + client hydration in `ChatScreen.tsx` so PostgreSQL `turn_messages` persist cleanly across page navigation and reloads per active entity `scopeKey`.
+  - Added `EntityReadinessRing.tsx` (Moon-style circular SVG progress ring showing live Required vs Optional data checklist per entity type) inside `ChatUploadSheet`, `/profile`, and `/kho-ho-so`.

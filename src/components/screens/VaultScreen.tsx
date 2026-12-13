@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CHAT_COPY, ENTITY_COPY } from "@/lib/copy/nobi-copy";
 import { PageColumn } from "../AppShell";
+import { EntityReadinessRing } from "../EntityReadinessRing";
 import { Icon } from "../Icon";
 import { useShell } from "../ShellContext";
 import { ApiError, listDeliverables, type DeliverableRunRecord } from "../client/api";
@@ -67,6 +68,16 @@ export function VaultScreen() {
       <div className="mb-4">
         <h1 className="nx-h1">{DRAFT_UI.vaultTitle}</h1>
       </div>
+
+      {activeEntity ? (
+        <div className="mb-4">
+          <EntityReadinessRing
+            entityId={activeEntity.id}
+            entityType={activeEntity.entityType}
+            entityName={activeEntity.customName}
+          />
+        </div>
+      ) : null}
 
       <div className="nx-tabs" role="tablist" aria-label={DRAFT_UI.vaultTitle}>
         {tabs.map((t) => (

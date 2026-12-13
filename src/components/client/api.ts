@@ -264,6 +264,25 @@ export interface ChatSuccess {
   citations?: ChatCitation[];
 }
 
+export interface ChatHistoryMessage {
+  id: string;
+  turnId: string | null;
+  role: "user" | "assistant";
+  text: string;
+  locale: CopyLocale;
+  createdAt: string;
+}
+
+export interface ChatHistoryResponse {
+  ok: true;
+  entityId: string | null;
+  scopeKey: string | null;
+  messages: ChatHistoryMessage[];
+}
+
+export const getChatHistory = (entityId?: string) =>
+  request<ChatHistoryResponse>("GET", withEntity("/api/chat", entityId));
+
 export const sendChat = async (input: { message: string; requestKey: string; locale?: CopyLocale }) => {
   const res = await request<Omit<ChatSuccess, "citations"> & { citations?: (RenderedCitationWire | ChatCitation)[] }>(
     "POST",
