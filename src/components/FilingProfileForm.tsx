@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { EntityType } from "@/lib/db";
 import { Icon } from "./Icon";
 import { useShell } from "./ShellContext";
 import {
@@ -8,7 +9,6 @@ import {
   getChecklist,
   lookupBusiness,
   saveFilingProfile,
-  type EntityType,
   type FilingProfileView,
   type OverduePeriodWire,
 } from "./client/api";

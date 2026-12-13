@@ -50,3 +50,9 @@ for (const pkg of PACKAGES) {
     }
   }
 }
+
+// Clear Next.js webpack persistent cache so local @nobitax/* export updates are never stale.
+const nextCacheDir = path.join(ROOT, ".next", "cache");
+if (fs.existsSync(nextCacheDir)) {
+  fs.rmSync(nextCacheDir, { recursive: true, force: true });
+}
