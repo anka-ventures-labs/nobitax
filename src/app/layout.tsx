@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, Literata } from "next/font/google";
 import "./globals.css";
 
@@ -20,6 +20,13 @@ export const metadata: Metadata = {
   title: "Nobitax — Trợ lý tra cứu & chuẩn bị hồ sơ thuế 2026",
   description:
     "Nobi giúp bạn tra cứu luật thuế Việt Nam 2026, rà soát rủi ro và chuẩn bị hồ sơ thuế HKD & TNCN.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#fbf8f0",
 };
 
 export default function RootLayout({
