@@ -324,7 +324,14 @@ export function AppShell({
                   </span>
                 </Link>
                 <div className="nx-md-sec">{DRAFT_UI.navSection}</div>
-                {LOCKED_NAV.map((item) => (
+                {[
+                  ...LOCKED_NAV.slice(0, 3),
+                  // Commerce entry: web / non-reader surfaces only (never on commerce-free sessions).
+                  ...(session.session.commerceFree
+                    ? []
+                    : [{ href: "/goi-ho-so", label: DRAFT_UI.offersNav, desc: DRAFT_UI.offersNavDesc, icon: "coins" as const }]),
+                  ...LOCKED_NAV.slice(3),
+                ].map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}

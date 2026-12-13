@@ -63,3 +63,39 @@ export function newRequestKey(): string {
   }
   return `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
 }
+
+/** Integer VND → `190.000đ` (vi-VN thousands separator, no decimals). */
+export function formatVnd(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return "—";
+  const sign = amount < 0 ? "-" : "";
+  const digits = String(Math.round(Math.abs(amount))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${sign}${digits}đ`;
+}
+
+/** Parse a user-typed VND amount ("1.200.000", "1200000đ") → integer, or null. */
+export function parseVndInput(raw: string): number | null {
+  const digits = raw.replace(/[^\d]/g, "");
+  if (!digits) return null;
+  const n = Number(digits);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** `mm:ss` countdown label. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = String(Math.floor(total / 60)).padStart(2, "0");
+  const s = String(total % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+/** Deliverable run status → badge tone (`nx-bdg` modifier). */
+export const RUN_STATUS_BADGE: Record<string, string> = {
+  ready: "ok",
+  queued: "na",
+  running: "q",
+  retrying: "q",
+  held_for_evidence: "warn",
+  needs_operator: "warn",
+  failed: "risk",
+  cancelled: "na",
+};

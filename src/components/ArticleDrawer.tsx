@@ -3,7 +3,8 @@
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import type { ChatCitation } from "./client/api";
-import { DRAFT_UI } from "./copy/ui-copy";
+import { DRAFT_UI, fill } from "./copy/ui-copy";
+import { formatDate } from "./format";
 
 /**
  * Article sheet opened from a citation chip (M07). Shows the structured excerpt when the turn
@@ -32,6 +33,26 @@ export function ArticleDrawer({
             <p className="nx-cap mt-2 tabular-nums" style={{ color: "var(--nobitax-ink-2)" }}>
               {citation.label}
             </p>
+          ) : null}
+          {citation.verified !== undefined ? (
+            <dl className="mt-3 grid gap-1" style={{ fontSize: 13.5, lineHeight: "20px", color: "var(--nobitax-ink-2)" }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`nx-bdg ${citation.verified ? "ok" : "warn"}`}>
+                  <Icon name={citation.verified ? "check-circle" : "warning"} />
+                  {citation.verified ? DRAFT_UI.articleVerified : DRAFT_UI.articleUnverified}
+                </span>
+                {citation.staleData ? <span className="nx-bdg warn">{DRAFT_UI.articleStale}</span> : null}
+              </div>
+              {citation.onDate ? (
+                <div className="tabular-nums">{fill(DRAFT_UI.articleOnDate, { date: formatDate(citation.onDate) })}</div>
+              ) : null}
+              {citation.dataAsOf ? (
+                <div className="tabular-nums">{fill(DRAFT_UI.articleDataAsOf, { date: formatDate(citation.dataAsOf) })}</div>
+              ) : null}
+              {citation.successors && citation.successors.length > 0 ? (
+                <div>{fill(DRAFT_UI.articleSuccessors, { list: citation.successors.join(", ") })}</div>
+              ) : null}
+            </dl>
           ) : null}
           <div
             className="mt-3 rounded-2xl p-4"
