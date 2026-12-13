@@ -1,0 +1,226 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { UPLOAD_ERROR_COPY } from "@/lib/copy/nobi-copy";
+import { Dialog } from "./Dialog";
+import { Icon } from "./Icon";
+import { ScopedDocConsent } from "./ScopedDocConsent";
+import { useShell } from "./ShellContext";
+import {
+  ApiError,
+  getConsent,
+  parseUploadedDoc,
+  putUploadBytes,
+  requestUploadSlot,
+  type ParseSourceKind,
+} from "./client/api";
+import { DRAFT_UI } from "./copy/ui-copy";
+import { formatBytes } from "./format";
+
+const MAX_BYTES = 25 * 1024 * 1024;
+const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
+
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+  xml: "application/xml",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+};
+const ALLOWED_MIME = new Set(Object.values(MIME_BY_EXT).concat(["text/xml"]));
+
+function resolveMime(file: File): string | null {
+  if (file.type && ALLOWED_MIME.has(file.type)) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return MIME_BY_EXT[ext] ?? null;
+}
+
+function inferSourceKind(filename: string): ParseSourceKind {
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  const lower = filename.toLowerCase();
+  if (ext === "xml") return "einvoice_xml";
+  if (ext === "jpg" || ext === "jpeg" || ext === "png") return "ocr_photo";
+  if (lower.includes("shopee")) return "shopee_settlement";
+  if (lower.includes("tiktok")) return "tiktok_settlement";
+  if (lower.includes("misa")) return "misa_sales";
+  return "bank_statement";
+}
+
+export interface ChatUploadResult {
+  filename: string;
+  sizeBytes: number;
+  doneCount: number;
+  totalCount: number;
+  missingSummaryList: string[];
+  complete: boolean;
+}
+
+/**
+ * Chat-first inline upload sheet opened directly from the composer 📎 or `+` menu.
+ * Handles scoped `sensitive_doc_processing` consent in-place, uploads to the private vault,
+ * runs `parse_uploaded_doc`, and returns the result straight into the conversation.
+ */
+export function ChatUploadSheet({
+  open,
+  onClose,
+  onUploaded,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onUploaded: (result: ChatUploadResult) => void;
+}) {
+  const { activeEntity, toast } = useShell();
+  const [granted, setGranted] = useState<boolean | null>(null);
+  const [periods, setPeriods] = useState<string[]>(["Q1", "Q2", "Q3", "Q4"]);
+  const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setStatusText(null);
+    setBusy(false);
+    getConsent()
+      .then((res) => setGranted(res.snapshot.documentGrantCurrent))
+      .catch(() => setGranted(false));
+  }, [open]);
+
+  function toggleQuarter(q: string) {
+    setPeriods((prev) =>
+      prev.includes(q) ? prev.filter((item) => item !== q) : [...prev, q],
+    );
+  }
+
+  async function handleFile(file: File | undefined) {
+    if (!file || busy) return;
+    setError(null);
+
+    if (file.size > MAX_BYTES) {
+      setError(UPLOAD_ERROR_COPY.fileTooLarge);
+      return;
+    }
+    const mimeType = resolveMime(file);
+    if (!mimeType) {
+      setError(UPLOAD_ERROR_COPY.unsupportedFormat);
+      return;
+    }
+
+    setBusy(true);
+    setStatusText(`Đang tải ${file.name} (${formatBytes(file.size)})...`);
+    try {
+      const slot = await requestUploadSlot({
+        filename: file.name,
+        mimeType,
+        sizeBytes: file.size,
+      });
+      await putUploadBytes(slot.uploadUrl, file, mimeType);
+
+      setStatusText("Nobi đang đọc và đối chiếu chứng từ...");
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+      const isText = ext === "csv" || ext === "xml";
+      const contentText = isText ? await file.text() : undefined;
+      const sourceKind = inferSourceKind(file.name);
+
+      const parsed = await parseUploadedDoc({
+        entityId: activeEntity?.id,
+        documentId: slot.document.id,
+        sourceKind,
+        contentText,
+        declaredPeriods: periods.length > 0 ? periods : ["Q1", "Q2", "Q3", "Q4"],
+      });
+
+      toast(`Đã tải và đọc xong ${file.name}`);
+      onUploaded({
+        filename: file.name,
+        sizeBytes: file.size,
+        doneCount: parsed.checklist.doneCount,
+        totalCount: parsed.checklist.totalCount,
+        missingSummaryList: parsed.checklist.missingSummaryList,
+        complete: parsed.checklist.complete,
+      });
+      onClose();
+    } catch (err) {
+      const api = err instanceof ApiError ? err : null;
+      setError(api?.message || DRAFT_UI.genericError);
+    } finally {
+      setBusy(false);
+      setStatusText(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} variant="sheet" title="Gửi chứng từ cho Nobi">
+      {granted === null ? (
+        <div className="py-6 text-center">
+          <span className="nx-cap inline-flex items-center gap-2">
+            <span className="nx-spin" aria-hidden />
+            {DRAFT_UI.loading}
+          </span>
+        </div>
+      ) : !granted ? (
+        <ScopedDocConsent onGranted={() => setGranted(true)} />
+      ) : (
+        <div className="grid gap-3.5">
+          <p className="nx-sub" style={{ fontSize: 14 }}>
+            Gửi sao kê ngân hàng, file xuất bán hàng (MISA, Shopee, TikTok), hóa đơn XML hoặc ảnh chụp ngay tại đây — Nobi tự đọc, lọc dữ liệu nhạy cảm và kiểm tra ngay trong cuộc trò chuyện.
+          </p>
+
+          <div>
+            <div className="nx-lbl mb-1.5">Chứng từ thuộc quý nào? (có thể chọn nhiều)</div>
+            <div className="flex flex-wrap gap-2">
+              {QUARTERS.map((q) => {
+                const active = periods.includes(q);
+                return (
+                  <button
+                    key={q}
+                    type="button"
+                    className={`nx-btn sm ${active ? "nx-btn-s" : "nx-btn-o"}`}
+                    onClick={() => toggleQuarter(q)}
+                    disabled={busy}
+                  >
+                    {q}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.xml,.xlsx,.xls,.pdf,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={(e) => void handleFile(e.target.files?.[0])}
+          />
+
+          <button
+            type="button"
+            className="nx-btn nx-btn-p block"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+          >
+            {busy ? <span className="nx-spin" aria-hidden /> : <Icon name="upload" />}
+            {busy ? statusText || "Đang xử lý..." : "Chọn file hoặc ảnh chứng từ"}
+          </button>
+
+          <p className="nx-cap text-center" style={{ color: "var(--tx2)" }}>
+            Hỗ trợ CSV, XML, Excel, PDF, JPG/PNG (tối đa 25 MB). Ảnh chụp được OCR cục bộ, không gửi ra ngoài.
+          </p>
+
+          {error ? (
+            <div className="nx-banner risk" role="alert">
+              <Icon name="warning-circle" />
+              <span>{error}</span>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </Dialog>
+  );
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ENTITY_COPY } from "@/lib/copy/nobi-copy";
 import type { EntityType } from "@/lib/db/types";
 import { Icon } from "./Icon";
@@ -29,6 +29,18 @@ export function EntityOnboarding({
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<TaxEntity | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const scrollTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    scrollTop();
+    const raf = requestAnimationFrame(scrollTop);
+    return () => cancelAnimationFrame(raf);
+  }, [step]);
 
   const canNext = step === 1 ? type !== null : true;
 

@@ -36,6 +36,24 @@ export function EntryFlow() {
             ? "onboarding"
             : "ready";
 
+  // Always land at the top of the screen on mobile when advancing signin -> consent -> onboarding
+  // (iOS Safari/Chrome otherwise keep the previous scroll offset after keyboard dismissal).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const scrollTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    scrollTop();
+    const raf = requestAnimationFrame(scrollTop);
+    const timer = setTimeout(scrollTop, 120);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [stage]);
+
   useEffect(() => {
     if (stage !== "ready") return;
     if (activeEntity) {

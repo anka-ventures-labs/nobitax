@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
 import { ChatPlusMenu, type ChatPlusAction } from "../ChatPlusMenu";
+import { ChatUploadSheet, type ChatUploadResult } from "../ChatUploadSheet";
 import { GlassesMark } from "../GlassesMark";
 import { Icon } from "../Icon";
 import { MstLookupSheet } from "../MstLookupSheet";
@@ -31,8 +32,6 @@ interface ChatItem {
 }
 
 const RISK_STARTER = CHAT_COPY.starterChips[0];
-const UPLOAD_STARTER_ID = "starter_upload_docs";
-const STARTER_TOTAL = 5;
 
 /** Live status pills shown while the private-verified turn runs (completion-only, no draft bytes). */
 function expectedPills(text: string): string[] {
@@ -51,11 +50,11 @@ export function ChatScreen() {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [pillStep, setPillStep] = useState(0);
-  const [starterRemaining, setStarterRemaining] = useState<number | null>(null);
   const [citation, setCitation] = useState<ChatCitation | null>(null);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   const [mstOpen, setMstOpen] = useState(false);
-  const [dockHeight, setDockHeight] = useState(200);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [dockHeight, setDockHeight] = useState(140);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -93,6 +92,13 @@ export function ChatScreen() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (items.length === 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      return;
+    }
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [items, pending, dockHeight]);
 
@@ -116,7 +122,6 @@ export function ChatScreen() {
       setPending(true);
       try {
         const res = await sendChat({ message: text, requestKey, locale: "vi" });
-        setStarterRemaining(res.starterRemaining);
         setItems((prev) =>
           prev.map((it) =>
             it.id === assistantId
@@ -133,9 +138,6 @@ export function ChatScreen() {
         );
       } catch (err) {
         const api = err instanceof ApiError ? err : null;
-        if (api && typeof api.body.starterRemaining === "number") {
-          setStarterRemaining(api.body.starterRemaining);
-        }
         const refusal: Refusal | null =
           api?.code === "starter_exhausted"
             ? "starter_exhausted"
@@ -208,7 +210,7 @@ export function ChatScreen() {
   );
 
   const onPlus = (action: ChatPlusAction) => {
-    if (action === "upload") router.push("/tai-lieu");
+    if (action === "upload") setUploadOpen(true);
     else if (action === "offers") router.push("/goi-ho-so");
     else if (action === "switch") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -217,13 +219,25 @@ export function ChatScreen() {
     else if (action === "mst") setMstOpen(true);
   };
 
-  const hasUserTurns = items.some((it) => it.role === "user");
-  const quotaText =
-    starterRemaining === null
-      ? CHAT_COPY.starterAllowanceLabel
-      : `${CHAT_COPY.starterAllowanceLabel} · ${fill(DRAFT_UI.starterRemaining, {
-          n: Math.max(0, Math.min(STARTER_TOTAL, starterRemaining)),
-        })}`;
+  const handleInlineUpload = (res: ChatUploadResult) => {
+    const id = newRequestKey();
+    const summaryReply = res.complete
+      ? `Mình đã nhận và đọc xong file **${res.filename}**! Hiện hồ sơ đã đủ ${res.doneCount}/${res.totalCount} hạng mục chứng từ. Bạn muốn mình kiểm tra rủi ro ngay bây giờ hay giải thích con số nào trước?`
+      : `Mình đã nhận và đọc xong file **${res.filename}** (${res.doneCount}/${res.totalCount} hạng mục đã khớp). ${
+          res.missingSummaryList.length > 0
+            ? `Còn thiếu một vài phần: ${res.missingSummaryList.slice(0, 2).join("; ")}. `
+            : ""
+        }Bạn cứ bấm 📎 gửi thêm file ngay tại đây hoặc nhắn cho mình nếu kỳ đó không phát sinh giao dịch nhé.`;
+    setItems((prev) => [
+      ...prev,
+      { id: `u_up_${id}`, role: "user", text: `📎 Đã gửi chứng từ: ${res.filename}` },
+      { id: `a_up_${id}`, role: "assistant", state: "done", text: summaryReply },
+    ]);
+  };
+
+  const welcomeText = activeEntity
+    ? `Chào bạn, mình là Nobi 👓 Mình đang xem cùng bạn hồ sơ ${activeEntity.customName} (${activeEntity.taxYear}). Bạn cứ nhắn tự nhiên tình hình hoặc câu hỏi thuế 2026 — hoặc bấm nút 📎 ngay bên dưới để gửi sao kê, bảng bán hàng hay ảnh chụp hóa đơn ngay trong khung chat này nhé.`
+    : CHAT_COPY.welcome.vi;
 
   return (
     <>
@@ -253,7 +267,7 @@ export function ChatScreen() {
             <GlassesMark width={20} />
           </div>
           <div className="col">
-            <div className="nx-bub">{CHAT_COPY.welcome.vi}</div>
+            <div className="nx-bub">{welcomeText}</div>
           </div>
         </div>
 
@@ -338,31 +352,6 @@ export function ChatScreen() {
 
       <div className="nx-dock" ref={dockRef}>
         <div className="nx-dock-inner">
-          {!commerceFree ? (
-            <span className="nx-quota tabular-nums">
-              <Icon name="info" size="sm" />
-              {quotaText}
-            </span>
-          ) : null}
-
-          {!hasUserTurns ? (
-            <div className="nx-starters" role="group" aria-label={CHAT_COPY.starterStripLabel}>
-              <span className="lbl0">{CHAT_COPY.starterStripLabel}</span>
-              {CHAT_COPY.starterChips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className="nx-chip"
-                  disabled={pending}
-                  onClick={() => (chip.id === UPLOAD_STARTER_ID ? router.push("/tai-lieu") : send(chip.text))}
-                >
-                  <Icon name={chip.icon} size="sm" />
-                  {chip.text}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
           <form
             className="flex items-end gap-2.5"
             onSubmit={(event) => {
@@ -394,7 +383,7 @@ export function ChatScreen() {
                 type="button"
                 className="nx-act ghost"
                 aria-label={DRAFT_UI.attachLabel}
-                onClick={() => router.push("/tai-lieu")}
+                onClick={() => setUploadOpen(true)}
               >
                 <Icon name="paperclip" />
               </button>
@@ -414,6 +403,7 @@ export function ChatScreen() {
 
       <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
       <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
+      <ChatUploadSheet open={uploadOpen} onClose={() => setUploadOpen(false)} onUploaded={handleInlineUpload} />
     </>
   );
 }
