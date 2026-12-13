@@ -37,6 +37,7 @@ import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
 import {
   ConsentWithdrawnMidTurnError,
   runLc2Localizer,
+  runLc2RepairWriter,
   runLc2WriterPipeline,
   type CacheTelemetry,
   type NobiToolName,
@@ -69,7 +70,7 @@ export const DEFAULT_STAGE_BUDGETS: TurnStageBudgets = {
   commitReserveMs: COMMIT_RECEIPT_RESERVE_MS,
   admissionMs: 1_500,
   hintMs: 900,
-  writerMs: 26_000,
+  writerMs: 34_000,
   repairMs: 9_000,
   localizerMs: 8_000,
 };
@@ -777,8 +778,19 @@ export async function executePrivateVerifiedTurn(
     const writerFn = input.hooks?.writer ?? defaultLc2Writer;
     const repairFn =
       input.hooks?.repairWriter ??
-      (async (ctxPayload: WriterContextPayload, _prev: string, _instr: string, sig: AbortSignal) =>
-        defaultLc2Writer(ctxPayload, sig));
+      (async (
+        _ctxPayload: WriterContextPayload,
+        previousText: string,
+        instruction: string,
+        sig: AbortSignal,
+      ) =>
+        runLc2RepairWriter({
+          accountId: input.accountId,
+          previousText,
+          instruction,
+          claims: collectedClaims,
+          signal: sig,
+        }));
 
     const stageAResult: CompletedText = await withTimeout(
       async (stageSignal) => {

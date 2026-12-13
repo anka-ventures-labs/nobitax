@@ -65,7 +65,7 @@ export interface ConsentSnapshotView {
 
 export interface SessionView {
   authenticated: true;
-  account: { id: string; email: string | null; displayName: string };
+  account: { id: string; email: string | null; displayName: string; isAdmin?: boolean };
   session: { id: string; surface: string; commerceFree: boolean; expiresAt: string };
   atumLink: { status: string; linkEpoch: number; bindingRevision: number } | null;
   consent: Pick<

@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nobitax logo options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #10213D; --navy-2: #1B365D; --gold: #F2B705; --gold-deep: #D99B00;
+    --ivory: #FAF7F0; --paper: #F3EEE2; --ink: #20232B; --muted: #5E6371; --line: #E2DACA;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 15px/1.5 "Be Vietnam Pro", system-ui, -apple-system, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font: 600 30px/1.2 Literata, Georgia, serif; margin: 0 0 6px; color: var(--navy); letter-spacing: -.01em; }
+  .lede { margin: 0 0 8px; color: var(--muted); max-width: 70ch; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 28px; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px 4px 4px; }
+  .sw i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.08); }
+  .overview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 36px; }
+  .ov { display: flex; flex-direction: column; align-items: center; gap: 10px; text-decoration: none; color: var(--ink);
+    background: var(--ivory); border: 1px solid var(--line); border-radius: 16px; padding: 20px 8px 14px; }
+  .ov:hover { border-color: var(--gold-deep); }
+  .ov-fav { display: flex; gap: 6px; }
+  .ov-fav svg:last-child { background: var(--navy); border-radius: 3px; outline: 3px solid var(--navy); }
+  .ov-label { font-size: 12.5px; font-weight: 600; text-align: center; }
+  .opt { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 22px; margin-bottom: 22px; }
+  .opt-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+  .num { font: 600 28px/1 Literata, Georgia, serif; color: var(--gold-deep); min-width: 40px; }
+  h2 { font: 600 21px/1.25 Literata, Georgia, serif; margin: 0 0 4px; color: var(--navy); }
+  .why { margin: 0 0 6px; color: var(--muted); max-width: 80ch; }
+  .file { font-size: 12px; color: var(--navy-2); background: var(--paper); padding: 2px 6px; border-radius: 6px; }
+  .grid { display: grid; grid-template-columns: 1.3fr 1.3fr 1fr 1.3fr 1.1fr 1fr; gap: 12px; }
+  .tile { margin: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--ivory);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 10px 10px; min-height: 200px; }
+  .tile figcaption { font-size: 11.5px; color: var(--muted); margin-top: auto; text-align: center; }
+  .tile.hero svg { margin-top: auto; width: 100%; max-width: 144px; height: auto; }
+  .tile.navy { background: var(--navy); border-color: var(--navy); }
+  .tile.navy figcaption { color: #AEB6CB; }
+  .tile.stack > *:first-child { margin-top: auto; }
+  .row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .appicon { width: 64px; height: 64px; border-radius: 15px; display: grid; place-items: center;
+    box-shadow: 0 1px 2px rgba(16,33,61,.18), 0 6px 14px rgba(16,33,61,.14); }
+  .appicon.dark { background: linear-gradient(160deg, #1B365D, #10213D); }
+  .appicon.light { background: var(--ivory); box-shadow: 0 0 0 1px var(--line), 0 6px 14px rgba(16,33,61,.10); }
+  .lockup { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 10px; width: 100%; justify-content: flex-start; }
+  .lockup.light { background: #fff; border: 1px solid var(--line); }
+  .lockup.dark { background: var(--navy); }
+  .wm { font: 600 20px/1 Literata, Georgia, serif; letter-spacing: -.015em; }
+  .wm-tax { font-weight: 400; opacity: .82; }
+  .micro { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; }
+  .micro.ivory { background: var(--ivory); border: 1px solid var(--line); }
+  .micro.navy { background: var(--navy); }
+  .mono { width: 72px; height: 72px; border-radius: 12px; display: grid; place-items: center; }
+  .mono.ivory { background: #fff; border: 1px solid var(--line); }
+  .mono.navy { background: var(--navy); }
+  .notes { color: var(--muted); font-size: 13px; margin-top: 28px; }
+  @media (max-width: 1040px) {
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .opt { padding: 16px; }
+    .opt-head { flex-direction: column; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nobitax — logo options</h1>
+  <p class="lede">Five distinct directions for the Nobitax mark (assistant persona: Nobi). Every mark is a hand-built 64&times;64 SVG,
+  shown in full colour, reversed, as an app icon, in the header lockup, at favicon sizes and in a single colour.
+  Only option 05 nods to the round-lens heritage.</p>
+  <div class="swatches">
+    <span class="sw"><i style="background:#10213D"></i>Navy #10213D</span>
+    <span class="sw"><i style="background:#1B365D"></i>Navy #1B365D</span>
+    <span class="sw"><i style="background:#F2B705"></i>Gold #F2B705</span>
+    <span class="sw"><i style="background:#D99B00"></i>Deep gold #D99B00</span>
+    <span class="sw"><i style="background:#FAF7F0"></i>Ivory #FAF7F0</span>
+  </div>
+  <nav class="overview" aria-label="All options"><a class="ov" href="#option-1"><span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" >
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span><span class="ov-fav"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span><span class="ov-label">01 · Ledger Ribbon</span></a><a class="ov" href="#option-2"><span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg></span><span class="ov-fav"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg></span><span class="ov-label">02 · Dawn Seal</span></a><a class="ov" href="#option-3"><span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" >
+  <defs>
+    <mask id="m12m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m12m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span><span class="ov-fav"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <defs>
+    <mask id="m13m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m13m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <defs>
+    <mask id="m14m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m14m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span><span class="ov-label">03 · Dossier Shield</span></a><a class="ov" href="#option-4"><span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg></span><span class="ov-fav"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg></span><span class="ov-label">04 · Lodestar</span></a><a class="ov" href="#option-5"><span class="ov-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg></span><span class="ov-fav"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg></span><span class="ov-label">05 · Nobi Owl (heritage)</span></a></nav>
+  
+<section class="opt" id="option-1">
+  <header class="opt-head">
+    <span class="num">01</span>
+    <div>
+      <h2>Ledger Ribbon</h2>
+      <p class="why">A sculpted N whose right stem is a gold ledger bookmark — “Nobi keeps your place in the paperwork” — with the diagonal tucking cleanly behind it.</p>
+      <code class="file">option-1-ledger-ribbon.svg</code>
+    </div>
+  </header>
+  <div class="grid">
+    <figure class="tile hero ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><figcaption>Full colour · ivory</figcaption></figure>
+    <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><figcaption>Reversed · navy</figcaption></figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span>
+        <span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span>
+      </div>
+      <figcaption>App icon · 64px</figcaption>
+    </figure>
+    <figure class="tile stack lockups">
+      <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><span class="wm" style="color:#10213D">Nobi<span class="wm-tax">tax</span></span></div>
+      <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><span class="wm" style="color:#FAF7F0">Nobi<span class="wm-tax">tax</span></span></div>
+      <figcaption>Header lockup</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#1B365D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#1B365D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></div>
+      <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#F2B705" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></div>
+      <figcaption>32 · 24 · 16 px</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="#10213D" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#10213D" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#10213D" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="#FAF7F0" d="M13 10h10v40h-7a3 3 0 0 1-3-3z"/>
+  <path fill="#FAF7F0" d="M13 10h11.4L37.4 29.3v16.85z"/>
+  <path fill="#FAF7F0" d="M40 10h8a3 3 0 0 1 3 3v41.5l-5.5-5-5.5 5z"/>
+</svg></span>
+      </div>
+      <figcaption>Single-colour</figcaption>
+    </figure>
+  </div>
+</section>
+<section class="opt" id="option-2">
+  <header class="opt-head">
+    <span class="num">02</span>
+    <div>
+      <h2>Dawn Seal</h2>
+      <p class="why">A precision seal — sunrise over two ledger lines — pairing Vietnamese lacquer warmth with Swiss-grid order: clarity rising over your books.</p>
+      <code class="file">option-2-dawn-seal.svg</code>
+    </div>
+  </header>
+  <div class="grid">
+    <figure class="tile hero ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg><figcaption>Full colour · ivory</figcaption></figure>
+    <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg><figcaption>Reversed · navy</figcaption></figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg></span>
+        <span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg></span>
+      </div>
+      <figcaption>App icon · 64px</figcaption>
+    </figure>
+    <figure class="tile stack lockups">
+      <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg><span class="wm" style="color:#10213D">Nobi<span class="wm-tax">tax</span></span></div>
+      <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg><span class="wm" style="color:#FAF7F0">Nobi<span class="wm-tax">tax</span></span></div>
+      <figcaption>Header lockup</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#1B365D" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#D99B00" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#1B365D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#1B365D"/>
+</svg></div>
+      <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#F2B705" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#E3A600" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg></div>
+      <figcaption>32 · 24 · 16 px</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#10213D" stroke-width="5"/>
+  <path fill="#10213D" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#10213D" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#10213D"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#10213D"/>
+</svg></span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <circle cx="32" cy="32" r="27.5" fill="none" stroke="#FAF7F0" stroke-width="5"/>
+  <path fill="#FAF7F0" d="M18.5 35a13.5 13.5 0 0 1 27 0z"/>
+  <g stroke="#FAF7F0" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 13.2v3.4"/>
+    <path d="M18.8 19.6l2.4 2.4"/>
+    <path d="M45.2 19.6l-2.4 2.4"/>
+  </g>
+  <rect x="15" y="39" width="34" height="4.6" rx="2.3" fill="#FAF7F0"/>
+  <rect x="21.5" y="46.6" width="21" height="4.6" rx="2.3" fill="#FAF7F0"/>
+</svg></span>
+      </div>
+      <figcaption>Single-colour</figcaption>
+    </figure>
+  </div>
+</section>
+<section class="opt" id="option-3">
+  <header class="opt-head">
+    <span class="num">03</span>
+    <div>
+      <h2>Dossier Shield</h2>
+      <p class="why">A tax dossier folded into a shield, its knocked-out stroke reading as both an N and a check mark — filed, protected, done.</p>
+      <code class="file">option-3-dossier-shield.svg</code>
+    </div>
+  </header>
+  <div class="grid">
+    <figure class="tile hero ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <defs>
+    <mask id="m49m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m49m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><figcaption>Full colour · ivory</figcaption></figure>
+    <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <defs>
+    <mask id="m50m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m50m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><figcaption>Reversed · navy</figcaption></figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <defs>
+    <mask id="m51m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m51m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span>
+        <span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <defs>
+    <mask id="m52m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m52m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span>
+      </div>
+      <figcaption>App icon · 64px</figcaption>
+    </figure>
+    <figure class="tile stack lockups">
+      <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <defs>
+    <mask id="m53m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m53m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><span class="wm" style="color:#10213D">Nobi<span class="wm-tax">tax</span></span></div>
+      <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <defs>
+    <mask id="m54m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m54m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><span class="wm" style="color:#FAF7F0">Nobi<span class="wm-tax">tax</span></span></div>
+      <figcaption>Header lockup</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <defs>
+    <mask id="m55m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m55m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <defs>
+    <mask id="m56m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m56m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <defs>
+    <mask id="m57m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#1B365D" mask="url(#m57m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></div>
+      <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <defs>
+    <mask id="m58m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m58m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <defs>
+    <mask id="m59m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m59m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <defs>
+    <mask id="m60m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m60m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></div>
+      <figcaption>32 · 24 · 16 px</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <defs>
+    <mask id="m61m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#10213D" mask="url(#m61m)"/>
+  <path fill="#10213D" stroke="#10213D" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <defs>
+    <mask id="m62m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#FAF7F0" mask="url(#m62m)"/>
+  <path fill="#FAF7F0" stroke="#FAF7F0" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg></span>
+      </div>
+      <figcaption>Single-colour</figcaption>
+    </figure>
+  </div>
+</section>
+<section class="opt" id="option-4">
+  <header class="opt-head">
+    <span class="num">04</span>
+    <div>
+      <h2>Lodestar</h2>
+      <p class="why">A faceted four-point guiding star whose gold north point always shows the way — balanced arms, calm direction, instantly iconic at any size.</p>
+      <code class="file">option-4-lodestar.svg</code>
+    </div>
+  </header>
+  <div class="grid">
+    <figure class="tile hero ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg><figcaption>Full colour · ivory</figcaption></figure>
+    <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg><figcaption>Reversed · navy</figcaption></figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg></span>
+        <span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg></span>
+      </div>
+      <figcaption>App icon · 64px</figcaption>
+    </figure>
+    <figure class="tile stack lockups">
+      <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg><span class="wm" style="color:#10213D">Nobi<span class="wm-tax">tax</span></span></div>
+      <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg><span class="wm" style="color:#FAF7F0">Nobi<span class="wm-tax">tax</span></span></div>
+      <figcaption>Header lockup</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#D99B00" d="M32 5 37 27 32 32z"/>
+  <path fill="#1B365D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#1B365D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#1B365D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg></div>
+      <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M32 5 27 27 32 32z"/>
+  <path fill="#E3A600" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#D8D0BC" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#D8D0BC" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#D8D0BC" d="M7 32 27 27 32 32z"/>
+</svg></div>
+      <figcaption>32 · 24 · 16 px</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="#10213D" d="M32 5 27 27 32 32z"/>
+  <path fill="#10213D" d="M32 5 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 27 32 32z"/>
+  <path fill="#10213D" d="M57 32 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 37 37 32 32z"/>
+  <path fill="#10213D" d="M32 59 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 37 32 32z"/>
+  <path fill="#10213D" d="M7 32 27 27 32 32z"/>
+</svg></span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="#FAF7F0" d="M32 5 27 27 32 32z"/>
+  <path fill="#FAF7F0" d="M32 5 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 27 32 32z"/>
+  <path fill="#FAF7F0" d="M57 32 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 37 37 32 32z"/>
+  <path fill="#FAF7F0" d="M32 59 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 37 32 32z"/>
+  <path fill="#FAF7F0" d="M7 32 27 27 32 32z"/>
+</svg></span>
+      </div>
+      <figcaption>Single-colour</figcaption>
+    </figure>
+  </div>
+</section>
+<section class="opt" id="option-5">
+  <header class="opt-head">
+    <span class="num">05</span>
+    <div>
+      <h2>Nobi Owl (heritage)</h2>
+      <p class="why">The one heritage nod: Nobi’s round lenses become an attentive owl, temple arms lifted into ear tufts — wise, friendly, watching your papers so you don’t have to.</p>
+      <code class="file">option-5-nobi-owl.svg</code>
+    </div>
+  </header>
+  <div class="grid">
+    <figure class="tile hero ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg><figcaption>Full colour · ivory</figcaption></figure>
+    <figure class="tile hero navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="144" height="144" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg><figcaption>Reversed · navy</figcaption></figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="appicon dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg></span>
+        <span class="appicon light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg></span>
+      </div>
+      <figcaption>App icon · 64px</figcaption>
+    </figure>
+    <figure class="tile stack lockups">
+      <div class="lockup light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg><span class="wm" style="color:#10213D">Nobi<span class="wm-tax">tax</span></span></div>
+      <div class="lockup dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg><span class="wm" style="color:#FAF7F0">Nobi<span class="wm-tax">tax</span></span></div>
+      <figcaption>Header lockup</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="micro ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#1B365D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#D99B00" d="M29 40.6h6l-3 5.2z" stroke="#D99B00" stroke-width="1" stroke-linejoin="round"/>
+</svg></div>
+      <div class="micro navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="16" height="16" >
+  <path fill="#F2B705" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#E3A600" d="M29 40.6h6l-3 5.2z" stroke="#E3A600" stroke-width="1" stroke-linejoin="round"/>
+</svg></div>
+      <figcaption>32 · 24 · 16 px</figcaption>
+    </figure>
+    <figure class="tile stack">
+      <div class="row">
+        <span class="mono ivory"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="none" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#10213D" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#10213D"/>
+  <path fill="#10213D" d="M29 40.6h6l-3 5.2z" stroke="#10213D" stroke-width="1" stroke-linejoin="round"/>
+</svg></span>
+        <span class="mono navy"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" >
+  <path fill="none" d="M14.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0ZM34.8,33a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0Z"/>
+  <path fill="#FAF7F0" fill-rule="evenodd" d="M8.4 8.6 24.6 16.4 32 21.6l7.4-5.2 16.2-7.8q1.7-.8 1.4 1.1L54 32c0 14-9.6 24-22 24S10 46 10 32L7 9.7q-.3-1.9 1.4-1.1zM13,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0ZM33,33a9,9 0 1,0 18,0a9,9 0 1,0 -18,0Z"/>
+  <circle cx="23.6" cy="33.4" r="3.6" fill="#FAF7F0"/>
+  <circle cx="43.6" cy="33.4" r="3.6" fill="#FAF7F0"/>
+  <path fill="#FAF7F0" d="M29 40.6h6l-3 5.2z" stroke="#FAF7F0" stroke-width="1" stroke-linejoin="round"/>
+</svg></span>
+      </div>
+      <figcaption>Single-colour</figcaption>
+    </figure>
+  </div>
+</section>
+  <p class="notes">Wordmark set in Literata 600/400 (“Nobi” / “tax”). Standalone SVGs in this folder use the full-colour light palette;
+  reversed and single-colour treatments are colour swaps of the same geometry — no extra shapes. Option 05 single-colour leaves the eyes
+  open (background shows through).</p>
+</main>
+</body>
+</html>

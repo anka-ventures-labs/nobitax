@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { getConsentSnapshot } from "@/lib/consent/service";
+import { resolveStaffPrincipal } from "@/lib/console/service";
 import { getRepository } from "@/lib/db";
 
 export async function GET(request: Request) {
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       id: auth.account.id,
       email: auth.account.email,
       displayName: auth.account.displayName,
+      isAdmin: Boolean(resolveStaffPrincipal(auth.account)),
     },
     session: {
       id: auth.session.id,

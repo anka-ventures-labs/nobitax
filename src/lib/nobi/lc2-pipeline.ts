@@ -1,4 +1,12 @@
+import {
+  buildOpenRouterChatRequest,
+  parseOpenRouterAccounting,
+  resolveOpenRouterCostUsd,
+  usdToIntegerVnd,
+  type OpenRouterChatRequest,
+} from "@anka-ventures/expert-runtime";
 import type { CivilDate, LedgerClaim } from "@nobitax/legal-core";
+import { recordLlmUsageEvent } from "@/lib/console/usage-store";
 import { CHAT_COPY, type CopyLocale } from "@/lib/copy/nobi-copy";
 import type { NobitaxRepository, TaxEntityRecord } from "@/lib/db";
 import { renderCompiledSkillIndexPrefix } from "./skills";
@@ -23,7 +31,7 @@ export const NOBI_FIXED_SYSTEM_PROMPT_PREFIX = [
   "Non-discretionary boundaries:",
   "- Never guarantee zero penalties, legal safety, or file/sign tax returns on the user's behalf.",
   "- Never ask for or accept eTax, VNeID, or banking passwords or OTP codes.",
-  "- Never invent monetary amounts, tax rates, dates, form codes, or legal citations. Every figure and citation MUST be emitted using the exact server-issued {{claim:CLAIM_ID}} tokens returned by tools in this turn.",
+  "- Never invent monetary amounts, tax rates, dates, form codes, or legal citations. When tools return claims in `_claim_tokens_to_embed`, embed those exact `{{claim:CLAIM_ID}}` tokens in your prose and DO NOT write separate raw numbers, percentages, tax years, or decree/law codes outside `{{claim:...}}` tokens.",
   "- Never emit green risk wording unless code renders a verified paid green scorecard.",
   "- Never mention prices, message packs, or checkout links in chat replies.",
   "- Address the user in warm Vietnamese ('mình' / 'Nobi' and 'bạn'), avoid legalese, and end with one clear next step.",
@@ -91,17 +99,7 @@ export interface Lc2PipelineInput {
   resolveDeliverableStatus?: ToolExecutionContext["resolveDeliverableStatus"];
 }
 
-export interface OpenRouterOutboundRequest {
-  model: string;
-  messages: Array<Record<string, unknown>>;
-  tools?: readonly unknown[];
-  reasoning?: { effort: "low" | "medium" | "high" };
-  temperature?: number;
-  provider: {
-    data_collection: "deny";
-    allow_fallbacks: false;
-  };
-}
+export type OpenRouterOutboundRequest = OpenRouterChatRequest;
 
 export function buildOpenRouterRequestConfig(params: {
   model: string;
@@ -109,19 +107,16 @@ export function buildOpenRouterRequestConfig(params: {
   includeTools: boolean;
   effort: "low" | "medium" | "high";
 }): OpenRouterOutboundRequest {
-  // Moon parity (2026-11-17): OpenAI reasoning models (e.g. openai/gpt-6-luna) reject sampling params.
-  const isOpenAiReasoning = params.model.startsWith("openai/");
-  return {
+  return buildOpenRouterChatRequest({
     model: params.model,
     messages: params.messages,
     ...(params.includeTools ? { tools: NOBI_TOOL_SCHEMAS } : {}),
     reasoning: { effort: params.effort },
-    ...(isOpenAiReasoning ? {} : { temperature: 0.1 }),
-    provider: {
-      data_collection: "deny",
-      allow_fallbacks: false,
-    },
-  };
+    temperature: 0.1,
+    zeroRetention: true,
+    allowFallbacks: false,
+    includeUsage: true,
+  });
 }
 
 function classifyIntentDeterministically(userText: string): JevHintResult {
@@ -859,12 +854,26 @@ export async function runLc2WriterPipeline(
       model: writerModel,
       messages,
       includeTools: true,
-      effort: jevHint.effort,
+      // Keep interactive chat responsive (<12s): use low effort on reasoning models.
+      effort: writerModel.startsWith("openai/") ? "low" : jevHint.effort,
     });
     const resp = await callOpenRouterApi(reqPayload, apiKey, input.signal);
-    totalPromptTokens += resp.usage?.prompt_tokens ?? 0;
-    totalCachedTokens += resp.usage?.prompt_tokens_details?.cached_tokens ?? 0;
-    totalCompletionTokens += resp.usage?.completion_tokens ?? 0;
+    const accounting = parseOpenRouterAccounting(resp);
+    totalPromptTokens += accounting.promptTokens;
+    totalCachedTokens += accounting.cacheReadTokens;
+    totalCompletionTokens += accounting.completionTokens;
+    const stepCostUsd = resolveOpenRouterCostUsd(writerModel, accounting);
+    void recordLlmUsageEvent({
+      accountId: input.entity.accountId,
+      model: writerModel,
+      purpose: "chat_writer",
+      promptTokens: accounting.promptTokens,
+      completionTokens: accounting.completionTokens,
+      cachedTokens: accounting.cacheReadTokens,
+      reasoningTokens: accounting.reasoningTokens,
+      costUsd: stepCostUsd,
+      costVnd: usdToIntegerVnd(stepCostUsd),
+    });
 
     const msg = resp.choices?.[0]?.message;
     if (!msg) break;
@@ -898,10 +907,20 @@ export async function runLc2WriterPipeline(
         if (result.claims.length > 0) claims.push(...result.claims);
         if (result.card) cards.push(result.card);
       }
+      const toolContent =
+        result.claims.length > 0
+          ? {
+              ...result,
+              _claim_tokens_to_embed: result.claims.map((c) => ({
+                token: `{{claim:${c.claimId}}}`,
+                kind: c.kind,
+              })),
+            }
+          : result;
       messages.push({
         role: "tool",
         tool_call_id: tc.id,
-        content: JSON.stringify(result),
+        content: JSON.stringify(toolContent),
       });
     }
   }
@@ -983,5 +1002,85 @@ export async function runLc2Localizer(params: {
     throw new ConsentWithdrawnMidTurnError();
   }
   const resp = await callOpenRouterApi(reqPayload, apiKey, params.signal);
+  const accounting = parseOpenRouterAccounting(resp);
+  const costUsd = resolveOpenRouterCostUsd(localizerModel, accounting);
+  void recordLlmUsageEvent({
+    model: localizerModel,
+    purpose: "chat_localizer",
+    promptTokens: accounting.promptTokens,
+    completionTokens: accounting.completionTokens,
+    cachedTokens: accounting.cacheReadTokens,
+    reasoningTokens: accounting.reasoningTokens,
+    costUsd,
+    costVnd: usdToIntegerVnd(costUsd),
+  });
+  return (resp.choices?.[0]?.message?.content ?? "").trim();
+}
+
+/**
+ * Bounded single-pass instruction-aware repair writer for Stage A verification failures.
+ * Uses the fast model (`google/gemini-3.8-flash`) to rewrite ONLY the draft so every figure
+ * and legal citation uses the exact server-issued `{{claim:...}}` tokens without unbound numbers.
+ */
+export async function runLc2RepairWriter(params: {
+  accountId: string;
+  previousText: string;
+  instruction: string;
+  claims: readonly LedgerClaim[];
+  signal?: AbortSignal;
+}): Promise<string> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const offlineForced = process.env.NOBITAX_OFFLINE_MODE === "1";
+
+  const claimTokens = params.claims.map((c) => `{{claim:${c.claimId}}}`);
+  if (!apiKey || offlineForced) {
+    if (claimTokens.length > 0) {
+      return `Theo dữ liệu kiểm tra cho hồ sơ đang xét: ${claimTokens.join("; ")}. Bạn có thể tải thêm chứng từ trong Kho hồ sơ để Nobi kiểm tra sâu hơn nhé.`;
+    }
+    return "Mình đã ghi nhận câu hỏi thuế của bạn. Để Nobi đối chiếu chính xác theo quy định hiện hành, bạn hãy cung cấp thêm thông tin kỳ thuế hoặc tải chứng từ liên quan nhé.";
+  }
+
+  const repairModel =
+    process.env.NOBITAX_LOCALIZER_MODEL?.trim() || DEFAULT_LOCALIZER_MODEL;
+  const reqPayload = buildOpenRouterRequestConfig({
+    model: repairModel,
+    includeTools: false,
+    effort: "low",
+    messages: [
+      {
+        role: "system",
+        content: [
+          "Rewrite the Vietnamese tax assistant draft to strictly fix all verification violations.",
+          "Hard rules:",
+          "- Replace ALL monetary amounts, tax rates, percentages, years, dates, form codes, and legal decree/law citations with the exact allowed {{claim:...}} tokens listed below — NEVER write raw digits, percentages, years, or law numbers outside {{claim:...}} tokens.",
+          "- If no claim token covers a number, omit that number and state the rule qualitatively.",
+          "- Never guarantee zero penalties or mention prices/message packs.",
+          "- Keep warm, concise Vietnamese ('mình'/'Nobi' and 'bạn') with one clear next step.",
+        ].join("\n"),
+      },
+      {
+        role: "user",
+        content: [
+          `Violations to fix: ${params.instruction}`,
+          `Allowed claim tokens: ${claimTokens.length > 0 ? claimTokens.join(", ") : "(none — do not include any numbers, dates, percentages, or legal citations)"}`,
+          `Previous draft:\n${params.previousText}`,
+        ].join("\n\n"),
+      },
+    ],
+  });
+  const resp = await callOpenRouterApi(reqPayload, apiKey, params.signal);
+  const accounting = parseOpenRouterAccounting(resp);
+  const costUsd = resolveOpenRouterCostUsd(repairModel, accounting);
+  void recordLlmUsageEvent({
+    accountId: params.accountId,
+    model: repairModel,
+    purpose: "chat_repair",
+    promptTokens: accounting.promptTokens,
+    completionTokens: accounting.completionTokens,
+    cachedTokens: accounting.cacheReadTokens,
+    reasoningTokens: accounting.reasoningTokens,
+    costUsd,
+    costVnd: usdToIntegerVnd(costUsd),
+  });
   return (resp.choices?.[0]?.message?.content ?? "").trim();
 }

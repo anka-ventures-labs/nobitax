@@ -192,7 +192,8 @@ export function AppShell({
     Boolean(pathname?.startsWith("/profile")) ||
     Boolean(pathname?.startsWith("/nap-tin-nhan")) ||
     Boolean(pathname?.startsWith("/chinh-sach")) ||
-    Boolean(pathname?.startsWith("/atum"));
+    Boolean(pathname?.startsWith("/atum")) ||
+    Boolean(pathname?.startsWith("/admin"));
 
   return (
     <ShellContext.Provider value={ctx}>
@@ -349,6 +350,21 @@ export function AppShell({
                     <small>Rà miễn phí 4 mốc rủi ro</small>
                   </span>
                 </Link>
+
+                {session.account.isAdmin ? (
+                  <>
+                    <div className="nx-md-sec">Nội bộ</div>
+                    <Link href="/admin" className={`nx-md-it${pathname?.startsWith("/admin") ? " on" : ""}`}>
+                      <span className="nx-md-ic">
+                        <Icon name="building" size="sm" />
+                      </span>
+                      <span className="min-w-0">
+                        <b>Nobitax Console</b>
+                        <small>Analytics, P&amp;L &amp; vận hành</small>
+                      </span>
+                    </Link>
+                  </>
+                ) : null}
               </div>
               <div className="nx-md-f">
                 {!session.session.commerceFree ? (

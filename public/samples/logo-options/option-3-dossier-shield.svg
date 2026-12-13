@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Nobitax logo option — Dossier Shield">
+  <title>Nobitax logo option — Dossier Shield</title>
+  <defs>
+    <mask id="m3m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <path fill="#fff" d="M18 9h24l9 9v15c0 11.8-7.9 19.2-19 23.6C20.9 52.2 13 44.8 13 33V13a4 4 0 0 1 4-4z"/>
+      <path d="M42 9l9 9h-9z" fill="#000" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M21 44V27l13.5 13.5L44.5 26" fill="none" stroke="#000" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect fill="#1B365D" mask="url(#m3m)"/>
+  <path fill="#F2B705" stroke="#F2B705" stroke-width="1" stroke-linejoin="round" d="M42.5 9.5l8 8h-8z"/>
+</svg>

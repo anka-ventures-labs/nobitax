@@ -2,7 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
+  ExpertNudgeBar,
+  selectActiveNudges,
+  type DeliverableResumeSignal,
+  type ExpertNudgeItem,
+} from "@anka-ventures/expert-react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
 import { ChatPlusMenu, type ChatPlusAction } from "../ChatPlusMenu";
@@ -17,10 +31,14 @@ import {
   ApiError,
   getCatalog,
   getChatHistory,
+  getChecklist,
+  listDeliverables,
+  postPurposeChange,
   sendChat,
   type CatalogItemView,
   type CatalogView,
   type ChatCitation,
+  type ChecklistView,
 } from "../client/api";
 import { readQueryParam } from "../client/hooks";
 import { DRAFT_UI, fill } from "../copy/ui-copy";
@@ -54,7 +72,7 @@ function expectedPills(text: string): string[] {
 
 export function ChatScreen() {
   const router = useRouter();
-  const { session, activeEntity, entityEpoch } = useShell();
+  const { session, activeEntity, entityEpoch, refresh, toast } = useShell();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -65,6 +83,10 @@ export function ChatScreen() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [gateCatalog, setGateCatalog] = useState<CatalogView | null>(null);
   const [payingItem, setPayingItem] = useState<CatalogItemView | null>(null);
+  const [checklist, setChecklist] = useState<ChecklistView | null>(null);
+  const [resumeSignal, setResumeSignal] = useState<DeliverableResumeSignal | null>(null);
+  const [dismissedNudges, setDismissedNudges] = useState<string[]>([]);
+  const [nudgeBusyId, setNudgeBusyId] = useState<string | null>(null);
   const [dockHeight, setDockHeight] = useState(140);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -104,6 +126,158 @@ export function ChatScreen() {
       cancelled = true;
     };
   }, [entityEpoch, activeEntity]);
+
+  // Load per-entity checklist + resumable deliverable signal + dismissed nudges for `@anka-ventures/expert-react` NudgeBar.
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("nobitax.dismissed-nudges");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setDismissedNudges(parsed.filter((x): x is string => typeof x === "string"));
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeEntity?.id) {
+      setChecklist(null);
+      setResumeSignal(null);
+      return;
+    }
+    let cancelled = false;
+    void getChecklist(activeEntity.id)
+      .then((res) => {
+        if (!cancelled) setChecklist(res);
+      })
+      .catch(() => {
+        if (!cancelled) setChecklist(null);
+      });
+    void listDeliverables()
+      .then((res) => {
+        if (cancelled) return;
+        const match = (res.runs ?? []).find(
+          (r) =>
+            r.entityId === activeEntity.id &&
+            (r.status === "held_for_evidence" ||
+              r.status === "running" ||
+              r.status === "queued" ||
+              r.status === "ready" ||
+              r.status === "failed"),
+        );
+        if (!match) {
+          setResumeSignal(null);
+          return;
+        }
+        const status: DeliverableResumeSignal["status"] =
+          match.status === "held_for_evidence"
+            ? "held"
+            : match.status === "ready"
+              ? "ready"
+              : match.status === "failed"
+                ? "failed"
+                : "generating";
+        setResumeSignal({
+          id: match.id,
+          title:
+            match.sku === "risk_audit"
+              ? "Rà Soát Rủi Ro 14 Hạng Mục"
+              : "Bộ Hồ Sơ Khai Thuế Hoàn Chỉnh",
+          status,
+          detail:
+            status === "held"
+              ? "Đang chờ bổ sung chứng từ hoặc xác nhận số liệu"
+              : status === "ready"
+                ? "Báo cáo đã hoàn tất — sẵn sàng mở xem & tải về"
+                : status === "failed"
+                  ? "Quá trình tạo hồ sơ gặp sự cố, bạn có thể thử lại"
+                  : "Nobi đang xử lý báo cáo của bạn...",
+          href: status === "held" ? "/tai-lieu" : `/ho-so/${match.id}`,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setResumeSignal(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeEntity?.id, entityEpoch]);
+
+  const userTurnCount = useMemo(
+    () => items.filter((m) => m.role === "user").length,
+    [items],
+  );
+
+  const activeNudges = useMemo(
+    () =>
+      selectActiveNudges(
+        {
+          userTurns: userTurnCount,
+          memoryConsentGranted: session?.consent.decisions?.memory?.state === "current",
+          alertsSupported: true,
+          alertsConsentGranted: session?.consent.decisions?.deadline_alerts?.state === "current",
+          requiredDone: checklist?.doneCount,
+          requiredTotal: checklist?.totalCount,
+          deliverableResume: resumeSignal,
+          dismissedIds: dismissedNudges,
+        },
+        {
+          memoryChipLabel: "Bật ghi nhớ dài hạn để Nobi nhớ bối cảnh thuế của bạn",
+          memoryChipAction: "Bật ghi nhớ",
+          alertsChipLabel: "Nhận nhắc hạn nộp tờ khai thuế theo kỳ",
+          alertsChipAction: "Bật nhắc hạn",
+          readinessChipLabel: (done, total) => `Hồ sơ còn thiếu ${total - done}/${total} chứng từ bắt buộc`,
+          readinessChipAction: "Tải lên",
+          dismissLabel: "Ẩn gợi ý",
+        },
+        1,
+      ),
+    [userTurnCount, session, checklist, resumeSignal, dismissedNudges],
+  );
+
+  const dismissNudge = useCallback((id: string) => {
+    setDismissedNudges((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try {
+        window.sessionStorage.setItem("nobitax.dismissed-nudges", JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  const handleNudgeAction = useCallback(
+    async (item: ExpertNudgeItem) => {
+      if (item.kind === "deliverable_resume" && item.href) {
+        router.push(item.href);
+        return;
+      }
+      if (item.kind === "readiness_gap") {
+        setUploadOpen(true);
+        return;
+      }
+      if (item.kind === "memory_consent" || item.kind === "alerts_consent") {
+        const purpose = item.kind === "memory_consent" ? "memory" : "deadline_alerts";
+        setNudgeBusyId(item.id);
+        try {
+          await postPurposeChange(purpose, "grant");
+          await refresh();
+          toast(
+            purpose === "memory"
+              ? "Đã bật ghi nhớ dài hạn cho tài khoản của bạn."
+              : "Đã bật nhắc hạn nộp thuế theo kỳ.",
+          );
+        } catch {
+          toast("Chưa thể cập nhật tùy chọn đồng thuận, bạn thử lại nhé.");
+        } finally {
+          setNudgeBusyId(null);
+        }
+      }
+    },
+    [router, refresh, toast],
+  );
 
   // Deep links from other screens prefill (never auto-send — a turn may consume a starter message).
   useEffect(() => {
@@ -394,6 +568,32 @@ export function ChatScreen() {
 
       <div className="nx-dock" ref={dockRef}>
         <div className="nx-dock-inner">
+          {activeNudges.length > 0 ? (
+            <div
+              className="mb-2"
+              style={
+                {
+                  "--expert-nudge-bg": "var(--surf)",
+                  "--expert-nudge-fg": "var(--tx)",
+                  "--expert-nudge-border": "var(--line)",
+                  "--expert-nudge-cta-bg": "var(--nobitax-navy)",
+                  "--expert-nudge-cta-fg": "#FFFFFF",
+                  "--expert-chip-bg": "var(--surf)",
+                  "--expert-chip-fg": "var(--tx)",
+                  "--expert-chip-border": "var(--line)",
+                  "--expert-chip-cta-bg": "var(--nobitax-sun)",
+                  "--expert-chip-cta-fg": "var(--nobitax-navy)",
+                } as CSSProperties
+              }
+            >
+              <ExpertNudgeBar
+                items={activeNudges}
+                busyId={nudgeBusyId}
+                onAction={(item) => void handleNudgeAction(item)}
+                onDismiss={dismissNudge}
+              />
+            </div>
+          ) : null}
           <form
             className="flex items-end gap-2.5"
             onSubmit={(event) => {
