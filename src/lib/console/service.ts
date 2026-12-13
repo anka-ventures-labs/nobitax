@@ -98,7 +98,7 @@ async function probeWorkerHealth(): Promise<{ healthy: boolean; latencyMs: numbe
 
 function skuLabel(sku: string): string {
   const item = PRODUCT_CATALOG[sku as ProductSku];
-  return item ? item.titleVi : sku;
+  return item ? item.name : sku;
 }
 
 export async function getNobitaxMissionControl(
