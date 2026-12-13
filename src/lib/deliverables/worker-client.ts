@@ -47,6 +47,7 @@ export class WorkerRenderError extends Error {
   readonly code:
     | "worker_xlsx_render_unavailable"
     | "worker_xlsx_invalid_zip"
+    | "worker_xlsx_missing"
     | "worker_render_failed"
     | "worker_hmac_unconfigured";
 
@@ -54,6 +55,7 @@ export class WorkerRenderError extends Error {
     code:
       | "worker_xlsx_render_unavailable"
       | "worker_xlsx_invalid_zip"
+      | "worker_xlsx_missing"
       | "worker_render_failed"
       | "worker_hmac_unconfigured",
     message: string,
