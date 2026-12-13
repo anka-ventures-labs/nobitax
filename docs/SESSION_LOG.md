@@ -38,3 +38,7 @@
     3. `ff59638`: `download/route.ts` added RFC 5987 `Content-Disposition` encoding so Vietnamese diacritic filenames (`So_doanh_thu_S1a_Tiệm_Cà_Phê_Mây_2026.xlsx`) stream cleanly instead of throwing `ByteString` HTTP 500.
   - Final E2E result: **14/14 stages PASSED**, **0 page errors**, **0 server 5xx**, **10 full-page screenshots**, live Python worker `.xlsx` verified PKZIP (`13,482 B`, 3 sheets, 55 live Excel formulas `=SUM`/`=SUMIF`).
   - Paused 90-minute advancing sweep schedule (`nobitax-90m-advancing-sweep-v1`) since OR-03, OR-04, and OR-05 are all verified live.
+- **20:30 ICT (`13:30 UTC`) — Owner Mobile UX Feedback Implemented & Deployed:**
+  - Fixed mobile scroll-to-top on stage/step transitions (`EntryFlow.tsx`, `EntityOnboarding.tsx`) and initial empty `/chat` load (`ChatScreen.tsx`).
+  - Dropped the 5-free-message counter pill (`nx-quota`) and `"Bắt đầu bằng"` starter chips strip (`nx-starters`) from `/chat`.
+  - Built inline chat-first upload sheet (`ChatUploadSheet.tsx`) wired to both composer 📎 and `+` → upload (handles scoped document consent in-place, uploads & parses, and posts Nobi's confirmation right in chat) and rewrote `lc2-pipeline.ts` offline next-step prompts so Nobi guides users to tap 📎 inside chat instead of leaving for Kho hồ sơ.
