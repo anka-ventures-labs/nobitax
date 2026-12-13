@@ -120,7 +120,11 @@ export function ChatUploadSheet({
         sizeBytes: file.size,
         entityId: activeEntity?.id,
       });
-      await putUploadBytes(slot.upload.url, file);
+      await putUploadBytes(slot.upload.url, file, (fraction) => {
+        setStatusText(
+          `Đang tải ${file.name} (${Math.round(fraction * 100)}%)...`,
+        );
+      });
 
       setStatusText("Nobi đang đọc và đối chiếu chứng từ...");
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
