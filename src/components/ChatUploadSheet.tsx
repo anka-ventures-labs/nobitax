@@ -101,12 +101,12 @@ export function ChatUploadSheet({
     setError(null);
 
     if (file.size > MAX_BYTES) {
-      setError(UPLOAD_ERROR_COPY.fileTooLarge);
+      setError(UPLOAD_ERROR_COPY.tooLarge);
       return;
     }
     const mimeType = resolveMime(file);
     if (!mimeType) {
-      setError(UPLOAD_ERROR_COPY.unsupportedFormat);
+      setError(UPLOAD_ERROR_COPY.unsupported);
       return;
     }
 
