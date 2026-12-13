@@ -663,7 +663,7 @@ async function runDeterministicOfflineLc2(
         snapClaim
           ? `Mình đã chạy rà soát nhanh dựa trên số liệu bạn nêu ({{claim:${snapClaim.claimId}}}). Kết quả rà soát nhanh chưa đối chiếu sao kê ngân hàng hay hóa đơn gốc nên chưa kiểm tra toàn bộ các hạng mục rủi ro còn lại.`
           : "Mình đã chạy rà soát nhanh theo thông tin tự khai; hiện còn thiếu dữ liệu doanh thu lũy kế, tình trạng hóa đơn điện tử và hạn nộp tờ khai gần nhất để đánh giá đầy đủ.",
-        "Bạn có thể bấm nút 📎 ngay bên dưới để gửi sao kê ngân hàng hoặc báo cáo bán hàng trực tiếp trong khung chat này — hoặc cứ nhắn sơ doanh thu lũy kế và kỳ nộp gần nhất để mình kiểm tra trước nhé.",
+        "Bạn có thể bấm nút + bên dưới để gửi ảnh chụp màn hình, sao kê ngân hàng hoặc báo cáo bán hàng ngay trong chat — hoặc cứ nhắn sơ doanh thu và kỳ nộp gần nhất để mình kiểm tra trước nhé.",
       ].join("\n\n");
       break;
     }
@@ -690,7 +690,7 @@ async function runDeterministicOfflineLc2(
         goal: "Xuất chứng từ đối soát thuế",
       });
       draftVi =
-        "Mình đã chuẩn bị hướng dẫn từng bước để bạn xuất đúng file gốc từ ứng dụng. Xuất xong bạn cứ bấm nút 📎 ngay bên dưới gửi trực tiếp vào khung chat này để Nobi tự đối chiếu giúp bạn nhé.";
+        "Mình đã chuẩn bị hướng dẫn từng bước để bạn xuất đúng file gốc từ ứng dụng. Xuất xong bạn bấm nút + bên dưới gửi ảnh chụp hoặc file trực tiếp vào chat để Nobi tự đối chiếu nhé.";
       break;
     }
 
@@ -699,7 +699,7 @@ async function runDeterministicOfflineLc2(
       const chk = await callTool("get_evidence_checklist", {});
       if (chk.status === "needs_input") {
         draftVi =
-          "Để Nobi đọc và kiểm tra chứng từ của bạn, chỉ cần xác nhận đồng ý xử lý chứng từ một lần. Bạn bấm nút 📎 ngay bên dưới khung chat để xác nhận và gửi file trực tiếp tại đây nhé.";
+          "Để Nobi đọc và kiểm tra ảnh/chứng từ của bạn, chỉ cần xác nhận đồng ý xử lý chứng từ một lần. Bạn bấm nút + bên dưới khung chat để xác nhận và gửi trực tiếp tại đây nhé.";
       } else {
         draftVi =
           "Mình đã kiểm tra trạng thái đầy đủ chứng từ theo từng kỳ cho hồ sơ hiện tại và đính kèm thẻ danh mục bên dưới. Bước tiếp theo, bạn bổ sung kỳ còn thiếu hoặc xác nhận mục không phát sinh trực tiếp trên thẻ nhé.";

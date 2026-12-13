@@ -54,7 +54,7 @@ function expectedPills(text: string): string[] {
 
 export function ChatScreen() {
   const router = useRouter();
-  const { session, activeEntity, entityEpoch, setEntityMenuOpen } = useShell();
+  const { session, activeEntity, entityEpoch } = useShell();
   const [items, setItems] = useState<ChatItem[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -250,32 +250,29 @@ export function ChatScreen() {
   const onPlus = (action: ChatPlusAction) => {
     if (action === "upload") setUploadOpen(true);
     else if (action === "offers") router.push("/goi-ho-so");
-    else if (action === "switch") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      setEntityMenuOpen(true);
-    } else if (action === "risk") send(RISK_STARTER.text);
+    else if (action === "risk") send(RISK_STARTER.text);
     else if (action === "mst") setMstOpen(true);
   };
 
   const handleInlineUpload = (res: ChatUploadResult) => {
     const id = newRequestKey();
     const summaryReply = res.complete
-      ? `Mình đã nhận và đọc xong file **${res.filename}**! Hiện hồ sơ đã đủ ${res.doneCount}/${res.totalCount} hạng mục chứng từ. Bạn muốn mình kiểm tra rủi ro ngay bây giờ hay giải thích con số nào trước?`
-      : `Mình đã nhận và đọc xong file **${res.filename}** (${res.doneCount}/${res.totalCount} hạng mục đã khớp). ${
+      ? `Mình đã nhận và đọc xong **${res.filename}**! Hồ sơ đã đủ ${res.doneCount}/${res.totalCount} mục bắt buộc. Bạn muốn kiểm tra rủi ro hay hỏi tiếp con số nào?`
+      : `Mình đã nhận **${res.filename}** (${res.doneCount}/${res.totalCount} mục bắt buộc đã khớp). ${
           res.missingSummaryList.length > 0
-            ? `Còn thiếu một vài phần: ${res.missingSummaryList.slice(0, 2).join("; ")}. `
+            ? `Còn thiếu: ${res.missingSummaryList.slice(0, 2).join("; ")}. `
             : ""
-        }Bạn cứ bấm 📎 gửi thêm file ngay tại đây hoặc nhắn cho mình nếu kỳ đó không phát sinh giao dịch nhé.`;
+        }Bạn bấm nút + để gửi thêm ảnh chụp/file hoặc nhắn nếu kỳ đó không phát sinh nhé.`;
     setItems((prev) => [
       ...prev,
-      { id: `u_up_${id}`, role: "user", text: `📎 Đã gửi chứng từ: ${res.filename}` },
+      { id: `u_up_${id}`, role: "user", text: `Đã gửi: ${res.filename}` },
       { id: `a_up_${id}`, role: "assistant", state: "done", text: summaryReply },
     ]);
   };
 
   const welcomeText = activeEntity
-    ? `Chào bạn, mình là Nobi 👓 Bạn muốn hỏi gì về ${activeEntity.customName}? Cứ nhắn tự nhiên hoặc bấm 📎 gửi sao kê, hóa đơn ngay tại đây nhé.`
-    : "Chào bạn, mình là Nobi 👓 Cứ nhắn câu hỏi thuế hoặc bấm 📎 gửi sao kê, hóa đơn ngay tại đây nhé.";
+    ? `Chào bạn, mình là Nobi 👓 Bạn muốn hỏi gì về ${activeEntity.customName}? Cứ nhắn tự nhiên hoặc bấm nút + để gửi ảnh chụp, sao kê hay hóa đơn nhé.`
+    : "Chào bạn, mình là Nobi 👓 Cứ nhắn câu hỏi thuế hoặc bấm nút + để gửi ảnh chụp, sao kê hay hóa đơn nhé.";
 
   return (
     <>
@@ -425,14 +422,6 @@ export function ChatScreen() {
                 }}
               />
               <button
-                type="button"
-                className="nx-act ghost"
-                aria-label={DRAFT_UI.attachLabel}
-                onClick={() => setUploadOpen(true)}
-              >
-                <Icon name="paperclip" />
-              </button>
-              <button
                 type="submit"
                 className="nx-act"
                 aria-label={DRAFT_UI.sendLabel}
@@ -564,8 +553,8 @@ function RefusalCard({
                 className="nx-btn nx-btn-o block sm mt-3"
                 onClick={onUpload}
               >
-                <Icon name="paperclip" size="sm" />
-                Gửi chứng từ để mở gói
+                <Icon name="upload-simple" size="sm" />
+                Gửi ảnh/chứng từ để mở gói
               </button>
             )}
           </div>

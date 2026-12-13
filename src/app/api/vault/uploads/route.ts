@@ -23,6 +23,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "text/xml",
   "image/jpeg",
   "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
 ]);
 
 const UploadSlotSchema = z.object({

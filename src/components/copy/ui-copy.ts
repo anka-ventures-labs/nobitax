@@ -50,10 +50,9 @@ export const LOCKED_NAV = [
   },
 ] as const satisfies readonly { href: string; label: string; desc: string; icon: IconName }[];
 
-/** Copy pack §3 — `+` composer popover (`ChatPlusMenu` parity). */
+/** `+` composer popover (`ChatPlusMenu` parity — inclusive of screenshots/photos; entity switching lives in header pill). */
 export const LOCKED_PLUS_MENU = [
-  { id: "upload", label: "Tải chứng từ", desc: "PDF, Excel, CSV, hóa đơn XML", icon: "upload-simple" },
-  { id: "switch", label: "Đổi chủ thể thuế", desc: "Tách riêng HKD, lương, nhà cho thuê", icon: "users" },
+  { id: "upload", label: "Tải ảnh & chứng từ", desc: "Ảnh chụp màn hình, hóa đơn, sao kê, Excel, PDF", icon: "upload-simple" },
   { id: "risk", label: "Kiểm tra rủi ro", desc: "Rà nhanh 4 mốc phạt quan trọng", icon: "shield-check" },
   { id: "mst", label: "Tra cứu MST công khai", desc: "Tìm mã số thuế & trạng thái doanh nghiệp", icon: "search" },
 ] as const satisfies readonly { id: string; label: string; desc: string; icon: IconName }[];
@@ -415,9 +414,9 @@ export const DRAFT_UI = {
   policyOperator: "Đơn vị vận hành: CTY ANKA",
   policyIndexTitle: "Chính sách của Nobitax",
   // ── B3.2 / B4.3 live flows (non-legal microcopy, not yet locked) ──
-  offersNav: "Gói hồ sơ & tin nhắn",
-  offersNavDesc: "Báo cáo rủi ro, bộ hồ sơ khai thuế & gói hỏi Nobi",
-  offersTitle: "Gói hồ sơ & tin nhắn",
+  offersNav: "Gói dịch vụ",
+  offersNavDesc: "Rà soát rủi ro & bộ hồ sơ khai thuế",
+  offersTitle: "Gói dịch vụ",
   offersAnchorsTitle: "Báo cáo & bộ hồ sơ",
   offersPacksTitle: "Gói tin nhắn hỏi Nobi",
   offersBalance: "Lượt hỏi đã mua còn lại: {n}",

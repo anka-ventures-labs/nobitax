@@ -136,7 +136,7 @@ export function TopUpScreen() {
             <p className="nx-cap mt-0.5">Các gói hồ sơ đều tặng kèm sẵn 20–30 tin nhắn hỏi Nobi.</p>
           </div>
           <Link href="/goi-ho-so" className="nx-btn nx-btn-o sm flex-none">
-            Xem gói hồ sơ
+            Xem gói dịch vụ
           </Link>
         </div>
       </div>

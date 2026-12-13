@@ -31,6 +31,9 @@ const MIME_BY_EXT: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
 };
 const ALLOWED_MIME = new Set(Object.values(MIME_BY_EXT).concat(["text/xml"]));
 
@@ -44,7 +47,7 @@ function inferSourceKind(filename: string): ParseSourceKind {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   const lower = filename.toLowerCase();
   if (ext === "xml") return "einvoice_xml";
-  if (ext === "jpg" || ext === "jpeg" || ext === "png") return "ocr_photo";
+  if (ext === "jpg" || ext === "jpeg" || ext === "png" || ext === "webp" || ext === "heic" || ext === "heif") return "ocr_photo";
   if (lower.includes("shopee")) return "shopee_settlement";
   if (lower.includes("tiktok")) return "tiktok_settlement";
   if (lower.includes("misa")) return "misa_sales";
@@ -163,7 +166,7 @@ export function ChatUploadSheet({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} variant="sheet" title="Gửi chứng từ cho Nobi">
+    <Dialog open={open} onClose={onClose} variant="sheet" title="Gửi ảnh chụp & chứng từ">
       {granted === null ? (
         <div className="py-6 text-center">
           <span className="nx-cap inline-flex items-center gap-2">
@@ -185,7 +188,7 @@ export function ChatUploadSheet({
           ) : null}
 
           <p className="nx-sub" style={{ fontSize: 14 }}>
-            Gửi sao kê ngân hàng, file xuất bán hàng (MISA, Shopee, TikTok), hóa đơn XML hoặc ảnh chụp ngay tại đây — Nobi tự đọc, lọc dữ liệu nhạy cảm và kiểm tra ngay trong cuộc trò chuyện.
+            Gửi ảnh chụp màn hình (ngân hàng, eTax, Shopee...), ảnh hóa đơn, PDF, Excel, CSV hoặc XML — Nobi tự đọc, che thông tin nhạy cảm và đối chiếu ngay trong chat.
           </p>
 
           <div>
@@ -211,7 +214,7 @@ export function ChatUploadSheet({
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.xml,.xlsx,.xls,.pdf,.jpg,.jpeg,.png"
+            accept="image/*,.csv,.xml,.xlsx,.xls,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
             className="hidden"
             onChange={(e) => void handleFile(e.target.files?.[0])}
           />
@@ -223,11 +226,11 @@ export function ChatUploadSheet({
             onClick={() => fileRef.current?.click()}
           >
             {busy ? <span className="nx-spin" aria-hidden /> : <Icon name="upload-simple" />}
-            {busy ? statusText || "Đang xử lý..." : "Chọn file hoặc ảnh chứng từ"}
+            {busy ? statusText || "Đang xử lý..." : "Chọn ảnh chụp hoặc file chứng từ"}
           </button>
 
           <p className="nx-cap text-center" style={{ color: "var(--tx2)" }}>
-            Hỗ trợ CSV, XML, Excel, PDF, JPG/PNG (tối đa 25 MB). Ảnh chụp được OCR cục bộ, không gửi ra ngoài.
+            Hỗ trợ ảnh chụp màn hình, JPG/PNG/HEIC/WebP, PDF, Excel, CSV, XML (tối đa 25 MB). Ảnh được OCR cục bộ.
           </p>
 
           {error ? (

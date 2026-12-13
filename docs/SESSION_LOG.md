@@ -49,3 +49,6 @@
   - Enforced Moon `unlockGateActive` separation on server & UI (`msg_pack_unlock_mini` 20-msg 70k is one-time-only for first-time users and NEVER appears next to `msg_pack_s` 40-msg 70k first-topup discount) and upgraded `/chat` out-of-messages gate to Moon's 2-card side-by-side layout (Message Pack + `Rà Soát Rủi Ro 14 Hạng Mục` with inline `PayosSheet`).
   - Added `GET /api/chat` + client hydration in `ChatScreen.tsx` so PostgreSQL `turn_messages` persist cleanly across page navigation and reloads per active entity `scopeKey`.
   - Added `EntityReadinessRing.tsx` (Moon-style circular SVG progress ring showing live Required vs Optional data checklist per entity type) inside `ChatUploadSheet`, `/profile`, and `/kho-ho-so`.
+- **21:00 ICT (`14:00 UTC`) — Pure Moon Composer, Inclusive Screenshot/Photo Upload & Clean Sidebar:**
+  - Dropped paperclip button inside chat composer (`ChatScreen.tsx`), removed redundant `Đổi chủ thể thuế` from `+` menu (header pill owns entity switching with isolated per-entity chats), and made `+` → `Tải ảnh & chứng từ` inclusive of screenshots & camera photos (`image/webp`, `image/heic`, `image/heif`, `image/png`, `image/jpeg`).
+  - Renamed `"Gói hồ sơ"` → `"Gói dịch vụ"` across sidebar, `+` menu, `/goi-ho-so`, and `/nap-tin-nhan`, and removed `Chứng từ` (`/tai-lieu`) from the sidebar so upload lives cleanly inside chat.

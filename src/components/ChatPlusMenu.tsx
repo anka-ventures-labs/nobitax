@@ -41,7 +41,7 @@ export function ChatPlusMenu({
         <div className="nx-pop" role="menu">
           {LOCKED_PLUS_MENU.map((item, i) => (
             <div key={item.id}>
-              {i === 2 ? <hr /> : null}
+              {i === 1 ? <hr /> : null}
               <button
                 type="button"
                 role="menuitem"

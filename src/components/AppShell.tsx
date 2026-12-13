@@ -337,7 +337,7 @@ export function AppShell({
                       <Icon name="shield-check" size="sm" />
                     </span>
                     <span className="min-w-0">
-                      <b>Gói hồ sơ</b>
+                      <b>Gói dịch vụ</b>
                       <small>Rà soát rủi ro &amp; bộ khai thuế</small>
                     </span>
                   </Link>
@@ -349,15 +349,6 @@ export function AppShell({
                   <span className="min-w-0">
                     <b>Kiểm tra rủi ro</b>
                     <small>14 hạng mục tuân thủ thuế</small>
-                  </span>
-                </Link>
-                <Link href="/tai-lieu" className={`nx-md-it${pathname?.startsWith("/tai-lieu") ? " on" : ""}`}>
-                  <span className="nx-md-ic">
-                    <Icon name="upload-simple" size="sm" />
-                  </span>
-                  <span className="min-w-0">
-                    <b>Chứng từ</b>
-                    <small>Sao kê, file bán hàng &amp; hóa đơn</small>
                   </span>
                 </Link>
               </div>
