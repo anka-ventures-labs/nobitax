@@ -1,0 +1,73 @@
+# Nobitax (`notax`) — Programme Backlog & Owner Requests Ledger
+
+**Last updated:** 2026-12-13 17:42 Asia/Ho_Chi_Minh (`2026-12-13T10:42:00Z`)
+**Authoritative specs:** `docs/ARCHITECTURE_PLAN.md` (v0.2, Astra R2 `SHIP`), `docs/PRODUCT_AND_TOOLS.md` (v0.2, Astra R2 `SHIP`), `docs/design/nobi-copy-pack.md` (v0.5), `docs/design/nobitax-mockups.html` (Opus R2).
+**Dev environment (zero cloud spend):** Asus Ubuntu box on LAN (`anka-asus-ci` / `192.168.1.21` / Tailscale `ubuntu-asus` `100.70.91.72`) instead of Vercel + Supabase until production activation.
+**Sweep schedule ID:** *(recorded upon creation in Step 3)*
+
+---
+
+## Open Owner Requests Ledger
+
+Every owner request is recorded the same turn it is made, in the owner's words, with true state (`live` / `built-not-live` / `partly built` / `not started` / `declined`).
+
+| ID | Date | Owner request (verbatim / intent) | True state | Waits on / Evidence |
+| --- | --- | --- | --- | --- |
+| OR-01 | 2026-12-13 | Rename repo/project to `nobitax` | **partly built** (T3 project title, icon, README, docs renamed; OS folder `/Users/nmmacmini/.t3/projects/notax` kept during active thread so CWD stays valid; GitHub repo not created yet) | Owner go for GitHub repo creation / post-session folder move |
+| OR-02 | 2026-12-13 | Full pre-build architecture (Fable), Astra review, full interactive mockups (Opus) with soft Nobita palette, glasses motif, Moon-exact chat/liquid-glass layout, privacy parity, entity vault, evidence-gated rigor, pre-pay intake, MST/web search, non-liability consent | **built-not-live** (cleared Astra R2 `SHIP`; Opus R2 mockups rendered & verified) | Pre-build blueprint complete; now entering implementation |
+| OR-03 | 2026-12-13 | "ok let's start the build. Follow the playbook, set the 90min advancing sweep too." | **not started** → starting now | Phase 1–6 vertical slices + 90m sweep registration |
+| OR-04 | 2026-12-13 | "Target is an actual run through without me (you or a subagent can drive) as if a real user." | **not started** | Working end-to-end app + DB + worker + scripted/browser real-user Playwright walkthrough |
+| OR-05 | 2026-12-13 | "To save cost, see if we can use the asus ubuntu box on local network as dev server instead of vercel and supabase first" | **in progress** (probed `anka-asus-ci`: 4 CPU, 3.2 GiB RAM, 299 GiB free, Node 22, Python 3.14, psql) | Provision Nobitax dev DB + storage + Next.js + worker on `anka-asus-ci` |
+
+---
+
+## Remaining Work Backlog (Ordered Vertical Slices)
+
+### Slice 0 — Foundation, Copy v0.5 Lock & Asus Dev Server
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B0.1 | Commit pre-build blueprint, copy v0.5, navy glasses `assets/icon.svg`, backlog & session log on `main` | Coordinator (Neon) | `in_progress` | None |
+| B0.2 | Register 90-minute advancing sweep via `schedule_task` bound to this thread | Coordinator (Neon) | `pending` | B0.1 |
+| B0.3 | Bootstrap zero-cost dev environment on `anka-asus-ci` (`~/services/nobitax`: Postgres DB + local private vault storage + healthcheck) | Neon (engineering) | `pending` | B0.1 |
+
+### Phase 1 — Scaffold, Auth, Consent, Self-Only Entity Vault, Shared Turn Executor & Privacy Rights (F1.1, F1.2, F1.4)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B1.1 | Next.js 15 + TypeScript + Tailwind + `@anka-ventures/expert-*` pinned scaffold, Postgres migrations (accounts, Atum links/epochs, baseline+scoped consent registries `2026-12-v4`, self-only tax entities, turns/claims/replay, privacy rights requests, vault/checklist tables), local dev auth + Moon-exact `/atum/lien-ket` contract | Neon (engineering, worktree) | `pending` | B0.1 |
+| B1.2 | Shared private-verified turn executor (`openTurn` + completion-only execution + saved-reply replay + 5 starter messages reservation + Atum Bot API adapter + commerce-free guard) + `/api/privacy/*` withdrawal, export & erasure endpoints + contract fixtures `F1.1-01..08`, `F1.2-01..07`, `F1.4-01..03,08,11` | Neon (engineering, worktree) | `pending` | B1.1 |
+| B1.3 | Moon-exact UI/UX shell & Phase 1 screens from approved `nobitax-mockups.html`: liquid-glass floating `☰` drawer & Active Entity Pill, `+` composer popover, `"Bắt đầu bằng"` starter chips, Auth/Atum Link, Hard Consent Gate (VI/EN `2026-12-v4`), 3-step self-only Entity Onboarding, Vault `/kho-ho-so`, `/profile/privacy` & 4 `/chinh-sach/[slug]` pages | Opus (UI/UX, worktree) | `pending` | B1.1 |
+| B1.4 | Cross-family Sol review (`gpt-6.2-sol`, high) + assembly + CI-parity local check for Phase 1 | Coordinator + Sol | `pending` | B1.2, B1.3 |
+
+### Phase 2 — Deterministic Tax & Penalty Engines + Curated Legal Corpus & Verifier (F1.3, F1.6)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B2.1 | Graft & audit `googlesky/thue-2026` into pure versioned TS engine (`packages/tax-engine`): 2025 vs 2026 PIT, HKD 1B/3B `% revenue` vs `15% profit` break-even + Decree 398/2026 PIT relief, rental, Decree 125/310/291 penalty bands + `0.03%/day` interest, `.ics` deadline calendar, signed rule manifest (`F1.6-03..06`, `G01..G20` deterministic tests) | Neon (engineering, worktree) | `pending` | B1.1 |
+| B2.2 | Curated 2025–2026 legal corpus + `vn-legal-validity` lean Postgres projection + atomic `active_version` pointer + typed Claim IDs + zero-LLM `afterWriter` numeric/date/citation/disclaimer verifier + PII-scrubbed `web_search` / `lookup_public_business_tax_id` host action (`F1.3-01..09`) | Neon (engineering, worktree) | `pending` | B1.1 |
+| B2.3 | LC2 writer pipeline (`Jev` + `openai/gpt-6-luna` high/adaptive + `openai/gpt-6.1-terra` candidate + `google/gemini-3.8-flash` localizer, OpenRouter/dev-provider toggle + synthetic deterministic mode for offline E2E) + 16 callable tools + 12 compiled Markdown skills | Neon (engineering, worktree) | `pending` | B2.1, B2.2 |
+| B2.4 | Cross-family Sol review + assembly for Phase 2 | Coordinator + Sol | `pending` | B2.1, B2.2, B2.3 |
+
+### Phase 3 — Document Intake, Guided Retrieval, Gap Detector & 14-Category Risk Engine (F1.4, F1.5, F1.6)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B3.1 | Direct upload vault (scoped `sensitive_doc_processing` consent gate), deterministic parsers (VN e-invoice XML, Shopee/TikTok/MISA/bank CSV/XLSX, local worker OCR with `[?]` flagging & PII masking), Case Evidence Checklist + Gap Detector + 14-category Risk Check Engine (`R01..R14`, 4-rule free snapshot, never-green incomplete rule, person-year aggregation) | Neon (engineering, worktree) | `pending` | B2.1, B2.2 |
+| B3.2 | UI/UX for Upload Panel (`/tai-lieu`), Guided Retrieval Cards (MISA/Shopee/KiotViet/Techcombank/eTax Mobile + HR copy button), Case Evidence Checklist (`[?]` inline confirm + zero-activity button), Traffic-Light Risk Scorecard (`/rui-ro` + Atum summary card), and Public MST Confirmation Card | Opus (UI/UX, worktree) | `pending` | B1.3, B3.1 |
+| B3.3 | Cross-family Sol review + assembly for Phase 3 | Coordinator + Sol | `pending` | B3.1, B3.2 |
+
+### Phase 4 — Pre-Pay Intake Gate, Commerce/PayOS (Dev Mock + Real Webhook) & Durable Anchor Deliverables (`risk_audit` + `filing_pack`)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B4.1 | `@anka-ventures/expert-commerce` + Moon `pricing-v2` first-time discount ledger (`70k` unlock / `70k→150k` 40-msg / `350k` 30-day pass / `190k` `risk_audit` / `390k` `filing_pack` / `tax_rescue` `sellable=false`), server-side `evidence_incomplete` pre-pay refusal (`F1.5-09`), PayOS webhook + dev test-checkout toggle | Neon (engineering, worktree) | `pending` | B1.2, B3.1 |
+| B4.2 | `@anka-ventures/expert-workflows` durable `nobitax-jobs` worker on Asus box: `risk_audit` PDF + 30-day plan + `.ics`, `filing_pack` S1a/S2a-HKD `.xlsx` (live formulas) + method comparison + eTax Mobile field guide, pre-export confirmation modal (`F1.5-06..12`) | Neon (engineering, worktree) | `pending` | B2.1, B4.1 |
+| B4.3 | UI/UX for Offer Catalog, Pre-Pay Intake Gate toggle, PayOS VietQR Sheet, Message Packs Store, Deliverable Progress & Viewer Pages, and Pre-Export Draft Confirmation Modal | Opus (UI/UX, worktree) | `pending` | B3.2, B4.1 |
+| B4.4 | Cross-family Sol review + assembly for Phase 4 | Coordinator + Sol | `pending` | B4.1, B4.2, B4.3 |
+
+### Phase 5 — Live Asus Dev Deployment & Autonomous Real-User E2E Walkthrough (OR-04, OR-05)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| B5.1 | Deploy full Nobitax app + Postgres + `nobitax-jobs` worker on `anka-asus-ci` (`192.168.1.21:3100`) and verify health + zero cloud spend | Neon (engineering) | `pending` | B4.4 |
+| B5.2 | Autonomous Real-User E2E Walkthrough (Playwright driving the live Asus server as a real HKD + Multi-Income user: signup/Atum link → `2026-12-v4` consent → 3-step self-only Entity Vault onboarding → 5 starter msgs + law citation + MST lookup → guided upload + gap detection + `[?]` confirm → 4-rule snapshot → pre-pay intake gate → `risk_audit` + `filing_pack` purchase & deliverable download + Excel/PDF inspection → privacy export/raw-purge test) with screenshot/trace evidence | Coordinator + Playwright E2E | `pending` | B5.1 |
+
+### Parked / Activation-Gated (Do Not Activate Publicly Without Owner)
+| ID | Gate | Status |
+| --- | --- | --- |
+| AG-1..AG-6 | Real-user production data, signed statutory manifest promotion, VN legal counsel Art. 40(5), `tax_rescue` `sellable=true`, trademark clearance | `parked` (internal dev & synthetic/real-user-like E2E on Asus LAN proceeds unblocked) |
