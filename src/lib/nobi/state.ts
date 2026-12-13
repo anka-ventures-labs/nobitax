@@ -1,0 +1,478 @@
+import { createHash } from "node:crypto";
+import {
+  ValidityProjection,
+  type CivilDate,
+} from "@nobitax/legal-core";
+import {
+  analyzeEvidenceGaps,
+  DEFAULT_RULE_BUNDLE,
+  runRiskAudit,
+  type BlurryFieldItem,
+  type EvidenceGapAnalysisOutput,
+  type NormalizedLedgerEntry,
+  type RiskAuditInput,
+  type RiskAuditOutput,
+  type RiskSnapshotOutput,
+  type ZeroActivityDeclaration,
+} from "@nobitax/tax-engine";
+import {
+  getRepository,
+  type EntityType,
+  type NobitaxRepository,
+  type TaxEntityRecord,
+} from "@/lib/db";
+
+export interface DeclaredFactRecord {
+  fact: string;
+  value: string;
+  date: string;
+  source: "user_declared" | "public_lookup";
+  recordedAt: string;
+}
+
+export interface StoredRiskAuditRecord {
+  runId: string;
+  accountId: string;
+  entityId: string;
+  taxYear: number;
+  evidenceRevision: number;
+  evidenceSnapshotHash: string;
+  audit: RiskAuditOutput;
+  createdAt: string;
+}
+
+export interface EntityIntakeState {
+  entityId: string;
+  accountId: string;
+  taxYear: number;
+  knownSources: string[];
+  requiredPeriods: string[];
+  uploadedSourcesByPeriod: Record<string, string[]>;
+  uploadedCertificatesForPayers: string[];
+  ledgerEntries: NormalizedLedgerEntry[];
+  blurryFields: BlurryFieldItem[];
+  zeroDeclarations: ZeroActivityDeclaration[];
+  declaredFacts: Record<string, DeclaredFactRecord>;
+  hkdMethod?: "percentage" | "profit" | "exempt" | "unknown";
+  freelancerClassification?: "salary_type" | "business_income" | "unclassified";
+  invoiceXmlByDocId: Record<string, string>;
+  pendingParseCount: number;
+  rulesUnderReviewCount: number;
+  latestSnapshot?: RiskSnapshotOutput;
+  latestAudit?: StoredRiskAuditRecord;
+  updatedAt: string;
+}
+
+interface NobiGlobalStore {
+  intakeByEntity: Map<string, EntityIntakeState>;
+  projection: ValidityProjection;
+}
+
+declare global {
+  var __nobitaxNobiStore: NobiGlobalStore | undefined;
+}
+
+function getStore(): NobiGlobalStore {
+  if (!globalThis.__nobitaxNobiStore) {
+    globalThis.__nobitaxNobiStore = {
+      intakeByEntity: new Map(),
+      projection: new ValidityProjection(),
+    };
+  }
+  return globalThis.__nobitaxNobiStore;
+}
+
+export function resetNobiState(): void {
+  globalThis.__nobitaxNobiStore = {
+    intakeByEntity: new Map(),
+    projection: new ValidityProjection(),
+  };
+}
+
+export function getValidityProjection(): ValidityProjection {
+  return getStore().projection;
+}
+
+export function defaultKnownSourcesForEntity(entity: TaxEntityRecord): string[] {
+  const stack = new Set(entity.softwareStack.map((s) => s.toLowerCase()));
+  if (entity.entityType === "hkd") {
+    const sources: string[] = ["bank_statement"];
+    if (stack.has("misa") || stack.has("kiotviet") || stack.has("sapo")) {
+      sources.push("misa_sales");
+    }
+    if (stack.has("shopee") || stack.has("shopee / tiktok shop")) {
+      sources.push("shopee_settlement");
+    }
+    if (stack.has("tiktok") || stack.has("tiktok_shop")) {
+      sources.push("tiktok_settlement");
+    }
+    return sources;
+  }
+  if (entity.entityType === "salaried" || entity.entityType === "freelancer") {
+    return ["bank_statement"];
+  }
+  if (entity.entityType === "rental") {
+    return ["bank_statement"];
+  }
+  return [];
+}
+
+export function defaultRequiredPeriodsForEntity(entityType: EntityType): string[] {
+  if (entityType === "hkd") return ["Q1", "Q2", "Q3", "Q4"];
+  if (entityType === "salaried" || entityType === "freelancer") return ["Q1", "Q2", "Q3", "Q4"];
+  if (entityType === "rental") return ["Q1", "Q2", "Q3", "Q4"];
+  return [];
+}
+
+export function getOrCreateEntityIntakeState(
+  entity: TaxEntityRecord,
+): EntityIntakeState {
+  const store = getStore();
+  const existing = store.intakeByEntity.get(entity.id);
+  if (existing) {
+    return existing;
+  }
+  const initial: EntityIntakeState = {
+    entityId: entity.id,
+    accountId: entity.accountId,
+    taxYear: entity.taxYear,
+    knownSources: defaultKnownSourcesForEntity(entity),
+    requiredPeriods: defaultRequiredPeriodsForEntity(entity.entityType),
+    uploadedSourcesByPeriod: {},
+    uploadedCertificatesForPayers: [],
+    ledgerEntries: [],
+    blurryFields: [],
+    zeroDeclarations: [],
+    declaredFacts: {},
+    hkdMethod: entity.entityType === "hkd" ? "percentage" : undefined,
+    freelancerClassification:
+      entity.entityType === "freelancer" ? "unclassified" : undefined,
+    invoiceXmlByDocId: {},
+    pendingParseCount: 0,
+    rulesUnderReviewCount: 0,
+    updatedAt: new Date().toISOString(),
+  };
+  store.intakeByEntity.set(entity.id, initial);
+  return initial;
+}
+
+export function saveEntityIntakeState(state: EntityIntakeState): EntityIntakeState {
+  const updated: EntityIntakeState = {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  };
+  getStore().intakeByEntity.set(state.entityId, updated);
+  return updated;
+}
+
+export function computeEvidenceSnapshotHash(
+  entity: TaxEntityRecord,
+  state: EntityIntakeState,
+): string {
+  const canonical = JSON.stringify({
+    entityId: entity.id,
+    taxYear: entity.taxYear,
+    evidenceRevision: entity.evidenceRevision,
+    knownSources: [...state.knownSources].sort(),
+    requiredPeriods: [...state.requiredPeriods],
+    uploadedSourcesByPeriod: Object.fromEntries(
+      Object.entries(state.uploadedSourcesByPeriod)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, [...v].sort()]),
+    ),
+    uploadedCertificatesForPayers: [...state.uploadedCertificatesForPayers].sort(),
+    ledgerCount: state.ledgerEntries.length,
+    ledgerTotalInflow: state.ledgerEntries
+      .filter((e) => e.direction === "inflow")
+      .reduce((acc, e) => acc + e.amount, 0),
+    blurryFields: state.blurryFields.map((b) => ({
+      fieldId: b.fieldId,
+      confirmedValue: b.confirmedValue ?? null,
+    })),
+    zeroDeclarations: state.zeroDeclarations.map((z) => ({
+      cellKey: z.cellKey,
+      declaredAt: z.declaredAt,
+    })),
+    hkdMethod: state.hkdMethod ?? null,
+    freelancerClassification: state.freelancerClassification ?? null,
+  });
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+export interface EvaluatedEntityEvidence {
+  entity: TaxEntityRecord;
+  state: EntityIntakeState;
+  gapAnalysis: EvidenceGapAnalysisOutput;
+  evidenceSnapshotHash: string;
+  incompleteSiblingEntityNames: string[];
+  personYearHkdRevenue: number;
+  personYearHkdLines: Array<{
+    entityId: string;
+    entityName: string;
+    revenue: number;
+    complete: boolean;
+  }>;
+}
+
+/**
+ * Evaluate cell-level completeness & verified person-year HKD aggregation (F1.5-01..06, F1.5-09).
+ */
+export async function evaluateEntityEvidence(
+  entity: TaxEntityRecord,
+  repo: NobitaxRepository = getRepository(),
+): Promise<EvaluatedEntityEvidence> {
+  const state = getOrCreateEntityIntakeState(entity);
+  const allAccountEntities = await repo.listTaxEntities(entity.accountId);
+  const samePersonHkdEntities = allAccountEntities.filter(
+    (e) =>
+      e.taxpayerKey === entity.taxpayerKey &&
+      e.entityType === "hkd" &&
+      e.taxYear === entity.taxYear,
+  );
+
+  const incompleteSiblingEntityNames: string[] = [];
+  const personYearHkdLines: Array<{
+    entityId: string;
+    entityName: string;
+    revenue: number;
+    complete: boolean;
+  }> = [];
+
+  for (const sib of samePersonHkdEntities) {
+    const sibState = getOrCreateEntityIntakeState(sib);
+    const sibRev = computeEntityKnownRevenue(sibState);
+    if (sib.id !== entity.id) {
+      const sibGap = analyzeEvidenceGaps({
+        entityType: sib.entityType,
+        taxYear: sib.taxYear,
+        requiredPeriods: sibState.requiredPeriods,
+        knownSources: sibState.knownSources,
+        ledgerEntries: sibState.ledgerEntries,
+        uploadedSourcesByPeriod: sibState.uploadedSourcesByPeriod,
+        uploadedCertificatesForPayers: sibState.uploadedCertificatesForPayers,
+        blurryFields: sibState.blurryFields,
+        zeroDeclarations: sibState.zeroDeclarations,
+        knownRevenueExcludingUnclassified: sibRev,
+        pendingParseCount: sibState.pendingParseCount,
+        rulesUnderReviewCount: sibState.rulesUnderReviewCount,
+        currentEvidenceRevision: sib.evidenceRevision,
+      });
+      if (!sibGap.complete) {
+        incompleteSiblingEntityNames.push(sib.customName);
+      }
+      personYearHkdLines.push({
+        entityId: sib.id,
+        entityName: sib.customName,
+        revenue: sibRev,
+        complete: sibGap.complete,
+      });
+    } else {
+      personYearHkdLines.push({
+        entityId: sib.id,
+        entityName: sib.customName,
+        revenue: sibRev,
+        complete: true, // updated below after gap analysis
+      });
+    }
+  }
+
+  const knownRev = computeEntityKnownRevenue(state);
+  const gapAnalysis = analyzeEvidenceGaps({
+    entityType: entity.entityType,
+    taxYear: entity.taxYear,
+    requiredPeriods: state.requiredPeriods,
+    knownSources: state.knownSources,
+    ledgerEntries: state.ledgerEntries,
+    uploadedSourcesByPeriod: state.uploadedSourcesByPeriod,
+    uploadedCertificatesForPayers: state.uploadedCertificatesForPayers,
+    blurryFields: state.blurryFields,
+    zeroDeclarations: state.zeroDeclarations,
+    knownRevenueExcludingUnclassified: knownRev,
+    incompleteSiblingEntities:
+      entity.entityType === "hkd" ? incompleteSiblingEntityNames : [],
+    pendingParseCount: state.pendingParseCount,
+    rulesUnderReviewCount: state.rulesUnderReviewCount,
+    currentEvidenceRevision: entity.evidenceRevision,
+  });
+
+  // Update self line completion status
+  const selfLine = personYearHkdLines.find((l) => l.entityId === entity.id);
+  if (selfLine) {
+    selfLine.complete = gapAnalysis.complete;
+  }
+
+  // Persist invalidated zero declarations if any conflicting upload arrived (F1.5-02)
+  if (gapAnalysis.invalidatedZeroDeclarations.length > 0) {
+    const invalidatedKeys = new Set(
+      gapAnalysis.invalidatedZeroDeclarations.map((z) => z.cellKey),
+    );
+    state.zeroDeclarations = state.zeroDeclarations.filter(
+      (z) => !invalidatedKeys.has(z.cellKey),
+    );
+    saveEntityIntakeState(state);
+  }
+
+  const personYearHkdRevenue = personYearHkdLines.reduce(
+    (sum, l) => sum + l.revenue,
+    0,
+  );
+  const evidenceSnapshotHash = computeEvidenceSnapshotHash(entity, state);
+
+  return {
+    entity,
+    state,
+    gapAnalysis,
+    evidenceSnapshotHash,
+    incompleteSiblingEntityNames,
+    personYearHkdRevenue,
+    personYearHkdLines,
+  };
+}
+
+export function computeEntityKnownRevenue(state: EntityIntakeState): number {
+  // Prefer structured books/platform inflows; exclude internal transfers, loans, and unclassified inflows
+  const booksOrSales = state.ledgerEntries.filter(
+    (e) =>
+      e.direction === "inflow" &&
+      (e.sourceKind === "misa_sales" ||
+        e.sourceKind === "shopee_settlement" ||
+        e.sourceKind === "tiktok_settlement"),
+  );
+  if (booksOrSales.length > 0) {
+    return booksOrSales.reduce((acc, e) => acc + e.amount, 0);
+  }
+  return state.ledgerEntries
+    .filter(
+      (e) =>
+        e.direction === "inflow" &&
+        e.counterpartyClass !== "internal_transfer" &&
+        e.counterpartyClass !== "loan_or_refund" &&
+        e.counterpartyClass !== "unclassified",
+    )
+    .reduce((acc, e) => acc + e.amount, 0);
+}
+
+/**
+ * Execute the deterministic 14-rule Risk Audit over the evaluated entity evidence snapshot.
+ */
+export function computeDeterministicRiskAudit(
+  evaluated: EvaluatedEntityEvidence,
+  asOfDate: CivilDate,
+  versionSet: string,
+  options?: {
+    legalDataStale?: boolean;
+    legalDataLastUpdated?: CivilDate;
+    overrideFacts?: Partial<RiskAuditInput["facts"]>;
+  },
+): RiskAuditOutput {
+  const { entity, state, gapAnalysis, personYearHkdRevenue } = evaluated;
+  const unresolvedBlurryFieldsCount = state.blurryFields.filter(
+    (b) => b.confirmedValue === undefined,
+  ).length;
+  const unclassifiedBlocks = gapAnalysis.blockers.some(
+    (b) => b.kind === "unclassified_inflow",
+  );
+
+  const booksRevenue = state.ledgerEntries
+    .filter((e) => e.sourceKind === "misa_sales" && e.direction === "inflow")
+    .reduce((sum, e) => sum + e.amount, 0);
+  const bankBusinessInflows = state.ledgerEntries
+    .filter(
+      (e) =>
+        e.sourceKind === "bank_statement" &&
+        e.direction === "inflow" &&
+        e.counterpartyClass !== "internal_transfer" &&
+        e.counterpartyClass !== "loan_or_refund" &&
+        e.counterpartyClass !== "unclassified",
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+  const platformRevenue = state.ledgerEntries
+    .filter(
+      (e) =>
+        (e.sourceKind === "shopee_settlement" ||
+          e.sourceKind === "tiktok_settlement") &&
+        e.direction === "inflow",
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+  const platformWithheldTax = state.ledgerEntries.reduce(
+    (sum, e) => sum + (e.taxWithheldVat ?? 0) + (e.taxWithheldPit ?? 0),
+    0,
+  );
+
+  const regFact = state.declaredFacts["tax_registered"];
+  const einvFact = state.declaredFacts["einvoice_registered"];
+  const bankNotifFact = state.declaredFacts["bank_accounts_notified"];
+  const salaryEmployers = new Set(
+    state.ledgerEntries
+      .filter((e) => e.counterpartyClass === "salary_employer")
+      .map((e) => e.counterpartyKey),
+  );
+  const missingCertCount = gapAnalysis.cells.filter(
+    (c) =>
+      c.obligation === "pit_withholding_certificate" &&
+      c.state === "unmatched_source",
+  ).length;
+
+  const auditInput: RiskAuditInput = {
+    entityType: entity.entityType,
+    taxYear: entity.taxYear,
+    completeness: {
+      complete: gapAnalysis.complete,
+      missingItems: gapAnalysis.missingSummaryList,
+      unresolvedBlurryFieldsCount,
+      unclassifiedInflowBlocksThreshold: unclassifiedBlocks,
+      incompleteSiblingEntities: evaluated.incompleteSiblingEntityNames,
+    },
+    legalDataStale: options?.legalDataStale ?? false,
+    legalDataLastUpdated: options?.legalDataLastUpdated ?? asOfDate,
+    facts: {
+      personYearRevenue:
+        entity.entityType === "hkd" ? personYearHkdRevenue : undefined,
+      businessRegistered:
+        regFact !== undefined ? regFact.value === "true" : true,
+      hasBusinessInflows:
+        entity.entityType === "hkd" &&
+        (personYearHkdRevenue > 0 || bankBusinessInflows > 0),
+      einvoiceRegistered:
+        einvFact !== undefined
+          ? einvFact.value === "true"
+          : personYearHkdRevenue <= 1_000_000_000,
+      booksRevenue: booksRevenue > 0 ? booksRevenue : bankBusinessInflows,
+      bankBusinessInflows,
+      platformRevenue: platformRevenue > 0 ? platformRevenue : undefined,
+      bankAccountsNotified01BkStk:
+        bankNotifFact !== undefined ? bankNotifFact.value === "true" : true,
+      hasBusinessBankAccount: entity.entityType === "hkd",
+      ledgersPresent:
+        personYearHkdRevenue <= 1_000_000_000
+          ? ["S1a"]
+          : state.hkdMethod === "profit"
+            ? ["S2b", "S2c", "S2d", "S2e"]
+            : ["S2a"],
+      chosenMethod:
+        state.hkdMethod === "profit" ? "profit" : "percentage",
+      platformWithheldTax:
+        platformWithheldTax > 0 ? platformWithheldTax : undefined,
+      hasPlatformWithholdingStatement: platformWithheldTax > 0,
+      salarySourcesCount:
+        entity.entityType === "salaried" || entity.entityType === "freelancer"
+          ? Math.max(1, salaryEmployers.size)
+          : undefined,
+      missingWithholdingCertificateCount: missingCertCount,
+      rentalAnnualRevenue:
+        entity.entityType === "rental" ? bankBusinessInflows : undefined,
+      ...(options?.overrideFacts ?? {}),
+    },
+  };
+
+  return runRiskAudit(
+    auditInput,
+    {
+      taxpayerKey: entity.taxpayerKey,
+      entityId: entity.id,
+      asOfDate,
+      versionSet,
+    },
+    DEFAULT_RULE_BUNDLE,
+  );
+}

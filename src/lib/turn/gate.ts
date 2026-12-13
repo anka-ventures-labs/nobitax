@@ -1,9 +1,15 @@
 import {
+  runAfterWriterGate,
+  type LedgerClaim,
+  type RenderedCitation,
+} from "@nobitax/legal-core";
+import {
   CHAT_COPY,
   FORBIDDEN_GUARANTEE_PATTERNS,
   type CopyLocale,
 } from "@/lib/copy/nobi-copy";
 import type { TurnSurface } from "@/lib/db";
+import { getValidityProjection } from "@/lib/nobi/state";
 
 export interface VerificationGateContext {
   locale: CopyLocale;
@@ -13,11 +19,20 @@ export interface VerificationGateContext {
   asOfDate: string;
   entityType: string;
   taxYear: number;
+  claims?: readonly LedgerClaim[];
 }
 
 export interface GateCheckResult {
   ok: boolean;
   violations: string[];
+}
+
+export interface TurnOutputVerificationResult {
+  ok: boolean;
+  violations: string[];
+  renderedText: string;
+  citations: readonly RenderedCitation[];
+  renderedClaims: readonly { readonly claimId: string; readonly renderedText: string }[];
 }
 
 const GREEN_WORDING_PATTERNS: readonly RegExp[] = [
@@ -40,6 +55,8 @@ const COMMERCE_ON_FREE_SURFACE_PATTERNS: readonly RegExp[] = [
 
 const VIETNAMESE_DIACRITIC_RE =
   /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/iu;
+
+const HAS_CLAIM_TOKEN_RE = /\{\{claim:[a-zA-Z0-9_-]+\}\}/;
 
 /**
  * Deterministic, zero-LLM private verification gate (ARCHITECTURE_PLAN §6.3).
@@ -87,7 +104,121 @@ export function verifyDraftPrivately(
     }
   }
 
+  // If the turn produced typed claims OR the draft references claim tokens, also enforce
+  // `@nobitax/legal-core`'s zero-LLM afterWriter gate (claim token binding, validity projection,
+  // no unbound numbers/rates/dates/citations, no swapped VAT/PIT lines, no flipped polarity).
+  if (
+    !options?.allowCodeRenderedGreen &&
+    ((ctx.claims && ctx.claims.length > 0) || HAS_CLAIM_TOKEN_RE.test(trimmed))
+  ) {
+    const projection = getValidityProjection();
+    const legalGate = runAfterWriterGate({
+      draftText: trimmed,
+      locale: ctx.locale,
+      onDate: ctx.asOfDate,
+      versionSetId: projection.getActiveVersionSetId(),
+      claims: ctx.claims ?? [],
+      projection,
+      verifiedGreenRun: ctx.verifiedGreenRun,
+      commerceFreeSurface: ctx.surface === "atum_bot" || ctx.commerceFree,
+    });
+    if (legalGate.outcome !== "pass") {
+      for (const v of legalGate.violations) {
+        violations.push(`${v.code}:${v.detail}`);
+      }
+    }
+  }
+
   return { ok: violations.length === 0, violations };
+}
+
+/**
+ * Full zero-LLM `verifyTurnOutput` combining `@nobitax/legal-core` `runAfterWriterGate`
+ * claim rendering & citation verification with host surface guards and code-rendered scope footer.
+ */
+export function verifyTurnOutput(
+  draftText: string,
+  ctx: VerificationGateContext,
+): TurnOutputVerificationResult {
+  const trimmed = draftText.trim();
+  const baseCheck = verifyDraftPrivately(trimmed, ctx);
+  if (!baseCheck.ok) {
+    return {
+      ok: false,
+      violations: baseCheck.violations,
+      renderedText: getHonestNoChargeFallback(ctx.locale),
+      citations: [],
+      renderedClaims: [],
+    };
+  }
+
+  const hasClaimsOrTokens =
+    (ctx.claims && ctx.claims.length > 0) || HAS_CLAIM_TOKEN_RE.test(trimmed);
+
+  let renderedBody = trimmed;
+  let citations: readonly RenderedCitation[] = [];
+  let renderedClaims: readonly { readonly claimId: string; readonly renderedText: string }[] = [];
+
+  if (hasClaimsOrTokens) {
+    const projection = getValidityProjection();
+    const legalGate = runAfterWriterGate({
+      draftText: trimmed,
+      locale: ctx.locale,
+      onDate: ctx.asOfDate,
+      versionSetId: projection.getActiveVersionSetId(),
+      claims: ctx.claims ?? [],
+      projection,
+      verifiedGreenRun: ctx.verifiedGreenRun,
+      commerceFreeSurface: ctx.surface === "atum_bot" || ctx.commerceFree,
+    });
+    if (legalGate.outcome !== "pass") {
+      return {
+        ok: false,
+        violations: legalGate.violations.map((v) => `${v.code}:${v.detail}`),
+        renderedText: getHonestNoChargeFallback(ctx.locale),
+        citations: [],
+        renderedClaims: [],
+      };
+    }
+    renderedBody = legalGate.finalText;
+    citations = legalGate.citations;
+    renderedClaims = legalGate.renderedClaims;
+  }
+
+  if (ctx.locale === "en") {
+    const enCheck = verifyEnglishLocalization(renderedBody);
+    if (!enCheck.ok) {
+      return {
+        ok: false,
+        violations: enCheck.violations,
+        renderedText: getHonestNoChargeFallback("en"),
+        citations: [],
+        renderedClaims: [],
+      };
+    }
+  }
+
+  const renderedWithScope = `${renderedBody.trim()}${renderCodeStatusBlock(ctx)}`;
+  const finalCheck = verifyDraftPrivately(renderedWithScope, ctx, {
+    allowCodeRenderedGreen: true,
+  });
+  if (!finalCheck.ok) {
+    return {
+      ok: false,
+      violations: finalCheck.violations,
+      renderedText: getHonestNoChargeFallback(ctx.locale),
+      citations: [],
+      renderedClaims: [],
+    };
+  }
+
+  return {
+    ok: true,
+    violations: [],
+    renderedText: renderedWithScope,
+    citations,
+    renderedClaims,
+  };
 }
 
 /**
@@ -96,8 +227,10 @@ export function verifyDraftPrivately(
 export function verifyEnglishLocalization(text: string): GateCheckResult {
   const trimmed = text.trim();
   if (!trimmed) return { ok: false, violations: ["empty_english_output"] };
-  // Allow explicitly glossed Vietnamese terms like "(Đại lý thuế)" or "(HKD)", reject full Vietnamese sentences
-  const withoutGlossed = trimmed.replace(/\([^)]{1,40}\)/g, "");
+  // Allow explicitly glossed Vietnamese terms like "(Đại lý thuế)" or official citations in brackets "[...]"
+  const withoutGlossed = trimmed
+    .replace(/\([^)]{1,40}\)/g, "")
+    .replace(/\[[^\]]{1,140}\]/g, "");
   const vnMatches = withoutGlossed.match(
     new RegExp(VIETNAMESE_DIACRITIC_RE.source, "giu"),
   );
