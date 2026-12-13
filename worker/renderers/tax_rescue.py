@@ -54,10 +54,7 @@ def render_tax_rescue_workbook(snapshot: dict[str, Any]) -> tuple[bytes, RescueW
     entity_name = str(entity.get("name") or snapshot.get("entity_name") or "Hộ kinh doanh")
     tax_year = int(snapshot.get("tax_year") or 2026)
     as_of_date = str(snapshot.get("as_of_date") or "2026-12-13")
-    watermark = format_draft_watermark(
-        as_of_date=as_of_date,
-        version_set=str(snapshot.get("version_set") or "v1-dev"),
-    )
+    watermark = format_draft_watermark(as_of_date)
 
     periods: list[dict[str, Any]] = list(snapshot.get("rescue_periods") or [])
     if not periods:
@@ -223,10 +220,7 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
     sign_date = str(entity.get("sign_date") or snapshot.get("as_of_date") or "2026-12-13")
     tax_year = int(snapshot.get("tax_year") or 2026)
     as_of_date = str(snapshot.get("as_of_date") or "2026-12-13")
-    watermark = format_draft_watermark(
-        as_of_date=as_of_date,
-        version_set=str(snapshot.get("version_set") or "v1-dev"),
-    )
+    watermark = format_draft_watermark(as_of_date)
 
     principal_vnd = int(snapshot.get("tax_principal_vnd") or 0)
     interest_vnd = int(snapshot.get("late_interest_vnd") or 0)
