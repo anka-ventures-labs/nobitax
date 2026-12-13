@@ -9,6 +9,22 @@ const DownloadRequestSchema = z.object({
   confirmedDraftDisclaimer: z.boolean(),
 });
 
+function buildContentDisposition(filename: string): string {
+  const asciiFallback =
+    filename
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .replace(/_+/g, "_") || "nobitax_deliverable";
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
 /**
  * POST /api/deliverables/[id]/download
  * Enforces explicit pre-export draft confirmation checkbox (`confirmedDraftDisclaimer === true`)
@@ -63,7 +79,7 @@ export async function POST(
     status: 200,
     headers: {
       "Content-Type": res.artifact.contentType,
-      "Content-Disposition": `attachment; filename="${res.artifact.filename}"`,
+      "Content-Disposition": buildContentDisposition(res.artifact.filename),
       "X-Nobitax-Artifact-Sha256": res.artifact.sha256,
       "X-Nobitax-PreExport-Receipt": res.receipt.id,
       "Cache-Control": "no-store",
@@ -115,7 +131,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": res.artifact.contentType,
-      "Content-Disposition": `attachment; filename="${res.artifact.filename}"`,
+      "Content-Disposition": buildContentDisposition(res.artifact.filename),
       "X-Nobitax-Artifact-Sha256": res.artifact.sha256,
       "X-Nobitax-PreExport-Receipt": res.receipt.id,
       "Cache-Control": "no-store",
