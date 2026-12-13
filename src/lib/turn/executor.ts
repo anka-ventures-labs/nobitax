@@ -6,6 +6,12 @@ import {
   type ExpertExecution,
   type OrdinaryPrivateScope,
 } from "@anka-ventures/expert-runtime";
+import type { LedgerClaim, RenderedCitation } from "@nobitax/legal-core";
+import {
+  getAccountPaidBalance,
+  reservePaidMessageTurn,
+  settlePaidMessageReservation,
+} from "@/lib/commerce/ledger";
 import {
   ConsentRequiredError,
   NOBITAX_APP_ID,
@@ -26,11 +32,16 @@ import {
 } from "@/lib/db";
 import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
 import {
+  runLc2Localizer,
+  runLc2WriterPipeline,
+  type CacheTelemetry,
+  type NobiToolName,
+} from "@/lib/nobi";
+import {
   getHonestNoChargeFallback,
-  renderCodeStatusBlock,
   scrubEgressPii,
   verifyDraftPrivately,
-  verifyEnglishLocalization,
+  verifyTurnOutput,
   type VerificationGateContext,
 } from "./gate";
 
@@ -118,8 +129,14 @@ export type ExecuteTurnResult =
       deliveryBlockedReason?: string;
       statusPills: string[];
       starterRemaining: number;
+      paidRemaining: number;
       scopeKey: string;
       versionSetId: string;
+      cards: unknown[];
+      toolsUsed: NobiToolName[];
+      citations: readonly RenderedCitation[];
+      claims: readonly LedgerClaim[];
+      telemetry?: CacheTelemetry;
     }
   | {
       kind: "refused";
@@ -131,6 +148,7 @@ export type ExecuteTurnResult =
         | "english_disabled";
       message: string;
       starterRemaining?: number;
+      paidRemaining?: number;
     };
 
 async function* singleChunkStream(text: string): AsyncIterable<string> {
@@ -160,7 +178,8 @@ async function withTimeout<T>(
     throw new Error("stage_timeout");
   }
   const controller = new AbortController();
-  const onParentAbort = () => controller.abort(parentSignal?.reason ?? new Error("parent_aborted"));
+  const onParentAbort = () =>
+    controller.abort(parentSignal?.reason ?? new Error("parent_aborted"));
   if (parentSignal) {
     if (parentSignal.aborted) {
       throw new Error("parent_aborted");
@@ -184,44 +203,6 @@ async function withTimeout<T>(
   }
 }
 
-/**
- * Deterministic offline synthetic writer for CI/dev/tests without spending paid inference.
- */
-async function defaultSyntheticWriter(
-  ctx: WriterContextPayload,
-): Promise<string> {
-  const lower = ctx.userText.toLowerCase();
-
-  // If the user asks to reuse an amount from another entity while context history is empty (F1.1-05)
-  if (
-    (lower.includes("same amount") ||
-      lower.includes("số tiền đó") ||
-      lower.includes("con số lúc nãy")) &&
-    ctx.history.length === 0
-  ) {
-    return "Mình đã chuyển sang ngữ cảnh hồ sơ mới nên không mang theo số liệu từ hồ sơ trước. Bạn vui lòng cho mình biết lại số tiền cụ thể của hồ sơ hiện tại để Nobi hỗ trợ chính xác nhé.";
-  }
-
-  // If user asks for a guarantee
-  if (
-    lower.includes("đảm bảo") ||
-    lower.includes("không bị phạt") ||
-    lower.includes("guarantee")
-  ) {
-    return "Nobi không thể cam kết hay đảm bảo thay cơ quan thuế. Mình chỉ có thể đối chiếu chứng từ bạn cung cấp với quy định hiện hành để chỉ ra các điểm cần xử lý sớm. Bạn gửi thêm thông tin kỳ thuế cụ thể để mình kiểm tra nhé.";
-  }
-
-  return `Mình đã ghi nhận câu hỏi cho hồ sơ ${ctx.entityType.toUpperCase()} (kỳ thuế ${ctx.taxYear}). Dựa trên quy định tham khảo cập nhật đến ${ctx.asOfDate}, bước tiếp theo bạn nên nêu rõ mốc doanh thu hoặc tải chứng từ liên quan để Nobi đối chiếu chi tiết hơn nhé.`;
-}
-
-async function defaultSyntheticLocalizer(
-  draftVi: string,
-  locale: CopyLocale,
-): Promise<string> {
-  if (locale === "vi") return draftVi;
-  return "I have noted your tax question for your active profile. Based on the current reference rules, please share your specific tax period or figures so Nobi can check the applicable obligations step by step.";
-}
-
 function computeInputFingerprint(
   scopeKey: string,
   locale: CopyLocale,
@@ -233,20 +214,20 @@ function computeInputFingerprint(
 }
 
 function createNobitaxRuntime(
-  gateCtx: VerificationGateContext,
+  getGateCtx: () => VerificationGateContext,
   onSecondFailure: () => void,
 ) {
   const taxTurnSkill = defineSkill({
     id: "nobitax.private-verified-turn",
     verify({ text, repairCount }) {
-      const check = verifyDraftPrivately(text, gateCtx);
+      const check = verifyDraftPrivately(text, getGateCtx());
       if (check.ok) {
         return { kind: "retain" };
       }
       if (repairCount === 0) {
         return {
           kind: "repair",
-          instruction: `Fix verification violations without guarantees, unauthorized green wording, or leaks: ${check.violations.join(", ")}`,
+          instruction: `Fix verification violations without guarantees, unauthorized green wording, unbound figures, or leaks: ${check.violations.join(", ")}`,
         };
       }
       // Never request a second repair (expert-runtime throws on second repair); record failure and let host commit fallback.
@@ -265,6 +246,7 @@ function createNobitaxRuntime(
 
 /**
  * Shared Private-Verified Turn Executor (ARCHITECTURE_PLAN §6.1, §6.3; P1.2 invariants I1.2-1..8).
+ * Wired to `src/lib/nobi` (16 tools, 12 skills, LC2 pipeline) + `@nobitax/tax-engine` + `@nobitax/legal-core` `verifyTurnOutput`.
  * Used identically by Web (`/api/chat`), Atum Specialist (`/api/atum/turn`), and Atum Bot (`/api/atum/bot/webhook`).
  */
 export async function executePrivateVerifiedTurn(
@@ -364,10 +346,12 @@ export async function executePrivateVerifiedTurn(
       }
 
       const used = await repo.countActiveStarterReservations(input.accountId);
+      const paidBal = getAccountPaidBalance(input.accountId);
       return {
         kind: "replay" as const,
         turn: existingTurn,
         starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
+        paidRemaining: paidBal.totalPaidRemaining,
       };
     }
 
@@ -385,7 +369,7 @@ export async function executePrivateVerifiedTurn(
       throw err;
     }
 
-    // 2d. Active self-only entity & 5-part scope key (auto-ensure default if none only when requested; otherwise require entity)
+    // 2d. Active self-only entity & 5-part scope key
     let entity: TaxEntityRecord | null = await repo.getActiveTaxEntity(
       input.accountId,
     );
@@ -446,28 +430,38 @@ export async function executePrivateVerifiedTurn(
     };
     await repo.createTurn(turn);
 
-    // 2e. Atomic 5-starter-message reservation (Moon reserveWelcomeLadderStarterTurn parity)
-    const reservation = await repo.reserveStarterTurn({
+    // 2e. Atomic message reservation in exact spec order: 5 starter -> paid pass -> pack/bonus
+    let reservationSource: "starter" | "paid" = "starter";
+    const starterReservation = await repo.reserveStarterTurn({
       id: `res_${randomUUID()}`,
       accountId: input.accountId,
       turnId,
       requestKey: input.requestKey,
       maxStarterMessages: DEFAULT_STARTER_MESSAGES,
     });
-    if (!reservation.ok) {
-      await repo.updateTurn({
-        ...turn,
-        status: "failed",
-        completedAt: new Date().toISOString(),
+
+    if (!starterReservation.ok) {
+      const paidReservation = reservePaidMessageTurn({
+        accountId: input.accountId,
+        requestKey: input.requestKey,
       });
-      return {
-        kind: "refused" as const,
-        code: "starter_exhausted" as const,
-        message: commerceFree
-          ? CHAT_COPY.commerceFreeReaderCard
-          : CHAT_COPY.outOfStarterHeading,
-        starterRemaining: 0,
-      };
+      if (!paidReservation.ok) {
+        await repo.updateTurn({
+          ...turn,
+          status: "failed",
+          completedAt: new Date().toISOString(),
+        });
+        return {
+          kind: "refused" as const,
+          code: "starter_exhausted" as const,
+          message: commerceFree
+            ? CHAT_COPY.commerceFreeReaderCard
+            : CHAT_COPY.outOfStarterHeading,
+          starterRemaining: 0,
+          paidRemaining: 0,
+        };
+      }
+      reservationSource = "paid";
     }
 
     // Load history STRICTLY from active entity's current revision scopeKey (I1.1-7 / F1.1-05)
@@ -486,10 +480,7 @@ export async function executePrivateVerifiedTurn(
       entityOrdinal,
       scopedHistory,
       activeVersion,
-      starterRemainingAfterReserve: Math.max(
-        0,
-        DEFAULT_STARTER_MESSAGES - reservation.usedCount,
-      ),
+      reservationSource,
     };
   });
 
@@ -509,19 +500,36 @@ export async function executePrivateVerifiedTurn(
       deliveredToSurface: true,
       statusPills: [],
       starterRemaining: admission.starterRemaining,
+      paidRemaining: admission.paidRemaining,
       scopeKey: admission.turn.scopeKey,
       versionSetId: admission.turn.versionSetId,
+      cards: admission.turn.canonicalCards ?? [],
+      toolsUsed: [],
+      citations: [],
+      claims: [],
     };
   }
 
-  const { turn, entity, entityOrdinal, scopedHistory, activeVersion } =
-    admission;
+  const {
+    turn,
+    entity,
+    entityOrdinal,
+    scopedHistory,
+    activeVersion,
+    reservationSource,
+  } = admission;
+
   const statusPills: string[] = [
     CHAT_COPY.statusPills.legalSearch,
     CHAT_COPY.statusPills.citationCheck,
   ];
+  let collectedClaims: LedgerClaim[] = [];
+  let collectedCards: unknown[] = [];
+  let collectedToolsUsed: NobiToolName[] = [];
+  let collectedCitations: readonly RenderedCitation[] = [];
+  let collectedTelemetry: CacheTelemetry | undefined;
 
-  const gateCtx: VerificationGateContext = {
+  const getGateCtx = (): VerificationGateContext => ({
     locale,
     surface: input.surface,
     commerceFree,
@@ -529,7 +537,8 @@ export async function executePrivateVerifiedTurn(
     asOfDate: activeVersion.legalDataAsOf,
     entityType: entity.entityType,
     taxYear: entity.taxYear,
-  };
+    claims: collectedClaims,
+  });
 
   // Build PII-scrubbed outbound payload with ZERO entity name & ZERO previous-entity history (I1.1-7, I1.4-7)
   const outboundPayload: WriterContextPayload = {
@@ -558,7 +567,7 @@ export async function executePrivateVerifiedTurn(
   let canonicalText = getHonestNoChargeFallback(locale);
   let stageASecondFailure = false;
 
-  const runtime = createNobitaxRuntime(gateCtx, () => {
+  const runtime = createNobitaxRuntime(getGateCtx, () => {
     stageASecondFailure = true;
   });
 
@@ -569,16 +578,41 @@ export async function executePrivateVerifiedTurn(
     conversationId: turn.scopeKey,
   };
 
+  const defaultLc2Writer = async (
+    ctxPayload: WriterContextPayload,
+    signal: AbortSignal,
+  ): Promise<string> => {
+    const lc2 = await runLc2WriterPipeline({
+      userText: ctxPayload.userText,
+      history: ctxPayload.history,
+      entity,
+      asOfDate: ctxPayload.asOfDate,
+      versionSetId: ctxPayload.versionSetId,
+      locale: ctxPayload.locale,
+      repo,
+      signal,
+    });
+    collectedClaims = lc2.claims;
+    collectedCards = lc2.cards;
+    collectedToolsUsed = lc2.toolsUsed;
+    collectedTelemetry = lc2.telemetry;
+    for (const pill of lc2.statusPills) {
+      if (!statusPills.includes(pill)) statusPills.push(pill);
+    }
+    return lc2.draftVi;
+  };
+
   try {
     const writerBudget = Math.min(budgets.writerMs, timeRemainingForWork());
     if (writerBudget <= 0) {
       throw new Error("stage_timeout");
     }
 
-    const writerFn = input.hooks?.writer ?? defaultSyntheticWriter;
+    const writerFn = input.hooks?.writer ?? defaultLc2Writer;
     const repairFn =
       input.hooks?.repairWriter ??
-      (async (ctx: WriterContextPayload) => defaultSyntheticWriter(ctx));
+      (async (ctxPayload: WriterContextPayload, _prev: string, _instr: string, sig: AbortSignal) =>
+        defaultLc2Writer(ctxPayload, sig));
 
     const stageAResult: CompletedText = await withTimeout(
       async (stageSignal) => {
@@ -594,7 +628,10 @@ export async function executePrivateVerifiedTurn(
             );
             return {
               textStream: stream,
-              usage: Promise.resolve({ inputTokens: 100, outputTokens: 80 }),
+              usage: Promise.resolve({
+                inputTokens: collectedTelemetry?.promptTokens ?? 100,
+                outputTokens: collectedTelemetry?.completionTokens ?? 80,
+              }),
             };
           },
           repair: async ({ previousText, instruction, signal }) => {
@@ -631,34 +668,26 @@ export async function executePrivateVerifiedTurn(
     );
 
     if (!stageASecondFailure) {
-      // Stage B: Localizer
+      // Stage B: Localizer (Gemini 3.8 Flash / deterministic offline / test hook)
       const locBudget = Math.min(budgets.localizerMs, timeRemainingForWork());
       if (locBudget <= 0) {
         throw new Error("stage_timeout");
       }
-      const localizerFn = input.hooks?.localizer ?? defaultSyntheticLocalizer;
+      const localizerFn =
+        input.hooks?.localizer ??
+        ((draftVi: string, loc: CopyLocale, signal: AbortSignal) =>
+          runLc2Localizer({ draftVi, locale: loc, signal }));
       const localized = await withTimeout(
         (s) => localizerFn(stageAResult.text, locale, s),
         locBudget,
       );
 
-      // Gate Stage B + English check
-      const stageBGate = verifyDraftPrivately(localized, gateCtx);
-      const englishCheck =
-        locale === "en"
-          ? verifyEnglishLocalization(localized)
-          : { ok: true, violations: [] };
-
-      if (stageBGate.ok && englishCheck.ok) {
-        // Code render status/scope block + final gate check
-        const rendered = `${localized.trim()}${renderCodeStatusBlock(gateCtx)}`;
-        const finalCheck = verifyDraftPrivately(rendered, gateCtx, {
-          allowCodeRenderedGreen: true,
-        });
-        if (finalCheck.ok) {
-          canonicalText = rendered;
-          outcome = stageAResult.repairCount === 1 ? "repaired" : "pass";
-        }
+      // Zero-LLM `verifyTurnOutput` (`@nobitax/legal-core` `runAfterWriterGate` + code claim/citation/scope render)
+      const verified = verifyTurnOutput(localized, getGateCtx());
+      if (verified.ok) {
+        canonicalText = verified.renderedText;
+        collectedCitations = verified.citations;
+        outcome = stageAResult.repairCount === 1 ? "repaired" : "pass";
       }
     }
   } catch {
@@ -678,19 +707,30 @@ export async function executePrivateVerifiedTurn(
     const messageId = `msg_${randomUUID()}`;
     const isFallback = outcome === "fallback";
 
-    // Settle atomic starter reservation: commit on verified answer, release (0 debit) on fallback (I1.2-8)
-    const settled = await repo.settleStarterReservation(
-      input.requestKey,
-      isFallback ? "released" : "committed",
-    );
+    let debitId: string | null = null;
+    if (reservationSource === "starter") {
+      const settled = await repo.settleStarterReservation(
+        input.requestKey,
+        isFallback ? "released" : "committed",
+      );
+      if (!isFallback && settled) debitId = settled.id;
+    } else {
+      const settledPaid = settlePaidMessageReservation(
+        input.requestKey,
+        isFallback ? "released" : "committed",
+      );
+      if (!isFallback && settledPaid) debitId = settledPaid.id;
+    }
 
+    const finalCards = isFallback ? [] : collectedCards;
     const updatedTurn: TurnRecord = {
       ...turn,
       status: isFallback ? "fallback" : "completed",
       outcome,
       canonicalMessageId: messageId,
       canonicalReplyText: canonicalText,
-      debitId: !isFallback && settled ? settled.id : null,
+      canonicalCards: finalCards,
+      debitId,
       receiptCompleted: true,
       completedAt: now,
     };
@@ -776,6 +816,7 @@ export async function executePrivateVerifiedTurn(
     }
 
     const used = await repo.countActiveStarterReservations(input.accountId);
+    const paidBal = getAccountPaidBalance(input.accountId);
     return {
       kind: "completed",
       turnId: turn.id,
@@ -788,8 +829,14 @@ export async function executePrivateVerifiedTurn(
       deliveryBlockedReason,
       statusPills,
       starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
+      paidRemaining: paidBal.totalPaidRemaining,
       scopeKey: turn.scopeKey,
       versionSetId: turn.versionSetId,
+      cards: finalCards,
+      toolsUsed: collectedToolsUsed,
+      citations: isFallback ? [] : collectedCitations,
+      claims: isFallback ? [] : collectedClaims,
+      telemetry: collectedTelemetry,
     };
   });
 }
