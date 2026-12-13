@@ -96,7 +96,7 @@ export interface OpenRouterOutboundRequest {
   messages: Array<Record<string, unknown>>;
   tools?: readonly unknown[];
   reasoning?: { effort: "low" | "medium" | "high" };
-  temperature: number;
+  temperature?: number;
   provider: {
     data_collection: "deny";
     allow_fallbacks: false;
@@ -109,12 +109,14 @@ export function buildOpenRouterRequestConfig(params: {
   includeTools: boolean;
   effort: "low" | "medium" | "high";
 }): OpenRouterOutboundRequest {
+  // Moon parity (2026-11-17): OpenAI reasoning models (e.g. openai/gpt-6-luna) reject sampling params.
+  const isOpenAiReasoning = params.model.startsWith("openai/");
   return {
     model: params.model,
     messages: params.messages,
     ...(params.includeTools ? { tools: NOBI_TOOL_SCHEMAS } : {}),
     reasoning: { effort: params.effort },
-    temperature: 0.1,
+    ...(isOpenAiReasoning ? {} : { temperature: 0.1 }),
     provider: {
       data_collection: "deny",
       allow_fallbacks: false,

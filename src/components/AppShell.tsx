@@ -292,19 +292,10 @@ export function AppShell({
                   className="nx-md-av"
                   title={`${session.account.displayName} · Tài khoản`}
                   aria-label="Tài khoản"
-                  style={{ textDecoration: "none" }}
+                  style={{ textDecoration: "none", marginLeft: "auto" }}
                 >
                   {initials(session.account.displayName)}
                 </Link>
-                <button
-                  type="button"
-                  className="nx-round"
-                  style={{ width: 36, height: 36, color: "var(--nobitax-ink-2)" }}
-                  aria-label={DRAFT_UI.menuClose}
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  <Icon name="x" size="sm" />
-                </button>
               </div>
               <div className="nx-md-nav">
                 <div className="nx-md-sec">Chủ đạo</div>
@@ -347,8 +338,8 @@ export function AppShell({
                     <Icon name="signal" size="sm" />
                   </span>
                   <span className="min-w-0">
-                    <b>Kiểm tra rủi ro</b>
-                    <small>14 hạng mục tuân thủ thuế</small>
+                    <b>Kiểm tra nhanh</b>
+                    <small>Rà miễn phí 4 mốc rủi ro</small>
                   </span>
                 </Link>
               </div>

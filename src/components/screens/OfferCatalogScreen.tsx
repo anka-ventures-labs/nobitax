@@ -4,33 +4,96 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { CHAT_COPY } from "@/lib/copy/nobi-copy";
 import { PageColumn } from "../AppShell";
+import { EntityReadinessRing } from "../EntityReadinessRing";
 import { Icon } from "../Icon";
 import { PayosSheet } from "../PayosSheet";
 import { useShell } from "../ShellContext";
 import { ApiError, getCatalog, type CatalogItemView, type CatalogView } from "../client/api";
-import { DRAFT_UI, LOCKED_ANCHOR_CTA, LOCKED_CATALOG, fill } from "../copy/ui-copy";
-import { formatDate, formatVnd } from "../format";
+import { readQueryParam } from "../client/hooks";
+import { DRAFT_UI, LOCKED_CATALOG } from "../copy/ui-copy";
+import { formatVnd } from "../format";
 
-type AnchorSku = keyof typeof LOCKED_ANCHOR_CTA;
+type ProductKey = "risk_audit" | "filing_pack";
 
-function lockedProduct(sku: string) {
-  return LOCKED_CATALOG.products.find((p) => p.sku === sku);
+interface ProductPresentation {
+  sku: ProductKey;
+  bandLabel: string;
+  badge: string;
+  title: string;
+  kicker: string;
+  previewSrc: string;
+  previewAlt: string;
+  sampleHref: string;
+  sampleLabel: string;
+  bullets: readonly string[];
+  deliverables: readonly { name: string; desc: string }[];
+  featured?: boolean;
 }
 
-function lockedPack(sku: string) {
-  return LOCKED_CATALOG.packs.find((p) => p.sku === sku);
-}
+const PRODUCTS: readonly ProductPresentation[] = [
+  {
+    sku: "risk_audit",
+    bandLabel: "RÀ SOÁT RỦI RO",
+    badge: "Phổ biến",
+    title: "Rà Soát Rủi Ro 14 Hạng Mục",
+    kicker: "Đối chiếu chứng từ thực tế, chấm mức độ rủi ro 14 hạng mục & lập kế hoạch xử lý 30 ngày.",
+    previewSrc: "/samples/risk-audit-preview.png",
+    previewAlt: "Ảnh xem trước Báo cáo Rà soát rủi ro 14 hạng mục",
+    sampleHref: "/samples/risk-audit-sample.html",
+    sampleLabel: "Xem mẫu báo cáo",
+    bullets: [
+      "Bảng kiểm tra 14 hạng mục tuân thủ thuế (R01–R14) kèm trích dẫn Điều/Khoản 2026",
+      "Ước tính khung phạt hành chính & tiền chậm nộp 0,03%/ngày nếu có kỳ nộp trễ",
+      "Kế hoạch xử lý 30 ngày & file lịch thuế 12 tháng (.ics) nhập thẳng vào lịch điện thoại",
+    ],
+    deliverables: [
+      { name: "Báo cáo Rà soát Rủi ro (.html / bản in PDF)", desc: "14 hạng mục đầy đủ, bảng khung phạt & lộ trình 30 ngày" },
+      { name: "Lịch nhắc hạn thuế 12 tháng (.ics)", desc: "Tự động điều chỉnh ngày nghỉ lễ 2026–2027" },
+      { name: "Tặng kèm 20 tin nhắn hỏi Nobi", desc: "Hỏi sâu từng điểm cần xử lý ngay trong chat" },
+    ],
+  },
+  {
+    sku: "filing_pack",
+    bandLabel: "BỘ HỒ SƠ KHAI THUẾ",
+    badge: "Trọn gói",
+    title: "Bộ Hồ Sơ Khai & Quyết Toán Thuế",
+    kicker: "Sổ doanh thu Excel có sẵn công thức sống + hướng dẫn điền từng ô eTax Mobile / HTKK.",
+    previewSrc: "/samples/filing-pack-preview.png",
+    previewAlt: "Ảnh xem trước Bộ Hồ Sơ Khai & Quyết Toán Thuế",
+    sampleHref: "/samples/filing-pack-sample.html",
+    sampleLabel: "Xem mẫu bộ hồ sơ",
+    featured: true,
+    bullets: [
+      "Sổ doanh thu S1a/S2a-HKD (.xlsx) theo Thông tư 152/2025 có sẵn công thức tự tính",
+      "So sánh % doanh thu vs 15% lợi nhuận & áp dụng giảm 30% TNCN theo NĐ 398/2026",
+      "Bảng đối chiếu điền từng mã chỉ tiêu [04], [28], [29], [31] trên eTax Mobile",
+    ],
+    deliverables: [
+      { name: "Sổ doanh thu Excel công thức sống (.xlsx)", desc: "3 sheet chuẩn TT 152/2025: Sổ doanh thu, So sánh phương pháp, Thông tin pháp lý" },
+      { name: "Hướng dẫn điền tờ khai 01/CNKD (.html / bản in)", desc: "Đối chiếu từng ô nhập liệu trên eTax Mobile / HTKK" },
+      { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng chỉ tiêu trước khi tự nộp" },
+    ],
+  },
+];
 
 /**
- * `/goi-ho-so` — Anchor offers with the live pre-pay intake gate (M17), the message pack store
- * (M24) and the PayOS VietQR sheet (M18). Prices, eligibility and evidence completeness all come
- * from `GET /api/commerce/catalog`; copy comes from the locked v0.5 catalog.
+ * `/goi-ho-so` — Moon `/readings` (Luận Giải) parity hub + `?product=<sku>` detail pages.
+ * Each product card carries a real deliverable preview screenshot, concise bullets,
+ * `Mua ngay` (inline PayOS sheet), `Xem chi tiết` (product detail view), and `Xem mẫu` (full real sample HTML).
  */
 export function OfferCatalogScreen() {
   const { activeEntity, entityEpoch } = useShell();
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<CatalogItemView | null>(null);
+  const [selectedSku, setSelectedSku] = useState<ProductKey | null>(null);
+
+  useEffect(() => {
+    const p = readQueryParam("product");
+    if (p === "risk_audit" || p === "filing_pack") {
+      setSelectedSku(p);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -45,27 +108,26 @@ export function OfferCatalogScreen() {
     void load();
   }, [load, entityEpoch]);
 
-  // Hash deep link (`/goi-ho-so#goi-tin-nhan`) once content exists.
-  useEffect(() => {
-    if (!catalog || typeof window === "undefined" || !window.location.hash) return;
-    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [catalog]);
+  const openDetail = (sku: ProductKey) => {
+    setSelectedSku(sku);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `/goi-ho-so?product=${sku}`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
-  const header = (
-    <div className="mb-4">
-      {activeEntity ? (
-        <div className="nx-crumb tabular-nums">
-          {activeEntity.customName} · Kỳ {activeEntity.taxYear}
-        </div>
-      ) : null}
-      <h1 className="nx-h1">{DRAFT_UI.offersTitle}</h1>
-    </div>
-  );
+  const closeDetail = () => {
+    setSelectedSku(null);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/goi-ho-so");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   if (error && !catalog) {
     return (
-      <PageColumn>
-        {header}
+      <PageColumn wide>
+        <h1 className="nx-h1 mb-4">Gói dịch vụ</h1>
         <div className="nx-banner risk" role="alert">
           <Icon name="warning-circle" />
           <span>{error}</span>
@@ -80,8 +142,8 @@ export function OfferCatalogScreen() {
 
   if (!catalog) {
     return (
-      <PageColumn>
-        {header}
+      <PageColumn wide>
+        <h1 className="nx-h1 mb-4">Gói dịch vụ</h1>
         <span className="nx-cap flex items-center gap-2" aria-live="polite">
           <span className="nx-spin" aria-hidden />
           {DRAFT_UI.loading}
@@ -90,191 +152,291 @@ export function OfferCatalogScreen() {
     );
   }
 
-  // Commerce-free reader surface: neutral card only — no prices, no checkout, no steering.
-  if (catalog.commerceFree) {
+  const commerceFree = Boolean(catalog.commerceFree);
+  const bySku = new Map(catalog.items.map((i) => [i.sku, i]));
+
+  // ── Product Detail View (?product=risk_audit | filing_pack) ──
+  if (selectedSku) {
+    const pres = PRODUCTS.find((p) => p.sku === selectedSku)!;
+    const item = bySku.get(pres.sku);
+    const gated = Boolean(item && !item.checkoutAllowed && item.intakeGateMessage);
+
     return (
       <PageColumn>
-        {header}
-        <div className="nx-card">
-          <p className="nx-sub">{catalog.neutralReaderCard ?? CHAT_COPY.commerceFreeReaderCard}</p>
-          <Link href="/kho-ho-so?tab=reports" className="nx-btn nx-btn-o block mt-3">
-            <Icon name="archive" />
-            {DRAFT_UI.vaultTitle}
-          </Link>
-        </div>
-      </PageColumn>
-    );
-  }
+        <button
+          type="button"
+          className="nx-btn nx-btn-q sm mb-3"
+          style={{ paddingLeft: 0 }}
+          onClick={closeDetail}
+        >
+          <Icon name="chev-left" size="sm" />
+          Quay lại Gói dịch vụ
+        </button>
 
-  const anchors = catalog.items.filter((i) => i.kind === "anchor");
-  const unlockActive = Boolean(catalog.unlockGateActive);
-  // Moon parity: NEVER show 20-msg unlock mini pack next to 40-msg first-topup discount pack.
-  const packs = catalog.items.filter((i) => {
-    if (i.kind === "anchor") return false;
-    if (unlockActive) return i.sku === "msg_pack_unlock_mini" || i.sku === "monthly_pass";
-    return i.sku === "msg_pack_s" || i.sku === "monthly_pass";
-  });
-  // One filled sunflower CTA per screen: the first payable anchor, otherwise the first gate's upload link.
-  const primarySku =
-    anchors.find((a) => a.checkoutAllowed)?.sku ?? anchors.find((a) => a.intakeGateMessage)?.sku ?? null;
-  const primaryIsPay = anchors.some((a) => a.checkoutAllowed);
-  const rescue = lockedProduct("tax_rescue");
-  const balance = catalog.paidBalance;
+        <article className="nx-card lift overflow-hidden" style={{ padding: 0 }}>
+          <div
+            className="flex items-center justify-between px-5 py-3.5"
+            style={{ background: "var(--nobitax-navy)", color: "#fff" }}
+          >
+            <span className="text-[11px] font-bold tracking-wider uppercase" style={{ color: "var(--nobitax-sun)" }}>
+              {pres.bandLabel}
+            </span>
+            <span className="nx-bdg warn">{pres.badge}</span>
+          </div>
 
-  return (
-    <PageColumn>
-      {header}
+          <div className="p-4" style={{ background: "var(--surf2)", borderBottom: "1px solid var(--line)" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pres.previewSrc}
+              alt={pres.previewAlt}
+              className="w-full rounded-xl border"
+              style={{ borderColor: "var(--line)", display: "block" }}
+            />
+          </div>
 
-      {balance.totalPaidRemaining > 0 || balance.passExpiresAt ? (
-        <div className="nx-banner info mb-4">
-          <Icon name="chat" />
-          <span className="tabular-nums">
-            {fill(DRAFT_UI.offersBalance, { n: balance.totalPaidRemaining })}
-            {balance.passExpiresAt ? ` · ${fill(DRAFT_UI.offersPassUntil, { date: formatDate(balance.passExpiresAt) })}` : ""}
-          </span>
-        </div>
-      ) : null}
+          <div className="p-5">
+            <h1 className="nx-h1" style={{ fontSize: 22 }}>{pres.title}</h1>
+            <p className="nx-sub mt-1.5">{pres.kicker}</p>
 
-      <h2 className="nx-h2">{DRAFT_UI.offersAnchorsTitle}</h2>
-      <div className="mt-3 grid gap-3">
-        {anchors.map((item, idx) => {
-          const locked = lockedProduct(item.sku);
-          const ctaText = fill(LOCKED_ANCHOR_CTA[item.sku as AnchorSku] ?? DRAFT_UI.offersBuy, {
-            price: formatVnd(item.finalPriceVnd),
-          });
-          const isPrimary = item.sku === primarySku;
-          const gated = !item.checkoutAllowed && Boolean(item.intakeGateMessage);
-          return (
-            <article key={item.sku} className="nx-card lift" aria-labelledby={`offer-${item.sku}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h3 id={`offer-${item.sku}`} className="nx-h3">
-                  {locked?.name ?? item.name}
-                </h3>
-                {idx === 0 ? <span className="nx-bdg navy">{DRAFT_UI.offersRecommended}</span> : null}
-              </div>
-              <div className="mt-1 tabular-nums" style={{ font: "700 24px/30px var(--font-be-vietnam-pro)" }}>
-                {formatVnd(item.finalPriceVnd)}
-              </div>
-              {locked?.includes ? (
-                <span className="nx-bdg q mt-1">
-                  <Icon name="chat" />
-                  {locked.includes}
+            {!commerceFree && item ? (
+              <div className="mt-4 flex flex-wrap items-baseline gap-3">
+                <span className="tabular-nums font-bold" style={{ fontSize: 26, color: "var(--tx)" }}>
+                  {formatVnd(item.finalPriceVnd)}
                 </span>
-              ) : null}
-              <p className="nx-sub mt-2">{locked?.tagline ?? item.tagline}</p>
-              {item.evidenceSummary ? (
-                <p
-                  className="nx-cap mt-2 flex items-center gap-1.5 tabular-nums"
-                  style={{ color: item.evidenceSummary.complete ? "var(--okT)" : "var(--tx)" }}
-                >
-                  <Icon name={item.evidenceSummary.complete ? "check-circle" : "file"} size="sm" />
-                  {item.evidenceSummary.evidenceLine}
-                </p>
-              ) : null}
-              <ul className="mt-2 grid gap-1.5" style={{ fontSize: 14.5, lineHeight: "22px" }}>
-                {(locked?.bullets ?? item.bullets).map((b) => (
-                  <li key={b} className="flex items-start gap-2">
-                    <Icon name="check" size="sm" className="mt-1 text-[var(--okT)]" />
-                    <span>{b}</span>
-                  </li>
-                ))}
-              </ul>
+                <span className="nx-bdg navy tabular-nums">Kèm {item.bonusMessages} tin nhắn</span>
+              </div>
+            ) : null}
 
-              {item.checkoutAllowed ? (
-                <button
-                  type="button"
-                  className={`nx-btn ${isPrimary ? "nx-btn-p" : "nx-btn-s"} block mt-4`}
-                  onClick={() => setPaying(item)}
-                >
-                  {ctaText}
-                </button>
-              ) : gated ? (
-                <div className="mt-4">
-                  <div className="nx-banner warn">
-                    <Icon name="warning" />
-                    <span className="tabular-nums">{item.intakeGateMessage}</span>
-                  </div>
-                  <button type="button" className="nx-btn block mt-3" disabled aria-disabled="true">
-                    {ctaText}
-                  </button>
-                  <Link
-                    href="/tai-lieu"
-                    className={`nx-btn ${isPrimary && !primaryIsPay ? "nx-btn-p" : "nx-btn-o"} block mt-2`}
+            <div className="mt-5">
+              <h2 className="nx-h3 mb-2">Bạn sẽ nhận được</h2>
+              <div className="grid gap-2.5">
+                {pres.deliverables.map((d) => (
+                  <div
+                    key={d.name}
+                    className="rounded-xl p-3"
+                    style={{ background: "var(--surf2)", border: "1px solid var(--line)" }}
                   >
-                    <Icon name="upload-simple" />
-                    {DRAFT_UI.offersUploadMissing}
-                  </Link>
-                  <p className="nx-cap mt-2 text-center">{DRAFT_UI.offersNotCharged}</p>
-                </div>
-              ) : (
-                <div className="mt-4">
+                    <b style={{ fontSize: 14 }}>{d.name}</b>
+                    <p className="nx-cap mt-0.5">{d.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {activeEntity ? (
+              <div className="mt-5">
+                <EntityReadinessRing
+                  entityId={activeEntity.id}
+                  entityType={activeEntity.entityType}
+                  entityName={activeEntity.customName}
+                  compact
+                />
+              </div>
+            ) : null}
+
+            {!commerceFree && item ? (
+              <div className="mt-5 grid gap-2.5">
+                {item.checkoutAllowed ? (
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn-p block"
+                    onClick={() => setPaying(item)}
+                  >
+                    Mua ngay · {formatVnd(item.finalPriceVnd)}
+                  </button>
+                ) : gated ? (
+                  <>
+                    <div className="nx-banner warn">
+                      <Icon name="warning" />
+                      <span className="tabular-nums">{item.intakeGateMessage}</span>
+                    </div>
+                    <Link href="/tai-lieu" className="nx-btn nx-btn-p block">
+                      <Icon name="upload-simple" size="sm" />
+                      Bổ sung chứng từ để mở gói
+                    </Link>
+                  </>
+                ) : (
                   <div className="nx-banner info">
                     <Icon name="info" />
                     <span>{item.blockDetail ?? DRAFT_UI.offersIneligible}</span>
                   </div>
-                  <button type="button" className="nx-btn block mt-3" disabled aria-disabled="true">
-                    {ctaText}
-                  </button>
+                )}
+              </div>
+            ) : null}
+
+            <div className="mt-3 text-center">
+              <a
+                href={pres.sampleHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nx-btn nx-btn-q sm"
+              >
+                {pres.sampleLabel} đầy đủ ↗
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <PayosSheet
+          item={paying}
+          onClose={() => {
+            setPaying(null);
+            void load();
+          }}
+          onRefused={() => void load()}
+        />
+      </PageColumn>
+    );
+  }
+
+  // ── Hub View (/goi-ho-so) ──
+  return (
+    <PageColumn wide>
+      <div className="mb-5">
+        {activeEntity ? (
+          <div className="nx-crumb tabular-nums">
+            {activeEntity.customName} · Kỳ {activeEntity.taxYear}
+          </div>
+        ) : null}
+        <h1 className="nx-h1">Gói dịch vụ</h1>
+        <p className="nx-sub mt-1">
+          Chọn báo cáo hoặc bộ hồ sơ theo nhu cầu — xem mẫu thực tế trước khi mua.
+        </p>
+      </div>
+
+      {commerceFree ? (
+        <div className="nx-banner info mb-5">
+          <Icon name="info" />
+          <span>{catalog.neutralReaderCard ?? CHAT_COPY.commerceFreeReaderCard}</span>
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 md:grid-cols-2">
+        {PRODUCTS.map((pres) => {
+          const item = bySku.get(pres.sku);
+          const gated = Boolean(item && !item.checkoutAllowed && item.intakeGateMessage);
+
+          return (
+            <article
+              key={pres.sku}
+              className="nx-card lift flex flex-col overflow-hidden"
+              style={{ padding: 0, marginTop: 0 }}
+            >
+              {/* Header band */}
+              <div
+                className="flex items-center justify-between px-5 py-3"
+                style={{ background: "var(--nobitax-navy)", color: "#fff" }}
+              >
+                <span className="text-[11px] font-bold tracking-wider uppercase" style={{ color: "var(--nobitax-sun)" }}>
+                  {pres.bandLabel}
+                </span>
+                <span className="nx-bdg warn">{pres.badge}</span>
+              </div>
+
+              {/* Real preview screenshot */}
+              <div
+                className="p-3.5"
+                style={{ background: "var(--surf2)", borderBottom: "1px solid var(--line)" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => openDetail(pres.sku)}
+                  className="block w-full overflow-hidden rounded-xl border text-left"
+                  style={{ borderColor: "var(--line)", padding: 0, background: "transparent", cursor: "pointer" }}
+                  aria-label={`Xem chi tiết ${pres.title}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={pres.previewSrc}
+                    alt={pres.previewAlt}
+                    className="w-full"
+                    style={{ display: "block", aspectRatio: "16/10", objectFit: "cover", objectPosition: "top" }}
+                  />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex flex-1 flex-col p-5">
+                <h2 className="nx-h2" style={{ fontSize: 19 }}>{pres.title}</h2>
+                <p className="nx-sub mt-1.5" style={{ fontSize: 14 }}>{pres.kicker}</p>
+
+                <ul className="mt-4 flex-1 grid gap-2">
+                  {pres.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2 text-[13.5px]">
+                      <Icon name="check" size="sm" className="mt-0.5 flex-none text-[var(--okT)]" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {!commerceFree && item ? (
+                  <div className="mt-5">
+                    <div className="mb-3 flex flex-wrap items-baseline gap-2.5">
+                      <span className="tabular-nums font-bold" style={{ fontSize: 22 }}>
+                        {formatVnd(item.finalPriceVnd)}
+                      </span>
+                      <span className="nx-cap tabular-nums">· Kèm {item.bonusMessages} tin nhắn</span>
+                    </div>
+
+                    {gated ? (
+                      <p className="nx-cap mb-2.5" style={{ color: "var(--wT)" }}>
+                        {item.intakeGateMessage}
+                      </p>
+                    ) : !item.eligible && item.blockDetail ? (
+                      <p className="nx-cap mb-2.5" style={{ color: "var(--tx2)" }}>
+                        {item.blockDetail}
+                      </p>
+                    ) : null}
+
+                    <div className="flex gap-2">
+                      {item.checkoutAllowed ? (
+                        <button
+                          type="button"
+                          className="nx-btn nx-btn-p sm flex-1"
+                          onClick={() => setPaying(item)}
+                        >
+                          Mua ngay
+                        </button>
+                      ) : gated ? (
+                        <Link href="/tai-lieu" className="nx-btn nx-btn-p sm flex-1">
+                          Bổ sung chứng từ
+                        </Link>
+                      ) : (
+                        <button type="button" className="nx-btn sm flex-1" disabled>
+                          Chưa áp dụng
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="nx-btn nx-btn-o sm"
+                        onClick={() => openDetail(pres.sku)}
+                      >
+                        Xem chi tiết
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="mt-3 text-center">
+                  <a
+                    href={pres.sampleHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="nx-cap font-semibold"
+                    style={{ color: "var(--link)", textDecoration: "none" }}
+                  >
+                    {pres.sampleLabel} ↗
+                  </a>
                 </div>
-              )}
+              </div>
             </article>
           );
         })}
-
-        {rescue ? (
-          <article className="nx-card" aria-labelledby="offer-tax_rescue" style={{ opacity: 0.85 }}>
-            <h3 id="offer-tax_rescue" className="nx-h3">
-              {rescue.name}
-            </h3>
-            <div className="mt-1 tabular-nums" style={{ font: "700 22px/28px var(--font-be-vietnam-pro)" }}>
-              {rescue.price}
-            </div>
-            <p className="nx-sub mt-2">{rescue.tagline}</p>
-            <button type="button" className="nx-btn nx-btn-o block mt-3" disabled aria-disabled="true">
-              {fill(LOCKED_ANCHOR_CTA.tax_rescue, { price: rescue.price })}
-            </button>
-            <p className="nx-cap mt-2 text-center">{DRAFT_UI.offersPreview}</p>
-          </article>
-        ) : null}
       </div>
 
-      <h2 id="goi-tin-nhan" className="nx-h2 mt-8" style={{ scrollMarginTop: 90 }}>
-        {DRAFT_UI.offersPacksTitle}
-      </h2>
-      <ul className="mt-3 grid gap-3">
-        {packs.map((item) => {
-          const locked = lockedPack(item.sku);
-          return (
-            <li key={item.sku} className="nx-card" style={{ marginTop: 0 }}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <b style={{ fontSize: 16 }}>{locked?.name ?? item.name}</b>
-                <span className="flex items-baseline gap-2">
-                  {item.firstTimeApplied && item.discountBadge ? (
-                    <span className="nx-bdg warn">{item.discountBadge}</span>
-                  ) : null}
-                  {item.firstTimeApplied && item.basePriceVnd > item.finalPriceVnd ? (
-                    <s className="nx-cap tabular-nums">{formatVnd(item.basePriceVnd)}</s>
-                  ) : null}
-                  <b className="tabular-nums" style={{ fontSize: 19 }}>
-                    {formatVnd(item.finalPriceVnd)}
-                  </b>
-                </span>
-              </div>
-              {locked && "sub" in locked && locked.sub ? <p className="nx-cap mt-1">{locked.sub}</p> : null}
-              <button type="button" className="nx-btn nx-btn-o block sm mt-3" onClick={() => setPaying(item)}>
-                {fill(DRAFT_UI.offersBuy, { price: formatVnd(item.finalPriceVnd) })}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
-      <p className="nx-cap mt-4 text-center">{LOCKED_CATALOG.reassurance}</p>
-      <p className="mt-2 text-center">
-        <Link href="/chinh-sach/chinh-sach-ve-gia" className="nx-btn nx-btn-q sm">
-          {DRAFT_UI.pricingLink}
-        </Link>
-      </p>
+      {!commerceFree ? (
+        <p className="nx-cap mt-6 text-center">{LOCKED_CATALOG.reassurance}</p>
+      ) : null}
 
       <PayosSheet
         item={paying}

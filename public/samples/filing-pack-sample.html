@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hướng Dẫn Điền Tờ Khai HKD (01/CNKD) — eTax Mobile / HTKK — HKD Tiệm Cà Phê Mây</title>
+  <style>
+:root {
+  --sunflower: #F6C445;
+  --paper: #FBF8F0;
+  --card: #FFFFFF;
+  --navy: #26386B;
+  --navy-deep: #16224A;
+  --ink: #20232B;
+  --muted: #5C6475;
+  --border: #E6DEC8;
+}
+* { box-sizing: border-box; }
+@page {
+  size: A4 portrait;
+  margin: 16mm 14mm 18mm 14mm;
+  @bottom-center {
+    content: "BẢN NHÁP THAM KHẢO — NOBITAX (Cập nhật luật đến 2026-12-13 · Kiểm tra lại trước khi nộp)";
+    font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+    font-size: 8pt;
+    color: #5C6475;
+  }
+}
+body {
+  margin: 0;
+  padding: 24px 16px 48px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 28px rgba(22, 34, 74, 0.06);
+}
+.watermark-bar {
+  background: var(--sunflower);
+  color: var(--navy-deep);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  padding: 9px 16px;
+  border-bottom: 1px solid #DFB032;
+}
+.header {
+  background: var(--navy-deep);
+  color: #FFFFFF;
+  padding: 24px 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.brand-pill {
+  background: var(--sunflower);
+  color: var(--navy-deep);
+  border-radius: 999px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 12px;
+}
+.header h1 {
+  margin: 4px 0 6px;
+  font-size: 21px;
+  line-height: 1.3;
+}
+.header-meta {
+  font-size: 12.5px;
+  color: #D7E0F4;
+}
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  padding: 16px 28px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--border);
+}
+.meta-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.meta-label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.meta-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy-deep);
+  margin-top: 2px;
+}
+.content {
+  padding: 24px 28px;
+}
+.section {
+  margin-top: 24px;
+}
+.section:first-child {
+  margin-top: 0;
+}
+.section h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: var(--navy-deep);
+  border-left: 4px solid var(--sunflower);
+  padding-left: 10px;
+}
+.banner {
+  border-radius: 12px;
+  padding: 16px 18px;
+  border: 1.5px solid;
+}
+.banner-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.banner-sub {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+.alert-box {
+  margin-top: 12px;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #FFF6DB;
+  border: 1px solid #F6C445;
+  color: #5E3F00;
+  font-size: 13px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th, td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--navy);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+tbody tr:nth-child(even) {
+  background: var(--paper);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.scope-box {
+  background: #F6F8FC;
+  border: 1.5px dashed var(--navy);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.scope-box h3 {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  color: var(--navy-deep);
+}
+.todo-marker {
+  display: inline-block;
+  background: #FFF6DB;
+  color: #946200;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #F6C445;
+}
+.disclaimer-footer {
+  margin-top: 28px;
+  padding: 14px 18px;
+  background: var(--paper);
+  border-top: 2px solid var(--sunflower);
+  font-size: 12px;
+  color: var(--muted);
+}
+@media print {
+  body { background: #FFFFFF; padding: 0; }
+  .page { border: none; box-shadow: none; border-radius: 0; max-width: none; }
+  tr, .banner, .scope-box { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="watermark-bar">BẢN NHÁP THAM KHẢO — NOBITAX (Cập nhật luật đến 2026-12-13 · Kiểm tra lại trước khi nộp)</div>
+    <div class="header">
+      <div>
+        <div class="brand-row">
+          <span class="brand-pill"><svg class="brand-emblem" viewBox="0 0 64 28" width="44" height="20" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><circle cx="17" cy="14" r="10.5" fill="none" stroke="#16224A" stroke-width="2.6"/><circle cx="47" cy="14" r="10.5" fill="none" stroke="#16224A" stroke-width="2.6"/><path d="M27.5 14 Q32 10 36.5 14" fill="none" stroke="#16224A" stroke-width="2.6" stroke-linecap="round"/><line x1="2" y1="13" x2="6.5" y2="14" stroke="#16224A" stroke-width="2.4" stroke-linecap="round"/><line x1="57.5" y1="14" x2="62" y2="13" stroke="#16224A" stroke-width="2.4" stroke-linecap="round"/></svg> Nobitax · Nobi</span>
+        </div>
+        <h1>Hướng Dẫn Điền Tờ Khai HKD (01/CNKD) — eTax Mobile / HTKK</h1>
+        <div class="header-meta">Bộ hồ sơ khai thuế Hộ kinh doanh (Thông tư 152/2025 &amp; mẫu tờ khai hiện hành)</div>
+      </div>
+    </div>
+    <div class="meta-grid">
+      <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">HKD Tiệm Cà Phê Mây</div></div>
+      <div class="meta-item"><div class="meta-label">Mẫu tờ khai / Kỳ</div><div class="meta-val">01/CNKD · Quý 4/2026 (tổng hợp lũy kế cả năm 2026)</div></div>
+      <div class="meta-item"><div class="meta-label">Cập nhật luật đến</div><div class="meta-val">2026-12-13</div></div>
+      <div class="meta-item"><div class="meta-label">Phiên bản quy tắc</div><div class="meta-val">vs-2026-12-13-dev</div></div>
+    </div>
+    <div class="content">
+      <div class="section">
+        <h2>1. Tóm tắt số liệu đã đối soát</h2>
+        <table>
+          <thead><tr><th>Chỉ tiêu</th><th class="num">Giá trị</th><th>Căn cứ pháp lý</th></tr></thead>
+          <tbody><tr><td><strong>Doanh thu bán tại quán &amp; chuyển khoản (TCB)</strong></td><td class='num'>1.420.000.000đ</td><td>S2a-HKD / Sao kê TCB</td></tr><tr><td><strong>Doanh thu sàn TMĐT (Shopee / GrabFood)</strong></td><td class='num'>430.000.000đ</td><td>Báo cáo thu nhập sàn</td></tr><tr><td><strong>Tổng doanh thu lũy kế năm 2026</strong></td><td class='num'>1.850.000.000đ</td><td>TT 152/2025/TT-BTC</td></tr><tr><td><strong>Phần doanh thu tính thuế TNCN (sau trừ ngưỡng miễn 1 tỷ)</strong></td><td class='num'>850.000.000đ</td><td>NĐ 141/2026/NĐ-CP Đ.1</td></tr><tr><td><strong>Thuế TNCN gốc (1,5% × 850.000.000đ)</strong></td><td class='num'>12.750.000đ</td><td>Luật 109/2025/QH15 Đ.7</td></tr><tr><td><strong>Giảm 30% thuế TNCN (chỉ áp dụng TNCN, không giảm GTGT)</strong></td><td class='num'>-3.825.000đ</td><td>NĐ 398/2026/NĐ-CP Đ.2</td></tr><tr><td><strong>Thuế GTGT phải nộp (3% × 1.850.000.000đ — dịch vụ ăn uống)</strong></td><td class='num'>55.500.000đ</td><td>Luật GTGT; NĐ 68/2026</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <h2>2. Dấu vết tối ưu giảm trừ / phương pháp tính thuế</h2>
+        <table>
+          <thead><tr><th>Bước / Khoản mục</th><th>Diễn giải chi tiết</th><th class="num">Số tiền / Giá trị</th><th>Căn cứ</th></tr></thead>
+          <tbody><tr><td>So sánh % doanh thu vs 15% lợi nhuận</td><td>Với chi phí thực tế 1.420.000.000đ (lợi nhuận 430.000.000đ), tính theo % doanh thu (TNCN gốc 12.750.000đ) lợi hơn 51.750.000đ so với phương pháp 15% lợi nhuận (64.500.000đ).</td><td class='num'>51.750.000đ</td><td>Luật 109/2025 Đ.7.2–7.3</td></tr><tr><td>Áp dụng giảm 30% thuế TNCN năm 2026</td><td>Cá nhân cư trú có tổng doanh thu kinh doanh trong hạn mức được giảm 30% số thuế TNCN phải nộp (không giảm GTGT).</td><td class='num'>3.825.000đ</td><td>NĐ 398/2026/NĐ-CP Đ.2</td></tr><tr><td>Đối trừ thuế sàn đã khấu trừ hộ</td><td>Đã khấu trừ 12.900.000đ GTGT và 6.450.000đ TNCN qua chứng từ sàn — tránh nộp trùng.</td><td class='num'>19.350.000đ</td><td>NĐ 252/2026 Đ.43–45</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <h2>3. Bảng hướng dẫn nhập từng ô trên eTax Mobile / HTKK</h2>
+        <p style="font-size:12.5px;color:#5C6475;margin-top:0;">
+          Các ô đánh dấu <span class="todo-marker">[CẦN BẠN ĐIỀN]</span> chỉ là thông tin hành chính cá nhân
+          (họ tên, MST, địa chỉ, ngày ký) — toàn bộ số liệu tính thuế đã được đối khớp đầy đủ từ hồ sơ.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:11%;">Mã chỉ tiêu</th>
+              <th style="width:27%;">Tên chỉ tiêu trên tờ khai</th>
+              <th class="num" style="width:18%;">Giá trị cần nhập</th>
+              <th style="width:22%;">Vị trí trên eTax / HTKK</th>
+              <th style="width:22%;">Lưu ý đối chiếu</th>
+            </tr>
+          </thead>
+          <tbody><tr><td><code>[04]</code></td><td><strong>Mã số thuế người nộp thuế</strong></td><td class='num'><span class="todo-marker">[CẦN BẠN ĐIỀN]</span></td><td>eTax Mobile → Khai thuế → 01/CNKD → Thông tin chung</td><td></td></tr><tr><td><code>[08]</code></td><td><strong>Địa chỉ kinh doanh</strong></td><td class='num'><span class="todo-marker">[CẦN BẠN ĐIỀN]</span></td><td>Thông tin chung</td><td></td></tr><tr><td><code>[28]</code></td><td><strong>Doanh thu tính thuế GTGT (ăn uống/chế biến)</strong></td><td class='num'>1.850.000.000đ</td><td>Mục A · Nhóm ngành 3% GTGT / 1,5% TNCN</td><td></td></tr><tr><td><code>[29]</code></td><td><strong>Số thuế GTGT phát sinh</strong></td><td class='num'>55.500.000đ</td><td>Mục A · Tự động tính kiểm tra lại</td><td></td></tr><tr><td><code>[30]</code></td><td><strong>Doanh thu tính thuế TNCN (sau trừ ngưỡng 1 tỷ)</strong></td><td class='num'>850.000.000đ</td><td>Mục A · Phần TNCN</td><td></td></tr><tr><td><code>[31]</code></td><td><strong>Số thuế TNCN sau giảm NĐ 398/2026</strong></td><td class='num'>8.925.000đ</td><td>Mục A · Đính kèm bảng kê giảm thuế</td><td></td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="scope-box">
+          <h3>4. Danh sách kiểm tra trước khi bấm Nộp tờ khai</h3>
+          <ol style="margin:0;padding-left:20px;"><li>Đối chiếu lại họ tên, mã số thuế (MST), địa chỉ và kỳ kê khai trước khi ký gửi trên eTax Mobile / HTKK.</li><li>Kiểm tra khớp số tổng doanh thu / thu nhập với sao kê ngân hàng, báo cáo sàn và chứng từ khấu trừ gốc.</li><li>Lưu trữ bản xuất PDF/Excel cùng toàn bộ hóa đơn, chứng từ ít nhất 5 năm theo quy định.</li></ol>
+        </div>
+      </div>
+
+      <div class="disclaimer-footer">
+        <strong>Lưu ý quan trọng:</strong> Nobitax (Nobi) là công cụ hỗ trợ tra cứu văn bản pháp luật, tính toán và soạn nháp hồ sơ thuế. Nobi không phải luật sư, không phải Đại lý thuế được cấp phép, và không thay mặt bạn ký hay nộp tờ khai. Kết quả kiểm tra rủi ro và bản nháp hồ sơ chỉ mang tính tham khảo dựa trên chứng từ bạn cung cấp và quy định tại thời điểm tra cứu. Bạn tự chịu hoàn toàn trách nhiệm đối chiếu với văn bản gốc, quyết định kê khai và nộp thuế.
+      </div>
+    </div>
+  </div>
+</body>
+</html>
