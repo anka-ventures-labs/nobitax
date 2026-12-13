@@ -367,18 +367,37 @@ export async function executeFullErasureSweep(
       .digest("hex");
 
     const { purgedStorageKeys } = await repo.eraseAccountData(accountId);
-    for (const key of purgedStorageKeys) {
-      await storage.deleteObject(key);
-    }
-    const vaultSweep = await storage.deletePrefix(`vault/${accountId}`);
-    const artifactSweep = await storage.deletePrefix(`artifacts/${accountId}`);
-    const remaining = vaultSweep.remainingCount + artifactSweep.remainingCount;
+    let vaultRemaining = 0;
+    let artifactsRemaining = 0;
+    let sweepError: string | null = null;
 
+    try {
+      for (const key of purgedStorageKeys) {
+        await storage.deleteObject(key);
+      }
+      const vaultSweep = await storage.deletePrefix(`vault/${accountId}`);
+      const artifactSweep = await storage.deletePrefix(`artifacts/${accountId}`);
+      // Re-verify residual inventory strictly after deletion (catches late writes or silent failures)
+      vaultRemaining = Math.max(
+        vaultSweep.remainingCount,
+        await storage.countPrefix(`vault/${accountId}`),
+      );
+      artifactsRemaining = Math.max(
+        artifactSweep.remainingCount,
+        await storage.countPrefix(`artifacts/${accountId}`),
+      );
+    } catch (error) {
+      sweepError =
+        error instanceof Error ? error.message : "storage_sweep_failed";
+    }
+
+    const remaining = vaultRemaining + artifactsRemaining;
     const now = new Date().toISOString();
     const completionProof = {
       sweptAt: now,
-      vaultRemaining: vaultSweep.remainingCount,
-      artifactsRemaining: artifactSweep.remainingCount,
+      vaultRemaining,
+      artifactsRemaining,
+      sweepError,
       unlinkedPaymentReceiptsRetained: true,
     };
 
@@ -390,14 +409,16 @@ export async function executeFullErasureSweep(
       completionProof,
     });
 
-    if (remaining > 0) {
+    if (sweepError || remaining > 0) {
       return transitionPrivacyRequestStatus(
         {
           accountId,
           requestId,
           status: "exception",
-          exceptionReason: `Storage sweep residual inventory remaining: ${remaining}`,
-          storageSweepRemaining: remaining,
+          exceptionReason: sweepError
+            ? `Storage sweep error (inventory unverified): ${sweepError}`
+            : `Storage sweep residual inventory remaining: ${remaining}`,
+          storageSweepRemaining: sweepError ? Math.max(remaining, 1) : remaining,
           completionProof,
         },
         repo,

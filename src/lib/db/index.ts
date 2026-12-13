@@ -39,5 +39,6 @@ export {
   CheckConstraintError,
   ConsentFenceError,
   MemoryNobitaxRepository,
+  UniqueConstraintError,
 } from "./memory-repo";
 export { PgNobitaxRepository } from "./pg-repo";

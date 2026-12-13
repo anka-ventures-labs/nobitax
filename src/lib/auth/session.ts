@@ -10,9 +10,23 @@ import {
 export const SESSION_COOKIE_NAME = "nobitax_session";
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+export function isSyntheticDevEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  return (
+    normalized.endsWith("@nobitax.test") ||
+    normalized.endsWith("@example.com") ||
+    /\+dev@[^@]+$/.test(normalized)
+  );
+}
+
 export function hashSessionToken(rawToken: string): string {
-  const secret = process.env.NOBITAX_SESSION_SECRET || "dev-session-secret";
-  return createHash("sha256").update(`${secret}:${rawToken}`).digest("hex");
+  const secret = process.env.NOBITAX_SESSION_SECRET?.trim();
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("NOBITAX_SESSION_SECRET is required in production");
+  }
+  return createHash("sha256")
+    .update(`${secret || "dev-session-secret"}:${rawToken}`)
+    .digest("hex");
 }
 
 export interface AuthenticatedSession {

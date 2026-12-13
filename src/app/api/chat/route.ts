@@ -43,6 +43,7 @@ export async function POST(request: Request) {
     surface: "web",
     locale: parsed.data.locale ?? "vi",
     commerceFree: auth.session.commerceFree,
+    signal: request.signal,
   });
 
   if (result.kind === "refused") {
@@ -51,13 +52,37 @@ export async function POST(request: Request) {
         ? 403
         : result.code === "starter_exhausted"
           ? 402
-          : 400;
+          : result.code === "input_fingerprint_mismatch" ||
+              result.code === "turn_in_progress" ||
+              result.code === "stale_link_epoch"
+            ? 409
+            : result.code === "aborted"
+              ? 499
+              : 400;
     return NextResponse.json(
       {
         ok: false,
         error: result.code,
         message: result.message,
         starterRemaining: result.starterRemaining,
+      },
+      { status },
+    );
+  }
+
+  // P0.1: OMIT `text` (and cards/claims/citations) completely whenever delivery is blocked!
+  if (!result.deliveredToSurface) {
+    const status =
+      result.deliveryBlockedReason === "stale_consent_epoch" ? 403 : 409;
+    return NextResponse.json(
+      {
+        ok: false,
+        blocked: true,
+        error: result.deliveryBlockedReason ?? "delivery_blocked",
+        turnId: result.turnId,
+        messageId: result.messageId,
+        deliveredToSurface: false,
+        deliveryBlockedReason: result.deliveryBlockedReason,
       },
       { status },
     );

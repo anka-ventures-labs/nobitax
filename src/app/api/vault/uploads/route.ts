@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
+  captureDocumentConsentCheckpoint,
   ConsentRequiredError,
   requireDocumentConsent,
 } from "@/lib/consent/service";
@@ -73,65 +74,71 @@ export async function POST(request: Request) {
 
   const repo = getRepository();
   try {
-    const slot = await requireDocumentConsent(
-      auth.account.id,
-      async () => {
-        const entity = parsed.data.entityId
-          ? await repo.findTaxEntityById(auth.account.id, parsed.data.entityId)
-          : await repo.getActiveTaxEntity(auth.account.id);
-        if (!entity) {
-          throw new Error("no_active_entity");
-        }
+    const slot = await repo.withAccountLock(auth.account.id, async () =>
+      requireDocumentConsent(
+        auth.account.id,
+        async () => {
+          const entity = parsed.data.entityId
+            ? await repo.findTaxEntityById(auth.account.id, parsed.data.entityId)
+            : await repo.getActiveTaxEntity(auth.account.id);
+          if (!entity) {
+            throw new Error("no_active_entity");
+          }
 
-        const latestDocReceipt = (
-          await repo.listLatestConsentReceipts("nobitax", auth.account.id, [
-            "sensitive_doc_processing",
-          ])
-        ).get("sensitive_doc_processing");
+          const docCheckpoint = await captureDocumentConsentCheckpoint(
+            auth.account.id,
+            repo,
+          );
+          if (!docCheckpoint) {
+            throw new Error("consent_checkpoint_unavailable");
+          }
 
-        const docId = `doc_${randomUUID()}`;
-        const storageKey = `vault/${auth.account.id}/${entity.id}/${docId}`;
-        const retention = await repo.getRetentionPolicy(auth.account.id);
-        const days = retention === "90_days" ? 90 : 30;
-        const purgeAfter = new Date(
-          Date.now() + days * 24 * 60 * 60 * 1000,
-        ).toISOString();
-        const now = new Date().toISOString();
+          const docId = `doc_${randomUUID()}`;
+          const storageKey = `vault/${auth.account.id}/${entity.id}/${docId}`;
+          const retention = await repo.getRetentionPolicy(auth.account.id);
+          const days = retention === "90_days" ? 90 : 30;
+          const purgeAfter = new Date(
+            Date.now() + days * 24 * 60 * 60 * 1000,
+          ).toISOString();
+          const now = new Date().toISOString();
 
-        const doc = await repo.createVaultDocument({
-          id: docId,
-          accountId: auth.account.id,
-          taxpayerKey: entity.taxpayerKey,
-          entityId: entity.id,
-          taxPeriod: String(entity.taxYear),
-          evidenceRevision: entity.evidenceRevision,
-          storageKey,
-          originalFilename: parsed.data.filename,
-          mimeType: parsed.data.mimeType,
-          sizeBytes: parsed.data.sizeBytes,
-          sha256: null,
-          status: "pending_upload",
-          consentReceiptId: latestDocReceipt?.id ?? "verified",
-          extractedTextPresent: false,
-          frozenInReport: false,
-          purgeAfter,
-          purgedAt: null,
-          createdAt: now,
-          updatedAt: now,
-        });
+          const doc = await repo.createVaultDocument({
+            id: docId,
+            accountId: auth.account.id,
+            taxpayerKey: entity.taxpayerKey,
+            entityId: entity.id,
+            taxPeriod: String(entity.taxYear),
+            evidenceRevision: entity.evidenceRevision,
+            storageKey,
+            originalFilename: parsed.data.filename,
+            mimeType: parsed.data.mimeType,
+            sizeBytes: parsed.data.sizeBytes,
+            sha256: null,
+            status: "pending_upload",
+            consentReceiptId: docCheckpoint.receiptId,
+            extractedTextPresent: false,
+            frozenInReport: false,
+            purgeAfter,
+            purgedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          });
 
-        const storage = getStorageAdapter();
-        const upload = await storage.createSignedUploadUrl({
-          storageKey,
-          accountId: auth.account.id,
-          mimeType: parsed.data.mimeType,
-          maxBytes: parsed.data.sizeBytes,
-        });
+          const storage = getStorageAdapter();
+          const upload = await storage.createSignedUploadUrl({
+            storageKey,
+            accountId: auth.account.id,
+            documentId: docId,
+            consentCheckpointId: docCheckpoint.receiptId,
+            mimeType: parsed.data.mimeType,
+            maxBytes: parsed.data.sizeBytes,
+          });
 
-        return { document: doc, upload };
-      },
-      undefined,
-      repo,
+          return { document: doc, upload };
+        },
+        undefined,
+        repo,
+      ),
     );
 
     return NextResponse.json({ ok: true, ...slot }, { status: 201 });

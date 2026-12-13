@@ -229,6 +229,29 @@ export async function redeemAtumLinkClaim(
       };
     }
 
+    // Deduplicate lifecycle event_id atomically inside the account lock (P0.2)
+    const existingEvent = await repo.findAtumLinkEventByEventId(input.eventId);
+    if (existingEvent) {
+      if (
+        existingEvent.eventType === "claim_redeemed" &&
+        existingEvent.accountId === freshClaim.accountId &&
+        existingEvent.atumMemberId === freshClaim.atumMemberId &&
+        existingEvent.payload?.claimId === freshClaim.id
+      ) {
+        const existingLink = await repo.findActiveAtumLinkByMember(
+          freshClaim.atumMemberId,
+        );
+        if (existingLink && existingLink.accountId === freshClaim.accountId) {
+          return { ok: true, link: existingLink, replayed: true };
+        }
+      }
+      return {
+        ok: false,
+        code: "duplicate_event_id",
+        message: "Lifecycle event_id was already processed.",
+      };
+    }
+
     // Idempotent replay of already redeemed claim
     if (freshClaim.status === "redeemed") {
       const existing = await repo.findActiveAtumLinkByMember(

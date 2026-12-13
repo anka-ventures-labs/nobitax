@@ -271,6 +271,9 @@ async function runDeterministicOfflineLc2(
     name: NobiToolName,
     args: Record<string, unknown>,
   ): Promise<ToolResult> {
+    if (input.signal?.aborted) {
+      throw new Error("turn_aborted");
+    }
     const key = `${name}:${JSON.stringify(args)}`;
     const cached = dedupCache.get(key);
     if (cached) return cached;
@@ -785,6 +788,9 @@ async function callOpenRouterApi(
 export async function runLc2WriterPipeline(
   input: Lc2PipelineInput,
 ): Promise<Lc2PipelineOutput> {
+  if (input.signal?.aborted) {
+    throw new Error("turn_aborted");
+  }
   const jevHint = classifyIntentDeterministically(input.userText);
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const offlineForced = process.env.NOBITAX_OFFLINE_MODE === "1";
@@ -825,6 +831,9 @@ export async function runLc2WriterPipeline(
 
   // Bounded Stage A tool loop (max 4 rounds)
   for (let step = 0; step < 4; step += 1) {
+    if (input.signal?.aborted) {
+      throw new Error("turn_aborted");
+    }
     const reqPayload = buildOpenRouterRequestConfig({
       model: writerModel,
       messages,
@@ -903,6 +912,9 @@ export async function runLc2Localizer(params: {
   locale: CopyLocale;
   signal?: AbortSignal;
 }): Promise<string> {
+  if (params.signal?.aborted) {
+    throw new Error("turn_aborted");
+  }
   if (params.locale === "vi") {
     return params.draftVi;
   }

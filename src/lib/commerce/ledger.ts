@@ -172,7 +172,8 @@ export function reservePaidMessageTurn(input: {
   | { ok: true; reservation: PaidTurnReservation; balanceAfter: AccountPaidBalance }
   | { ok: false; reason: "balance_exhausted" } {
   const store = getLedgerStore();
-  const existing = store.reservationsByRequestKey.get(input.requestKey);
+  const compositeKey = `${input.accountId}:${input.requestKey}`;
+  const existing = store.reservationsByRequestKey.get(compositeKey);
   if (existing && existing.status !== "released") {
     return {
       ok: true,
@@ -198,7 +199,7 @@ export function reservePaidMessageTurn(input: {
     createdAt: new Date().toISOString(),
     settledAt: null,
   };
-  store.reservationsByRequestKey.set(input.requestKey, reservation);
+  store.reservationsByRequestKey.set(compositeKey, reservation);
 
   return {
     ok: true,
@@ -208,11 +209,13 @@ export function reservePaidMessageTurn(input: {
 }
 
 export function settlePaidMessageReservation(
+  accountId: string,
   requestKey: string,
   status: "committed" | "released",
 ): PaidTurnReservation | null {
   const store = getLedgerStore();
-  const existing = store.reservationsByRequestKey.get(requestKey);
+  const compositeKey = `${accountId}:${requestKey}`;
+  const existing = store.reservationsByRequestKey.get(compositeKey);
   if (!existing) return null;
   if (existing.status !== "reserved") return existing;
 
@@ -221,7 +224,7 @@ export function settlePaidMessageReservation(
     status,
     settledAt: new Date().toISOString(),
   };
-  store.reservationsByRequestKey.set(requestKey, updated);
+  store.reservationsByRequestKey.set(compositeKey, updated);
 
   if (status === "committed") {
     const list = store.entriesByAccount.get(existing.accountId) ?? [];

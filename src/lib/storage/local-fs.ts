@@ -27,6 +27,9 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
     hmacSecret: string;
     baseUrl?: string;
   }) {
+    if (!options.hmacSecret || !options.hmacSecret.trim()) {
+      throw new Error("LocalFsStorageAdapter requires a non-empty signing key");
+    }
     this.rootDir = path.resolve(options.rootDir);
     this.hmacSecret = options.hmacSecret;
     this.baseUrl = options.baseUrl ?? "";
@@ -96,6 +99,8 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
   async createSignedUploadUrl(input: {
     storageKey: string;
     accountId: string;
+    documentId?: string;
+    consentCheckpointId?: string;
     mimeType: string;
     maxBytes?: number;
     ttlSeconds?: number;
@@ -107,6 +112,10 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
       action: "upload",
       storageKey: input.storageKey,
       accountId: input.accountId,
+      ...(input.documentId ? { documentId: input.documentId } : {}),
+      ...(input.consentCheckpointId
+        ? { consentCheckpointId: input.consentCheckpointId }
+        : {}),
       mimeType: input.mimeType,
       maxBytes: Math.min(
         input.maxBytes ?? MAX_VAULT_UPLOAD_BYTES,
@@ -125,6 +134,8 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
   async createSignedDownloadUrl(input: {
     storageKey: string;
     accountId: string;
+    documentId?: string;
+    consentCheckpointId?: string;
     ttlSeconds?: number;
   }): Promise<SignedTransferUrl> {
     this.resolveSafePath(input.storageKey);
@@ -134,6 +145,10 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
       action: "download",
       storageKey: input.storageKey,
       accountId: input.accountId,
+      ...(input.documentId ? { documentId: input.documentId } : {}),
+      ...(input.consentCheckpointId
+        ? { consentCheckpointId: input.consentCheckpointId }
+        : {}),
       expiresAt,
     });
     return {
@@ -198,23 +213,44 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
       let entries;
       try {
         entries = await fs.readdir(current, { withFileTypes: true });
-      } catch {
-        return;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+          return;
+        }
+        throw err;
       }
       for (const entry of entries) {
         const full = path.join(current, entry.name);
         if (entry.isDirectory()) {
           await walkAndDelete(full);
-          await fs.rmdir(full).catch(() => undefined);
+          try {
+            await fs.rmdir(full);
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+              throw err;
+            }
+          }
         } else {
-          await fs.unlink(full);
-          deletedCount += 1;
+          try {
+            await fs.unlink(full);
+            deletedCount += 1;
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+              throw err;
+            }
+          }
         }
       }
     }
 
     await walkAndDelete(dir);
-    await fs.rmdir(dir).catch(() => undefined);
+    try {
+      await fs.rmdir(dir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+        throw err;
+      }
+    }
     const remainingCount = await this.countPrefix(prefix);
     return { deletedCount, remainingCount };
   }
@@ -227,8 +263,12 @@ export class LocalFsStorageAdapter implements VaultStorageAdapter {
       let entries;
       try {
         entries = await fs.readdir(current, { withFileTypes: true });
-      } catch {
-        return;
+      } catch (err) {
+        // P1.7: ONLY ENOENT on a non-existent prefix is empty; any other error (EACCES, EPERM, EIO, etc.) MUST throw!
+        if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+          return;
+        }
+        throw err;
       }
       for (const entry of entries) {
         const full = path.join(current, entry.name);

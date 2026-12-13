@@ -29,7 +29,7 @@ ON CONFLICT (singleton_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS turns (
   id TEXT PRIMARY KEY,
-  request_key TEXT NOT NULL UNIQUE,
+  request_key TEXT NOT NULL,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   surface TEXT NOT NULL CHECK (surface IN ('web', 'atum_specialist', 'atum_bot')),
   scope_key TEXT NOT NULL,
@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS turns (
   debit_id TEXT,
   receipt_completed BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMPTZ
+  completed_at TIMESTAMPTZ,
+  UNIQUE (account_id, surface, request_key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_turns_account_scope ON turns(account_id, scope_key, created_at DESC);
@@ -83,10 +84,11 @@ CREATE TABLE IF NOT EXISTS starter_message_reservations (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   turn_id TEXT NOT NULL UNIQUE REFERENCES turns(id) ON DELETE CASCADE,
-  request_key TEXT NOT NULL UNIQUE,
+  request_key TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved', 'committed', 'released')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  settled_at TIMESTAMPTZ
+  settled_at TIMESTAMPTZ,
+  UNIQUE (account_id, request_key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_starter_reservations_account

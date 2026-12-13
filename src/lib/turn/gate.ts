@@ -1,5 +1,7 @@
 import {
   runAfterWriterGate,
+  scrubOutboundQuery,
+  type DetectedPiiKind,
   type LedgerClaim,
   type RenderedCitation,
 } from "@nobitax/legal-core";
@@ -48,9 +50,12 @@ const TOOL_OR_JSON_LEAK_PATTERNS: readonly RegExp[] = [
 ];
 
 const COMMERCE_ON_FREE_SURFACE_PATTERNS: readonly RegExp[] = [
-  /\b(70\.000|150\.000|190\.000|350\.000|390\.000|590\.000)\s*(đ|vnd)\b/iu,
-  /\/thanh-toan\//iu,
-  /\bquét mã vietqr\b/iu,
+  /(?:^|[^\d.,])(?:70|150|190|350|390|590)[.,]000\s*(?:đ|₫|vnđ|vnd|đồng)(?![\p{L}\d])/iu,
+  /(?:^|[^\d.,])(?:70|150|190|350|390|590)\s*k(?![\p{L}\d])/iu,
+  /\/(?:thanh-toan|buy|checkout)(?:\/|\b|$)/iu,
+  /\bpayos\b/iu,
+  /\bvietqr\b/iu,
+  /\b(?:quét mã vietqr|mua gói|nâng cấp gói)\b/iu,
 ];
 
 const VIETNAMESE_DIACRITIC_RE =
@@ -270,14 +275,64 @@ export function getHonestNoChargeFallback(locale: CopyLocale): string {
     : CHAT_COPY.honestFallbackVi;
 }
 
+export interface TurnPiiScrubResult {
+  sanitizedText: string;
+  detectedPiiTypes: DetectedPiiKind[];
+  redacted: boolean;
+}
+
+const EMAIL_PII_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const VN_PHONE_PII_RE =
+  /(?:\+84|0)(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
+const BANK_ACCT_CONTEXT_PII_RE =
+  /\b(?:stk|số\s+tài\s+khoản|tài\s+khoản|tk|acct|account)\s*(?:ngân\s+hàng\s*)?:?\s*\d{8,19}\b/gi;
+const CARD_16_PII_RE = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g;
+const CCCD_12_PII_RE =
+  /\b0\d{11}\b|\b(?:cccd|căn\s+cước|mst\s+cá\s+nhân)\s*:?\s*\d{12}\b/gi;
+const CMND_9_PII_RE = /\b(?:cmnd|chứng\s+minh)\s*:?\s*\d{9}\b/gi;
+const VAULT_INTERNAL_PATH_RE =
+  /\b(?:vault\/|artifacts\/|account_id|entity_id|document_id|taxpayer_key)\S*/gi;
+const LONG_UNFORMATTED_ID_RE = /\b\d{10}(?:-\d{3})?\b|\b\d{11,19}\b/g;
+
+/**
+ * Deterministic PII screen backed by `@nobitax/legal-core`'s `scrubOutboundQuery`.
+ * Runs BEFORE turn persistence and BEFORE model egress: redacts raw CCCD, CMND,
+ * bank account/card numbers, phone numbers, emails, and internal vault paths
+ * while keeping benign tax figures (e.g. `40 triệu`, `1,85 tỷ`, `1.850.000.000đ`) intact.
+ */
+export function scrubTurnPii(text: string): TurnPiiScrubResult {
+  const probe = scrubOutboundQuery(text);
+  const personalPiiTypes = probe.detectedPiiTypes.filter(
+    (kind) => kind !== "salary_or_money_amount",
+  );
+
+  let sanitized = text
+    .replace(EMAIL_PII_RE, "[EMAIL_MASKED]")
+    .replace(VAULT_INTERNAL_PATH_RE, "[VAULT_PATH_MASKED]")
+    .replace(BANK_ACCT_CONTEXT_PII_RE, "[BANK_ACCT_MASKED]")
+    .replace(CARD_16_PII_RE, "[CARD_MASKED]")
+    .replace(CCCD_12_PII_RE, "[CCCD_MASKED]")
+    .replace(CMND_9_PII_RE, "[CMND_MASKED]")
+    .replace(VN_PHONE_PII_RE, "[PHONE_MASKED]")
+    .replace(LONG_UNFORMATTED_ID_RE, "[TAX_OR_ACCT_MASKED]");
+
+  // If `scrubOutboundQuery` detected a 9-digit standalone CMND/ID not covered above, mask it too
+  // only when preceded by digits-only personal ID patterns (preserving normal tax amounts).
+  if (personalPiiTypes.includes("cmnd_9_digit") && sanitized === text) {
+    sanitized = sanitized.replace(/\b\d{9}\b/g, "[CMND_MASKED]");
+  }
+
+  return {
+    sanitizedText: sanitized,
+    detectedPiiTypes: personalPiiTypes,
+    redacted: sanitized !== text,
+  };
+}
+
 /**
  * Egress PII screen (I1.4-7 / F1.4-05): masks CCCD (12 digits), MST (10-13 digits),
- * bank account/card numbers (9-19 digits), and Vietnam phone numbers before model egress.
+ * bank account/card numbers, emails, and Vietnam phone numbers before model egress.
  */
 export function scrubEgressPii(text: string): string {
-  return text
-    .replace(/\b0\d{11}\b/g, "[CCCD_MASKED]")
-    .replace(/\b\d{10}(?:-\d{3})?\b/g, "[TAX_OR_ACCT_MASKED]")
-    .replace(/\b(?:\+?84|0)(?:3|5|7|8|9)\d{8}\b/g, "[PHONE_MASKED]")
-    .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, "[CARD_MASKED]");
+  return scrubTurnPii(text).sanitizedText;
 }

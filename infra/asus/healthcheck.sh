@@ -9,15 +9,17 @@ SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SO
 SSH_HOST="${ASUS_HOST:-anka-asus-ci}"
 RUN_LOCAL=false
 STRICT=false
+CHECK_WORKER=true
 
 usage() {
   cat <<'EOF'
-Usage: healthcheck.sh [--local] [--host <ssh-host>] [--strict]
+Usage: healthcheck.sh [--local] [--host <ssh-host>] [--strict] [--no-worker]
 
 Options:
   --local            Run directly on the current host (skip SSH dispatch).
   --host <ssh-host>  SSH host alias or user@host (default: anka-asus-ci).
-  --strict           Fail if web (:3100) or worker (:3101) is not running.
+  --strict           Fail if web (:3100/api/health) or worker (:3101/health) does not return HTTP 200.
+  --no-worker        Skip requiring worker (:3101/health) when worker was not started.
   -h, --help         Show this help message.
 EOF
 }
@@ -38,6 +40,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --strict)
       STRICT=true
+      shift
+      ;;
+    --no-worker)
+      CHECK_WORKER=false
       shift
       ;;
     -h|--help)
@@ -160,7 +166,11 @@ check_http_service() {
   if ss -tln 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
     local code
     code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${port}${health_path}" 2>/dev/null || echo '000')"
-    if [[ "$code" =~ ^[23] ]]; then
+    if [[ "$code" == "200" ]]; then
+      pass "${name} (:${port}) healthy (HTTP 200 on ${health_path})"
+    elif [[ "$STRICT" == true ]]; then
+      fail "${name} (:${port}) unhealthy in --strict mode (${health_path} returned HTTP ${code}, expected 200)"
+    elif [[ "$code" =~ ^[23] ]]; then
       pass "${name} (:${port}) healthy (HTTP ${code} on ${health_path})"
     else
       local root_code
@@ -183,7 +193,11 @@ check_http_service() {
 }
 
 check_http_service "Next.js web" "$APP_PORT" "/api/health" "${RUN_DIR}/web.pid"
-check_http_service "Python worker" "$WORKER_PORT" "/health" "${RUN_DIR}/worker.pid"
+if [[ "$CHECK_WORKER" == true ]]; then
+  check_http_service "Python worker" "$WORKER_PORT" "/health" "${RUN_DIR}/worker.pid"
+else
+  warn "Python worker (:${WORKER_PORT}) check skipped (--no-worker)"
+fi
 
 # 6. Host memory & disk summary
 echo "--- Host Resources ---"
