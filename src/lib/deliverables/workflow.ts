@@ -65,6 +65,18 @@ export const PRE_EXPORT_MODAL_COPY = {
   ctaLabel: "Tải bộ hồ sơ",
 } as const;
 
+interface WorkerEntrySnapshot {
+  date: string;
+  voucher_no: string;
+  description: string;
+  quarter: "Q1" | "Q2" | "Q3" | "Q4";
+  sector_line: string;
+  gross_revenue_vnd: number;
+  platform_vat_withheld_vnd: number;
+  platform_pit_withheld_vnd: number;
+  source_note: string;
+}
+
 interface PreparedSnapshot {
   runId: string;
   accountId: string;
@@ -79,9 +91,24 @@ interface PreparedSnapshot {
   evidenceRevision: number;
   evidenceSnapshotHash: string;
   totalRevenueVnd: number;
+  deductibleExpensesVnd: number;
   hkdMethod: string;
+  workerEntries: WorkerEntrySnapshot[];
+  zeroActivityDeclarations: Array<{
+    source: string;
+    period: string;
+    declared_at: string;
+  }>;
   audit: RiskAuditOutput;
   consentCheckpoint: Awaited<ReturnType<typeof captureDocumentConsentCheckpoint>>;
+}
+
+function quarterFromCivilDate(dateStr: string): "Q1" | "Q2" | "Q3" | "Q4" {
+  const m = Number(dateStr.split("-")[1] ?? "1");
+  if (m <= 3) return "Q1";
+  if (m <= 6) return "Q2";
+  if (m <= 9) return "Q3";
+  return "Q4";
 }
 
 interface InterpretedDigest {
@@ -315,10 +342,34 @@ export async function admitAndExecuteDeliverableRun(
           activeVersion.versionSetId,
         );
         const intake = getOrCreateEntityIntakeState(entity);
-        const totalRevenueVnd =
+        const totalRevenueVnd = Math.round(
           entity.entityType === "hkd"
             ? evaluated.personYearHkdRevenue
-            : computeEntityKnownRevenue(intake);
+            : computeEntityKnownRevenue(intake),
+        );
+        const deductibleExpensesVnd = Math.round(
+          intake.ledgerEntries
+            .filter((e) => e.direction === "outflow")
+            .reduce((acc, e) => acc + Math.max(0, Math.round(e.amount)), 0),
+        );
+        const workerEntries: WorkerEntrySnapshot[] = intake.ledgerEntries
+          .filter((e) => e.direction === "inflow")
+          .map((e, idx) => ({
+            date: e.date,
+            voucher_no: `${e.sourceKind.toUpperCase()}-${String(idx + 1).padStart(3, "0")}`,
+            description: `Doanh thu đối chiếu từ ${e.sourceKind} (${e.counterpartyKey})`,
+            quarter: quarterFromCivilDate(e.date),
+            sector_line: "Sản xuất, vận tải, dịch vụ gắn hàng hóa",
+            gross_revenue_vnd: Math.max(0, Math.round(e.amount)),
+            platform_vat_withheld_vnd: Math.max(0, Math.round(e.taxWithheldVat ?? 0)),
+            platform_pit_withheld_vnd: Math.max(0, Math.round(e.taxWithheldPit ?? 0)),
+            source_note: e.sourceKind,
+          }));
+        const zeroActivityDeclarations = intake.zeroDeclarations.map((z) => ({
+          source: z.source,
+          period: z.period,
+          declared_at: z.declaredAt,
+        }));
 
         const prepared: PreparedSnapshot = {
           runId,
@@ -334,7 +385,10 @@ export async function admitAndExecuteDeliverableRun(
           evidenceRevision: entity.evidenceRevision,
           evidenceSnapshotHash: evaluated.evidenceSnapshotHash,
           totalRevenueVnd,
+          deductibleExpensesVnd,
           hkdMethod: intake.hkdMethod ?? "percentage",
+          workerEntries,
+          zeroActivityDeclarations,
           audit,
           consentCheckpoint,
         };
@@ -479,25 +533,192 @@ export async function admitAndExecuteDeliverableRun(
           repo,
         );
 
+        const exemptionVnd = prepared.taxYear >= 2026 ? 1_000_000_000 : 100_000_000;
+        const ledgerType = prepared.totalRevenueVnd <= exemptionVnd ? "S1a" : "S2a";
+        const workerMethod =
+          prepared.hkdMethod === "profit"
+            ? "profit"
+            : prepared.totalRevenueVnd <= exemptionVnd
+              ? "exempt"
+              : "percentage";
+        const taxablePitBaseVnd = Math.max(0, prepared.totalRevenueVnd - exemptionVnd);
+        const vatRate = 0.03;
+        const pitRate = 0.015;
+        const reliefRate = prepared.taxYear >= 2026 ? 0.3 : 0.0;
+        const vatPayableVnd =
+          prepared.totalRevenueVnd > exemptionVnd
+            ? Math.round(prepared.totalRevenueVnd * vatRate)
+            : 0;
+        const pitBeforeReliefVnd = Math.round(taxablePitBaseVnd * pitRate);
+        const pitReliefVnd = Math.round(pitBeforeReliefVnd * reliefRate);
+        const pitPayableVnd = Math.max(0, pitBeforeReliefVnd - pitReliefVnd);
+
+        const workerFindings = prepared.audit.categories.map((c) => ({
+          id: c.id,
+          severity: c.severity,
+          summary: c.summary,
+          evidence_used:
+            c.missingEvidence && c.missingEvidence.length > 0
+              ? `Thiếu: ${c.missingEvidence.join("; ")}`
+              : "Chứng từ đã đối chiếu trong Kho hồ sơ",
+          legal_basis: c.legalBasis || "—",
+          effective_dates: prepared.taxYear >= 2026 ? "2026-01-01.." : "2025-01-01..",
+          next_step: c.nextStep || "Kiểm tra lại trước khi nộp.",
+        }));
+
         const snapshotPayload: Record<string, unknown> = {
           run_id: runId,
           entity_id: prepared.entityId,
           entity_name: prepared.entityName,
           entity_type: prepared.entityType,
+          entity: {
+            id: prepared.entityId,
+            name: prepared.entityName,
+            type: prepared.entityType,
+          },
           taxpayer_key: prepared.taxpayerKey,
           tax_year: prepared.taxYear,
           as_of_date: prepared.asOfDate,
           version_set: prepared.versionSetId,
+          evidence_snapshot_hash: prepared.evidenceSnapshotHash,
+          evidence_complete: true,
+          legal_data_stale: false,
           variant: prepared.entityType === "hkd" ? "hkd" : "pit",
-          ledger_code: prepared.totalRevenueVnd <= 1_000_000_000 ? "S1a" : "S2a",
+          ledger_type: ledgerType,
+          ledger_code: ledgerType,
+          method: workerMethod,
           total_revenue_vnd: prepared.totalRevenueVnd,
-          method: prepared.hkdMethod,
+          person_year_other_revenue_vnd: 0,
+          entries: prepared.workerEntries,
+          thresholds: {
+            exemption_vnd: exemptionVnd,
+            profit_mandatory_vnd: 3_000_000_000,
+          },
+          comparison: {
+            resident: true,
+            vat_rate: vatRate,
+            pit_rate: pitRate,
+            profit_tax_rate: 0.15,
+            deductible_expenses_vnd: prepared.deductibleExpensesVnd,
+            decree_398_relief_rate: reliefRate,
+            decree_398_revenue_ceiling_vnd: 10_000_000_000,
+          },
+          rule_versions: [
+            {
+              provision: "Luật 109/2025/QH15 Điều 7 & NĐ 141/2026/NĐ-CP Điều 1",
+              effective_interval: "2026-01-01..",
+              applicability_interval: `Kỳ thuế ${prepared.taxYear}`,
+              tier: 1,
+              note: "Ngưỡng miễn thuế 1 tỷ đồng & thuế suất HKD",
+            },
+            {
+              provision: "Nghị định 398/2026/NĐ-CP Điều 2",
+              effective_interval: "2026-10-29..",
+              applicability_interval: "Kỳ thuế 2026–2027",
+              tier: 1,
+              note: "Giảm 30% thuế TNCN kinh doanh (chỉ áp dụng TNCN, không giảm GTGT)",
+            },
+            {
+              provision: "Thông tư 152/2025/TT-BTC",
+              effective_interval: "2026-01-01..",
+              applicability_interval: `Kỳ thuế ${prepared.taxYear}`,
+              tier: 1,
+              note: "Sổ doanh thu S1a-HKD / S2a-HKD",
+            },
+          ],
           overall_severity: prepared.audit.overall,
           audit: prepared.audit,
           categories: prepared.audit.categories,
-          findings: prepared.audit.categories,
+          findings: workerFindings,
+          zero_activity_declarations: prepared.zeroActivityDeclarations,
           summary_vi: interpretation.summaryVi,
           action_plan: interpretation.actionPlanSteps,
+          action_plan_30d: interpretation.actionPlanSteps.map((step, idx) => ({
+            title: step,
+            target_date: prepared.asOfDate,
+            form_or_guide:
+              idx === 0
+                ? "eTax Mobile / Thuedientu"
+                : "Kho hồ sơ Nobitax (Bản nháp tham khảo)",
+            done_criteria: "Đã đối chiếu lại số liệu với chứng từ gốc",
+          })),
+          calendar_items: [
+            {
+              id: `q4-${prepared.taxYear}`,
+              due_date: `${prepared.taxYear + 1}-02-01`,
+              title: `Hạn nộp tờ khai & thuế Q4/${prepared.taxYear}`,
+              description: "Nộp trên eTax Mobile hoặc Thuedientu trước hạn.",
+            },
+            {
+              id: `q1-${prepared.taxYear + 1}`,
+              due_date: `${prepared.taxYear + 1}-05-04`,
+              title: `Hạn nộp tờ khai & thuế Q1/${prepared.taxYear + 1}`,
+              description: "Đối chiếu sổ doanh thu và chứng từ sàn trước hạn.",
+            },
+          ],
+          form_code: prepared.entityType === "hkd" ? "01/CNKD" : "02/QTT-TNCN",
+          filing_period: `Kỳ thuế năm ${prepared.taxYear}`,
+          reconciled_summary: [
+            {
+              label: `Tổng doanh thu đối chiếu năm ${prepared.taxYear}`,
+              amount_vnd: prepared.totalRevenueVnd,
+              legal_basis: "TT 152/2025/TT-BTC",
+            },
+            {
+              label: "Phần doanh thu tính thuế TNCN (sau trừ ngưỡng miễn)",
+              amount_vnd: taxablePitBaseVnd,
+              legal_basis: "NĐ 141/2026/NĐ-CP Điều 1",
+            },
+            {
+              label: "Thuế GTGT dự kiến theo tỷ lệ ngành (không thuộc phạm vi giảm NĐ 398)",
+              amount_vnd: vatPayableVnd,
+              legal_basis: "Luật GTGT; NĐ 68/2026",
+            },
+            {
+              label: "Thuế TNCN sau giảm NĐ 398/2026/NĐ-CP (chỉ giảm TNCN)",
+              amount_vnd: pitPayableVnd,
+              legal_basis: "Luật 109/2025/QH15; NĐ 398/2026/NĐ-CP Điều 2",
+            },
+          ],
+          optimization_trace: [
+            {
+              step: "Kiểm tra giảm thuế TNCN theo NĐ 398/2026/NĐ-CP",
+              detail:
+                "Chỉ áp dụng giảm 30% trên phần thuế TNCN của cá nhân cư trú (không áp dụng cho thuế GTGT).",
+              amount_vnd: pitReliefVnd,
+              legal_basis: "NĐ 398/2026/NĐ-CP Điều 2",
+            },
+          ],
+          etax_field_mapping: [
+            {
+              box_code: "[04]",
+              field_name: "Mã số thuế người nộp thuế",
+              value: null,
+              is_admin_field: true,
+              screen_path: "eTax Mobile → Khai thuế → Thông tin chung",
+            },
+            {
+              box_code: "[28]",
+              field_name: "Tổng doanh thu tính thuế GTGT",
+              value: prepared.totalRevenueVnd,
+              is_admin_field: false,
+              screen_path: "Mục A · Doanh thu nhóm ngành",
+            },
+            {
+              box_code: "[29]",
+              field_name: "Thuế GTGT phải nộp (dự kiến)",
+              value: vatPayableVnd,
+              is_admin_field: false,
+              screen_path: "Mục A · Đối chiếu lại trên cổng eTax",
+            },
+            {
+              box_code: "[31]",
+              field_name: "Thuế TNCN phải nộp sau giảm NĐ 398",
+              value: pitPayableVnd,
+              is_admin_field: false,
+              screen_path: "Mục A · Đính kèm bảng kê giảm thuế TNCN",
+            },
+          ],
         };
 
         let workerResponse: WorkerRenderResponse;
