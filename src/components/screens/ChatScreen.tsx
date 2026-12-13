@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
-import { ChatPlusMenu } from "../ChatPlusMenu";
+import { ChatPlusMenu, type ChatPlusAction } from "../ChatPlusMenu";
 import { GlassesMark } from "../GlassesMark";
 import { Icon } from "../Icon";
+import { MstLookupSheet } from "../MstLookupSheet";
 import { ReplyText } from "../ReplyText";
 import { useShell } from "../ShellContext";
 import { ApiError, sendChat, type ChatCitation } from "../client/api";
 import { readQueryParam } from "../client/hooks";
-import { DRAFT_UI, fill, type PlusMenuAction } from "../copy/ui-copy";
+import { DRAFT_UI, LOCKED_CATALOG, fill } from "../copy/ui-copy";
 import { newRequestKey } from "../format";
 
 type Refusal = "starter_exhausted" | "consent_required" | "no_active_entity" | "other";
@@ -53,6 +54,7 @@ export function ChatScreen() {
   const [starterRemaining, setStarterRemaining] = useState<number | null>(null);
   const [citation, setCitation] = useState<ChatCitation | null>(null);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
+  const [mstOpen, setMstOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(200);
   const dockRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -205,16 +207,14 @@ export function ChatScreen() {
     [items, pending, runTurn],
   );
 
-  const onPlus = (action: PlusMenuAction) => {
+  const onPlus = (action: ChatPlusAction) => {
     if (action === "upload") router.push("/tai-lieu");
+    else if (action === "offers") router.push("/goi-ho-so");
     else if (action === "switch") {
       window.scrollTo({ top: 0, behavior: "smooth" });
       setEntityMenuOpen(true);
     } else if (action === "risk") send(RISK_STARTER.text);
-    else if (action === "mst") {
-      setDraft(DRAFT_UI.mstPrefill);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    else if (action === "mst") setMstOpen(true);
   };
 
   const hasUserTurns = items.some((it) => it.role === "user");
@@ -370,7 +370,7 @@ export function ChatScreen() {
               send(draft);
             }}
           >
-            <ChatPlusMenu onAction={onPlus} disabled={pending} />
+            <ChatPlusMenu onAction={onPlus} disabled={pending} showOffers={!commerceFree} />
             <div className="nx-cmp">
               <label htmlFor="nx-composer" className="sr-only-x">
                 {CHAT_COPY.composerPlaceholder}
@@ -413,6 +413,7 @@ export function ChatScreen() {
       </div>
 
       <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
+      <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
     </>
   );
 }
@@ -432,9 +433,22 @@ function RefusalCard({
         <div className="nx-eyebrow">{CHAT_COPY.starterAllowanceLabel}</div>
         <div className="t">{commerceFree ? CHAT_COPY.commerceFreeReaderCard : CHAT_COPY.outOfStarterHeading}</div>
         {!commerceFree ? (
-          <Link href="/chinh-sach/chinh-sach-ve-gia" className="nx-btn nx-btn-p block sm mt-3">
-            {DRAFT_UI.pricingLink}
-          </Link>
+          <>
+            <div className="mt-2 flex items-baseline justify-between gap-3">
+              <b style={{ fontSize: 15 }}>{LOCKED_CATALOG.packs[0].name}</b>
+              <b className="tabular-nums" style={{ fontSize: 17 }}>
+                {LOCKED_CATALOG.packs[0].price}
+              </b>
+            </div>
+            <div className="s">{LOCKED_CATALOG.packs[0].sub}</div>
+            <Link href="/goi-ho-so#goi-tin-nhan" className="nx-btn nx-btn-p block sm mt-3">
+              <Icon name="coins" size="sm" />
+              {DRAFT_UI.offersTitle}
+            </Link>
+            <Link href="/chinh-sach/chinh-sach-ve-gia" className="nx-btn nx-btn-q block sm mt-1">
+              {DRAFT_UI.pricingLink}
+            </Link>
+          </>
         ) : null}
       </div>
     );

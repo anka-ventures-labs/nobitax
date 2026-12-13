@@ -1,5 +1,5 @@
 /**
- * Thin typed client for the Phase 1 routes under `src/app/api/**`.
+ * Thin typed client for the Phase 1–4 routes under `src/app/api/**`.
  * Every call is same-origin and relies on the HttpOnly session cookie.
  */
 import type {
@@ -11,6 +11,25 @@ import type {
   VaultDocumentRecord,
 } from "@/lib/db/types";
 import type { CopyLocale } from "@/lib/copy/nobi-copy";
+import type {
+  BlurryFieldItem,
+  CompletenessCell,
+  EvidenceBlocker,
+  RetrievalGuide,
+  RiskAuditOutput,
+  RiskFinding,
+  RiskSnapshotOutput,
+  SnapshotFinding,
+  ZeroActivityDeclaration,
+} from "@nobitax/tax-engine";
+import type {
+  PublicBusinessLookupResult,
+  SanitizedPublicBusinessRecord,
+} from "@nobitax/legal-core";
+import type { CatalogItemView, CatalogResponseView } from "@/lib/commerce/service";
+import type { AccountPaidBalance } from "@/lib/commerce/ledger";
+import type { EntitlementRecord, PurchaseRecord } from "@/lib/commerce/store";
+import type { DeliverableRunRecord, StoredArtifactFile } from "@/lib/deliverables/store";
 
 export type TaxEntity = TaxEntityRecord;
 
@@ -180,6 +199,52 @@ export interface ChatCitation {
   title?: string;
   excerpt?: string;
   url?: string;
+  /** Structured provenance from the after-writer legal gate (absent for regex-detected chips). */
+  verified?: boolean;
+  onDate?: string;
+  dataAsOf?: string | null;
+  documentState?: string;
+  articleState?: string;
+  staleData?: boolean;
+  successors?: readonly string[];
+}
+
+/** Wire shape of `RenderedCitation` from `@nobitax/legal-core` (after-writer gate). */
+export interface RenderedCitationWire {
+  citationId: string;
+  officialText: string;
+  verdict: {
+    officialRef: string | null;
+    article: string | null;
+    clause: string | null;
+    point: string | null;
+    onDate: string;
+    documentState: string;
+    articleState: string;
+    verified: boolean;
+    dataAsOf: string | null;
+    staleData: boolean;
+    successors: readonly string[];
+    officialUrl: string | null;
+    reason: string;
+  };
+}
+
+export function normalizeCitation(raw: RenderedCitationWire | ChatCitation): ChatCitation {
+  if ("label" in raw) return raw;
+  const v = raw.verdict;
+  return {
+    label: raw.officialText,
+    title: v?.officialRef ?? raw.officialText,
+    url: v?.officialUrl ?? undefined,
+    verified: v?.verified,
+    onDate: v?.onDate,
+    dataAsOf: v?.dataAsOf,
+    documentState: v?.documentState,
+    articleState: v?.articleState,
+    staleData: v?.staleData,
+    successors: v?.successors,
+  };
 }
 
 export interface ChatSuccess {
@@ -193,13 +258,20 @@ export interface ChatSuccess {
   replayed: boolean;
   statusPills: string[];
   starterRemaining: number;
+  paidRemaining?: number;
   scopeKey: string;
-  /** Optional structured citations — rendered when the turn executor starts returning them. */
+  /** Structured citations, normalized from the executor's `RenderedCitation[]`. */
   citations?: ChatCitation[];
 }
 
-export const sendChat = (input: { message: string; requestKey: string; locale?: CopyLocale }) =>
-  request<ChatSuccess>("POST", "/api/chat", input);
+export const sendChat = async (input: { message: string; requestKey: string; locale?: CopyLocale }) => {
+  const res = await request<Omit<ChatSuccess, "citations"> & { citations?: (RenderedCitationWire | ChatCitation)[] }>(
+    "POST",
+    "/api/chat",
+    input,
+  );
+  return { ...res, citations: (res.citations ?? []).map(normalizeCitation) } satisfies ChatSuccess;
+};
 
 /* ── vault ── */
 export interface UploadSlot {
@@ -296,3 +368,328 @@ export const switchAtumAccount = () =>
   request<{ ok: true; nextAction: string }>("POST", "/api/atum/link/switch-account", {});
 export const cancelAtumLink = (claimToken: string) =>
   request<{ ok: boolean }>("POST", "/api/atum/link/cancel", { claimToken });
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * Phase 3–4 live flows (B3.2 + B4.3): risk, checklist, public lookup,
+ * commerce/PayOS and durable deliverables. Response shapes mirror the route
+ * handlers under `src/app/api/**` — server-owned types are imported type-only so
+ * nothing server-side is bundled into the client.
+ * ══════════════════════════════════════════════════════════════════════════ */
+export type {
+  BlurryFieldItem,
+  CompletenessCell,
+  EvidenceBlocker,
+  RetrievalGuide,
+  RiskAuditOutput,
+  RiskFinding,
+  RiskSnapshotOutput,
+  SnapshotFinding,
+  ZeroActivityDeclaration,
+  PublicBusinessLookupResult,
+  SanitizedPublicBusinessRecord,
+  CatalogItemView,
+  AccountPaidBalance,
+  EntitlementRecord,
+  PurchaseRecord,
+  DeliverableRunRecord,
+  StoredArtifactFile,
+};
+
+function withEntity(url: string, entityId?: string): string {
+  return entityId ? `${url}?entityId=${encodeURIComponent(entityId)}` : url;
+}
+
+/* ── risk ── */
+export interface RiskSnapshotAnswers {
+  businessRevenueYtdAllActivities?: number;
+  crossedThresholdOn?: string;
+  einvoiceRegistered?: boolean;
+  lastReturnDueDate?: string;
+  lastReturnFiledDate?: string;
+  lastReturnTaxDue?: number;
+  incomeSourcesCount?: number;
+  casualMonthlyAvg?: number;
+  claimsMedicalOrEducation?: boolean;
+}
+
+interface RiskEntityHeader {
+  ok: true;
+  entityId: string;
+  entityName: string;
+  entityType: EntityType;
+  taxYear: number;
+}
+
+export interface RiskSnapshotResponse extends RiskEntityHeader {
+  free: true;
+  messagesDebited: 0;
+  statusPill: string;
+  snapshot: RiskSnapshotOutput;
+  commerceFree: boolean;
+}
+
+export const getRiskSnapshot = (entityId?: string) =>
+  request<RiskEntityHeader & { snapshot: RiskSnapshotOutput | null; commerceFree: boolean }>(
+    "GET",
+    withEntity("/api/risk/snapshot", entityId),
+  );
+
+export const postRiskSnapshot = (answers: RiskSnapshotAnswers, entityId?: string) =>
+  request<RiskSnapshotResponse>("POST", "/api/risk/snapshot", { answers, entityId });
+
+export type RiskAuditResponse =
+  | (RiskEntityHeader & { hasAudit: false; evidenceRevision: number; audit: null })
+  | (RiskEntityHeader & {
+      hasAudit: true;
+      runId: string;
+      evidenceRevision: number;
+      currentEvidenceRevision: number;
+      evidenceChangedSince: boolean;
+      evidenceSnapshotHash: string;
+      createdAt: string;
+      audit: RiskAuditOutput;
+    });
+
+export const getRiskAudit = (entityId?: string) =>
+  request<RiskAuditResponse>("GET", withEntity("/api/risk/audit", entityId));
+
+/* ── evidence checklist ── */
+export interface ChecklistView extends RiskEntityHeader {
+  evidenceRevision: number;
+  evidenceSnapshotHash: string;
+  complete: boolean;
+  doneCount: number;
+  totalCount: number;
+  checklistTitle: string;
+  cells: CompletenessCell[];
+  blockers: EvidenceBlocker[];
+  detectedUnmatchedSources: {
+    source: string;
+    count: number;
+    totalAmount: number;
+    offerHrTemplate: boolean;
+    guideId?: string;
+  }[];
+  missingSummaryList: string[];
+  blurryFields: BlurryFieldItem[];
+  zeroDeclarations: ZeroActivityDeclaration[];
+  hkdMethod: string | null;
+  freelancerClassification: string | null;
+  guides: RetrievalGuide[];
+  hrRequestTemplate: string;
+}
+
+export const getChecklist = (entityId?: string) =>
+  request<ChecklistView>("GET", withEntity("/api/checklist", entityId));
+
+export type ParseSourceKind =
+  | "bank_statement"
+  | "misa_sales"
+  | "shopee_settlement"
+  | "tiktok_settlement"
+  | "einvoice_xml"
+  | "withholding_certificate"
+  | "ocr_photo";
+
+export interface ChecklistActionResult {
+  ok: true;
+  action: string;
+  evidenceRevision: number;
+  complete: boolean;
+  doneCount: number;
+  totalCount: number;
+  cells?: CompletenessCell[];
+  blockers?: EvidenceBlocker[];
+}
+
+export interface ParseUploadedDocResult extends ChecklistActionResult {
+  documentId: string;
+  evidenceSnapshotHash: string;
+  invalidatedZeroDeclarations: ZeroActivityDeclaration[];
+  parseDetails: Record<string, unknown>;
+}
+
+export const parseUploadedDoc = (input: {
+  entityId?: string;
+  documentId?: string;
+  sourceKind: ParseSourceKind;
+  periods?: string[];
+  payerKey?: string;
+  csvText?: string;
+  xmlText?: string;
+  rawOcrText?: string;
+}) =>
+  request<ParseUploadedDocResult>("POST", "/api/checklist", {
+    action: "parse_uploaded_doc",
+    ...input,
+  });
+
+export const confirmBlurryField = (input: {
+  entityId: string;
+  expectedEvidenceRevision: number;
+  fieldId: string;
+  confirmedValue: number;
+}) =>
+  request<ChecklistActionResult>("POST", "/api/checklist", {
+    action: "confirm_blurry_field",
+    ...input,
+  });
+
+export const markZeroActivity = (input: {
+  entityId: string;
+  expectedEvidenceRevision: number;
+  source: string;
+  period: string;
+}) =>
+  request<ChecklistActionResult>("POST", "/api/checklist", {
+    action: "mark_zero_activity",
+    ...input,
+  });
+
+/** Records a user-confirmed public-lookup fact (e.g. the supplier MST) on the entity. */
+export const recordDeclaredFact = (input: {
+  entityId?: string;
+  fact: string;
+  value: string;
+  source: "user_declared" | "public_lookup";
+}) =>
+  request<ChecklistActionResult>("POST", "/api/checklist", {
+    action: "set_classification",
+    entityId: input.entityId,
+    declaredFact: { fact: input.fact, value: input.value, source: input.source },
+  });
+
+/* ── public business / MST lookup ── */
+export interface BusinessLookupResponse {
+  ok: true;
+  statusPill: string;
+  featureEnabled: boolean;
+  lockedCopy: {
+    cardTitle: string;
+    fields: { legalName: string; taxCode: string; operatingStatus: string; managingTaxAuthority: string };
+    statusLabels: Record<"active" | "inactive" | "abandoned_address", string>;
+    inactiveWarning: string;
+    abandonedAddressWarning: string;
+    confirmButton: string;
+    rejectButton: string;
+  };
+  result: PublicBusinessLookupResult;
+}
+
+export const lookupBusiness = (query: string) =>
+  request<BusinessLookupResponse>("POST", "/api/lookup/business", { action: "lookup_mst", query });
+
+/* ── commerce ── */
+export type ProductSku =
+  | "risk_audit"
+  | "filing_pack"
+  | "tax_rescue"
+  | "msg_pack_unlock_mini"
+  | "msg_pack_s"
+  | "monthly_pass";
+
+export type CatalogView = { ok: true } & CatalogResponseView;
+
+export const getCatalog = (entityId?: string) =>
+  request<CatalogView>("GET", withEntity("/api/commerce/catalog", entityId));
+
+export interface CheckoutResponse {
+  ok: true;
+  replayed: boolean;
+  purchase: PurchaseRecord;
+  /** True only when the server runs with `NOBITAX_DEV_PAYOS_MOCK=1`. */
+  devMockEnabled: boolean;
+}
+
+export const createCheckout = (input: { sku: ProductSku; entityId?: string; idempotencyKey?: string }) =>
+  request<CheckoutResponse>("POST", "/api/commerce/checkout", input);
+
+export interface PaymentConfirmation {
+  ok: true;
+  purchase: PurchaseRecord;
+  entitlement: EntitlementRecord | null;
+  bonusMessagesGranted: number;
+  paidBalance: AccountPaidBalance;
+  deliverableRunId: string | null;
+  heldForEvidence: boolean;
+  replayed: boolean;
+}
+
+export const devConfirmPayment = (purchaseId: string) =>
+  request<PaymentConfirmation>("POST", "/api/commerce/dev-confirm", { purchaseId });
+
+/* ── deliverables ── */
+export const listDeliverables = (entityId?: string) =>
+  request<{ ok: true; runs: DeliverableRunRecord[]; entitlements: EntitlementRecord[] }>(
+    "GET",
+    withEntity("/api/deliverables", entityId),
+  );
+
+export interface DeliverableDetail {
+  ok: true;
+  run: DeliverableRunRecord;
+  evidenceChangedSince: boolean;
+  stageLabels: Record<"prepare" | "interpret" | "render" | "publish", string>;
+  preExportModal: { title: string; checkboxLabel: string; ctaLabel: string };
+}
+
+export const getDeliverable = (id: string) =>
+  request<DeliverableDetail>("GET", `/api/deliverables/${encodeURIComponent(id)}`);
+
+export const resumeHeldDeliverable = (purchaseId: string) =>
+  request<{ ok: true; entitlement: EntitlementRecord; deliverableRunId: string | null }>(
+    "POST",
+    "/api/deliverables",
+    { action: "resume_held", purchaseId },
+  );
+
+/**
+ * POST the pre-export confirmation and receive the artifact bytes. The server refuses with
+ * `422 pre_export_confirmation_required` unless `confirmedDraftDisclaimer === true`.
+ */
+export async function downloadDeliverableArtifact(
+  id: string,
+  input: { filename: string; kind?: string; confirmedDraftDisclaimer: boolean },
+): Promise<{ blob: Blob; filename: string; receiptId: string | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/deliverables/${encodeURIComponent(id)}/download`, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch (error) {
+    throw new ApiError(0, "network_error", error instanceof Error ? error.message : "Network error");
+  }
+  if (!response.ok) {
+    let json: Record<string, unknown> = {};
+    try {
+      json = (await response.json()) as Record<string, unknown>;
+    } catch {
+      json = {};
+    }
+    const code = typeof json.error === "string" ? json.error : `http_${response.status}`;
+    throw new ApiError(response.status, code, typeof json.message === "string" ? json.message : code, json);
+  }
+  const blob = await response.blob();
+  return {
+    blob,
+    filename: input.filename,
+    receiptId: response.headers.get("X-Nobitax-PreExport-Receipt"),
+  };
+}
+
+/** Save a Blob through a temporary object URL (no third-party download helpers). */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

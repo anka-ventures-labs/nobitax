@@ -235,6 +235,70 @@ export const LOCKED_CATALOG = {
   reassurance: "Tự động mở hồ sơ ngay sau khi chuyển khoản · Không cần gửi ảnh chụp biên lai.",
 } as const;
 
+/** Copy pack §4–5 — Case Evidence Checklist title + zero-activity button. */
+export const LOCKED_CHECKLIST = {
+  title: "Hồ sơ của bạn — Đã đủ {done}/{total} hạng mục",
+  zeroActivityButton: "Xác nhận kỳ này không phát sinh giao dịch",
+} as const;
+
+/**
+ * Copy pack §4 — Public MST confirmation card. `/api/lookup/business` returns the same locked
+ * strings as `lockedCopy`; this mirror is the fallback when the API has not answered yet.
+ */
+export const LOCKED_MST = {
+  cardTitle: "Nobi tìm thấy thông tin công khai — bạn xác nhận đúng đơn vị này không?",
+  fields: {
+    legalName: "Tên pháp lý",
+    taxCode: "Mã số thuế (MST)",
+    operatingStatus: "Tình trạng hoạt động",
+    managingTaxAuthority: "Cơ quan thuế quản lý",
+  },
+  statusLabels: { active: "Đang hoạt động", inactive: "Ngừng hoạt động", abandoned_address: "Bỏ địa chỉ" },
+  inactiveWarning:
+    "Lưu ý: Đơn vị này đang ở trạng thái Ngừng hoạt động trên dữ liệu công khai. Bạn kiểm tra lại trước khi hạch toán hóa đơn nhé.",
+  abandonedAddressWarning:
+    "Cảnh báo rủi ro hóa đơn: Đơn vị này ghi nhận trạng thái Không hoạt động tại địa chỉ đã đăng ký (bỏ địa chỉ). Hóa đơn từ nhà cung cấp này có nguy cơ bị loại chi phí khi kiểm tra thuế — bạn nên đối chiếu lại trên tracuunnt.gdt.gov.vn.",
+  confirmButton: "Đúng đơn vị này",
+  rejectButton: "Không phải, để mình nhập MST",
+} as const;
+
+/** Copy pack §7 — anchor CTAs (`{price}` is filled from the server-resolved price). */
+export const LOCKED_ANCHOR_CTA: Record<"risk_audit" | "filing_pack" | "tax_rescue", string> = {
+  risk_audit: "Kiểm tra rủi ro ngay · {price}",
+  filing_pack: "Tạo bộ hồ sơ ngay · {price}",
+  tax_rescue: "Lập hồ sơ gỡ rối · {price}",
+};
+
+/** Copy pack §7 — PayOS QR payment sheet. */
+export const LOCKED_PAYOS = {
+  title: "Quét mã VietQR để kích hoạt ngay",
+  waiting: "Đang chờ xác nhận thanh toán tự động (thường dưới 10 giây)...",
+  paid: "Đã nhận thanh toán! Đang chuyển bạn sang hồ sơ của mình...",
+  expired: "Mã QR này đã hết hạn sau 15 phút. Bạn tạo mã mới nhé — không bị trừ tiền hai lần.",
+  reassurance: "Tự động mở hồ sơ ngay sau khi chuyển khoản · Không cần gửi ảnh chụp biên lai.",
+} as const;
+
+/** Copy pack §7 — durable deliverable stages, banners, pre-export modal and watermark. */
+export const LOCKED_DELIVERABLE = {
+  stages: {
+    prepare: "1/4 · Đang kiểm tra và chuẩn hóa chứng từ",
+    interpret: "2/4 · Đang đối chiếu luật thuế & tính toán chi tiết",
+    render: "3/4 · Đang tạo báo cáo, bảng Excel và lịch thuế",
+    publish: "4/4 · Đang hoàn tất và lưu vào Kho hồ sơ",
+  },
+  ready: "Bộ hồ sơ của bạn đã sẵn sàng! Kiểm tra nhanh tóm tắt bên dưới hoặc tải toàn bộ file về máy.",
+  retrying:
+    "Nobi đang tự động chạy lại một bước xử lý để kiểm tra đầy đủ số liệu — bạn không cần thao tác lại và không bị tính thêm phí.",
+  postPaymentHold:
+    "Phát hiện chứng từ vừa thay đổi hoặc chưa đọc được ở mục {MissingList}. Lượt tạo hồ sơ bạn đã thanh toán vẫn được giữ nguyên (chưa tính hoàn tất) cho đến khi bạn bổ sung hoặc xác nhận lại.",
+  modalTitle: "Xác nhận trước khi tải bản nháp",
+  modalBody:
+    "Tài liệu này là bản nháp do Nobitax tổng hợp từ dữ liệu bạn cung cấp (cập nhật luật đến {asOfDate}). Vui lòng tự kiểm tra lại số liệu và thông tin cá nhân trước khi nộp trên eTax Mobile / HTKK.",
+  modalCheckbox: "Tôi đã hiểu đây là bản nháp tham khảo và sẽ tự kiểm tra trước khi nộp.",
+  modalCta: "Tải bộ hồ sơ",
+  watermark: "BẢN NHÁP THAM KHẢO — NOBITAX (Cập nhật luật đến {asOfDate} · Kiểm tra lại trước khi nộp)",
+} as const;
+
 /** Short entity-type badges used in the Active Entity Pill (mockup M03 `TYPES.b`). */
 export const ENTITY_TYPE_BADGE: Record<EntityType, string> = {
   salaried: "Làm công ăn lương",
@@ -287,6 +351,12 @@ export const DRAFT_UI = {
   reconsentCta: "Xem & xác nhận bản cập nhật",
   pricingLink: "Xem bảng giá",
   articleVerify: "Đối chiếu văn bản gốc",
+  articleVerified: "Đã xác thực hiệu lực",
+  articleUnverified: "Chưa xác thực đầy đủ",
+  articleStale: "Dữ liệu hiệu lực có thể chưa mới nhất",
+  articleOnDate: "Hiệu lực xét tại ngày {date}",
+  articleDataAsOf: "Cơ sở dữ liệu cập nhật đến {date}",
+  articleSuccessors: "Văn bản thay thế / sửa đổi: {list}",
   articleOpenVbpl: "Mở văn bản gốc trên vbpl.vn",
   articleBody:
     "Nobi trích dẫn văn bản này trong câu trả lời. Bạn mở văn bản gốc để đối chiếu đúng Điều/Khoản và ngày hiệu lực trước khi áp dụng.",
@@ -344,6 +414,151 @@ export const DRAFT_UI = {
   policyUpdated: "Phiên bản {version}",
   policyOperator: "Đơn vị vận hành: CTY ANKA",
   policyIndexTitle: "Chính sách của Nobitax",
+  // ── B3.2 / B4.3 live flows (non-legal microcopy, not yet locked) ──
+  offersNav: "Gói hồ sơ & tin nhắn",
+  offersNavDesc: "Báo cáo rủi ro, bộ hồ sơ khai thuế & gói hỏi Nobi",
+  offersTitle: "Gói hồ sơ & tin nhắn",
+  offersAnchorsTitle: "Báo cáo & bộ hồ sơ",
+  offersPacksTitle: "Gói tin nhắn hỏi Nobi",
+  offersBalance: "Lượt hỏi đã mua còn lại: {n}",
+  offersPassUntil: "Gói 30 ngày còn hiệu lực đến {date}",
+  offersRecommended: "Nên bắt đầu",
+  offersPreview: "Xem trước — mở bán ở giai đoạn 2",
+  offersNotCharged: "Chưa thu phí ở bước này · Tải chứng từ và hướng dẫn lấy file luôn miễn phí.",
+  offersUploadMissing: "Tải chứng từ còn thiếu",
+  offersBuy: "Chọn gói · {price}",
+  offersMissing: "Còn thiếu: {list}",
+  offersIneligible: "Chưa áp dụng cho hồ sơ này",
+  payAmount: "Số tiền",
+  payNote: "Nội dung chuyển khoản",
+  payOrder: "Mã đơn",
+  payExpiresIn: "Mã hết hạn sau",
+  payNewQr: "Tạo mã mới",
+  payCopyAmount: "Chép số tiền",
+  payCopyNote: "Chép nội dung",
+  payQrAlt: "Mã VietQR thanh toán đơn {order}",
+  payDevConfirm: "Xác nhận thanh toán thử (Dev)",
+  payDevNote: "Chế độ thử nghiệm: không có giao dịch thật nào được tạo.",
+  payCreating: "Đang tạo mã thanh toán...",
+  payBalanceAdded: "Đã cộng {n} lượt hỏi vào tài khoản của bạn.",
+  payHeld: "Thanh toán đã ghi nhận — hồ sơ đang chờ bạn bổ sung chứng từ.",
+  payOpenChat: "Tiếp tục hỏi Nobi",
+  checklistLoading: "Đang kiểm tra độ đầy đủ chứng từ...",
+  checklistParsing: "Đang đọc & đối soát chứng từ...",
+  checklistParsed: "Đã đối soát vào danh mục hồ sơ",
+  checklistComplete: "Đủ dữ liệu rồi — bước tạo báo cáo đã mở.",
+  checklistToOffers: "Xem gói hồ sơ & thanh toán",
+  checklistBlockers: "Cần xử lý trước khi tổng hợp",
+  checklistMissing: "Còn thiếu",
+  checklistBlurryTitle: "Số liệu cần bạn xác nhận [?]",
+  checklistBlurryHint: "Chọn đúng con số trên chứng từ gốc của bạn, hoặc nhập lại.",
+  checklistBlurryOther: "Số khác (VND)",
+  checklistBlurryConfirm: "Xác nhận số này",
+  checklistBlurryDone: "Đã xác nhận: {value}",
+  checklistZeroPropose: "Bạn xác nhận {source} kỳ {period} không phát sinh giao dịch nào? Mục này sẽ được ghi là bạn tự khai và hiện trong mọi báo cáo.",
+  checklistGuide: "Hướng dẫn lấy file",
+  checklistStale: "Danh mục vừa thay đổi — Nobi đã làm mới lại.",
+  checklistZeroDone: "Đã ghi nhận kỳ không phát sinh",
+  uploadKindLabel: "Loại chứng từ",
+  uploadKindAuto: "{kind} (tự nhận theo file)",
+  uploadPeriodLabel: "Kỳ của chứng từ",
+  uploadPeriodHint: "File CSV/XML tự nhận kỳ. Với PDF/Excel/ảnh, chọn quý mà chứng từ bao phủ.",
+  uploadPayerLabel: "Đơn vị chi trả (cho chứng từ khấu trừ)",
+  sourceKinds: {
+    bank_statement: "Sao kê ngân hàng",
+    misa_sales: "Báo cáo bán hàng MISA",
+    shopee_settlement: "Báo cáo thu nhập Shopee",
+    tiktok_settlement: "Báo cáo TikTok Shop",
+    einvoice_xml: "Hóa đơn điện tử XML",
+    withholding_certificate: "Chứng từ khấu trừ TNCN",
+    ocr_photo: "Ảnh chụp chứng từ",
+  } as Record<string, string>,
+  snapshotTitle: "Rà nhanh 4 rủi ro chính",
+  snapshotSub: "Miễn phí · không trừ lượt hỏi · dựa trên thông tin bạn tự khai",
+  snapshotHkd: "Hộ kinh doanh",
+  snapshotPit: "Thuế TNCN",
+  snapshotFiling: "Tờ khai gần nhất",
+  snapshotRevenue: "Doanh thu từ đầu năm (VND, mọi hoạt động)",
+  snapshotCrossed: "Ngày vượt ngưỡng 1 tỷ (nếu có)",
+  snapshotEinvoice: "Đã đăng ký hóa đơn điện tử?",
+  snapshotDue: "Hạn nộp tờ khai gần nhất",
+  snapshotFiled: "Ngày đã nộp (để trống nếu chưa nộp)",
+  snapshotTaxDue: "Số thuế phải nộp của kỳ đó (VND)",
+  snapshotSources: "Số nơi trả thu nhập trong năm",
+  snapshotCasual: "Thu nhập vãng lai bình quân/tháng (VND)",
+  snapshotDeductions: "Có khai giảm trừ y tế/giáo dục?",
+  yes: "Có",
+  no: "Chưa",
+  unknown: "Không rõ",
+  snapshotRun: "Rà nhanh miễn phí",
+  snapshotRunning: "Đang kiểm tra nhanh...",
+  snapshotResult: "Kết quả rà nhanh",
+  snapshotRerun: "Sửa thông tin & rà lại",
+  auditTitle: "Bảng 14 hạng mục",
+  auditRun: "Lần rà soát {id} · {date}",
+  auditEvidenceChanged: "Chứng từ đã thay đổi sau lần rà soát này — kết quả có thể chưa phản ánh dữ liệu mới.",
+  auditNoRun: "Chưa có lần rà soát toàn diện cho hồ sơ này.",
+  auditLegalBasis: "Căn cứ pháp lý",
+  auditNextStep: "Bước tiếp theo",
+  auditMissing: "Chứng từ còn thiếu",
+  auditDetails: "Xem căn cứ & bước xử lý",
+  penaltyTitle: "Khung phạt & tiền chậm nộp (ước tính)",
+  penaltyRate: "Tiền chậm nộp",
+  penaltyRateValue: "0,03%/ngày trên số thuế chậm nộp",
+  penaltyFields: {
+    "penalty.days_late": "Số ngày trễ hạn",
+    "penalty.daily_interest_rate": "Tỷ lệ tiền chậm nộp",
+    "penalty.late_payment_interest": "Tiền chậm nộp ước tính",
+    "penalty.late_filing_band": "Khung phạt nộp chậm tờ khai",
+  } as Record<string, string>,
+  auditBuy: "Xem gói Kiểm Tra Rủi Ro Toàn Diện",
+  mstTitle: "Tra cứu MST công khai",
+  mstQueryLabel: "Tên doanh nghiệp / hộ kinh doanh hoặc MST doanh nghiệp 10 số",
+  mstQueryPlaceholder: "vd: Công ty TNHH Cà Phê Mây",
+  mstSearch: "Tra cứu",
+  mstSearching: "Đang tra cứu...",
+  mstSourceTag: "Nguồn công khai · Đã lọc PII",
+  mstLookupDate: "Ngày tra cứu {date}",
+  mstSource: "Nguồn",
+  mstSaved: "Đã lưu đơn vị {name} vào hồ sơ (nguồn công khai, chưa tính là chứng từ).",
+  mstManualLabel: "Nhập MST của đơn vị",
+  mstManualSave: "Lưu MST này",
+  mstManualSaved: "Đã lưu MST {mst} bạn tự nhập.",
+  mstManualInvalid: "MST doanh nghiệp gồm 10 chữ số (hoặc 10-3 cho chi nhánh).",
+  mstPick: "Chọn đơn vị này",
+  deliverablesLoading: "Đang tải bộ hồ sơ...",
+  deliverableOpen: "Mở hồ sơ",
+  deliverableTitle: "Bộ hồ sơ",
+  deliverableNotFound: "Không tìm thấy bộ hồ sơ này trong tài khoản của bạn.",
+  deliverableBackToVault: "Về Kho hồ sơ",
+  deliverableFiles: "File tải về",
+  deliverablePreview: "Tóm tắt kết quả",
+  deliverableDownload: "Tải {kind}",
+  deliverableEvidenceChanged: "Chứng từ của hồ sơ đã thay đổi sau khi tạo bộ này — số liệu trong file là bản đã khóa tại thời điểm tạo.",
+  deliverableHeldCta: "Bổ sung chứng từ",
+  deliverableResume: "Tiếp tục tạo hồ sơ",
+  deliverableDownloaded: "Đã tải {file}",
+  artifactKinds: {
+    html: "Báo cáo (.html)",
+    xlsx: "Sổ / bảng tổng hợp Excel (.xlsx)",
+    ics: "Lịch thuế (.ics)",
+    pdf: "Bản PDF (.pdf)",
+  } as Record<string, string>,
+  runStatus: {
+    queued: "Đang xếp hàng",
+    running: "Đang tạo",
+    retrying: "Đang chạy lại",
+    held_for_evidence: "Chờ bổ sung chứng từ",
+    needs_operator: "Đang kiểm tra thêm",
+    ready: "Đã sẵn sàng",
+    failed: "Chưa tạo được",
+    cancelled: "Đã hủy",
+  } as Record<string, string>,
+  skuNames: {
+    risk_audit: "Kiểm Tra Rủi Ro Thuế Toàn Diện",
+    filing_pack: "Bộ Hồ Sơ Khai & Quyết Toán Thuế",
+    tax_rescue: "Hồ Sơ Gỡ Rối & Giải Trình Thuế",
+  } as Record<string, string>,
 } as const;
 
 export function fill(template: string, values: Record<string, string | number>): string {
