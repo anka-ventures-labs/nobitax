@@ -77,7 +77,10 @@ async function main() {
   const http5xx = [];
   const summary = [];
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROME_BIN || undefined,
+  });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
@@ -359,7 +362,10 @@ print(json.dumps({
   const pitRun = await waitForDeliverableReady(context.request, pitRunId);
   const pitXlsxArt = pitRun.artifacts.find((a) => a.filename.endsWith(".xlsx"));
   const pitHtmlArt = pitRun.artifacts.find((a) => a.filename.endsWith(".html"));
-  assert.ok(pitXlsxArt && pitHtmlArt);
+  const pitPdfArt = pitRun.artifacts.find((a) => a.filename.endsWith(".pdf"));
+  assert.ok(pitXlsxArt && pitHtmlArt && pitPdfArt, `Expected .xlsx, .html, .pdf in PIT filing_pack; got ${pitRun.artifacts.map((a) => a.filename).join(", ")}`);
+  const dlPitPdf = await downloadArtifact(context.request, pitRunId, pitPdfArt.filename, true);
+  assert.equal(dlPitPdf.body.subarray(0, 5).toString("ascii"), "%PDF-", "PIT filing_pack PDF must start with %PDF-");
 
   const dlPitXlsx = await downloadArtifact(context.request, pitRunId, pitXlsxArt.filename, true);
   const pitXlsxPath = path.join(OUT_DIR, "pit-filing-pack.xlsx");
@@ -440,7 +446,37 @@ print(json.dumps({
   const rescueRun = await waitForDeliverableReady(context.request, rescueRunId);
   const rescueXlsxArt = rescueRun.artifacts.find((a) => a.filename.endsWith(".xlsx"));
   const rescueHtmlArt = rescueRun.artifacts.find((a) => a.filename.endsWith(".html"));
-  assert.ok(rescueXlsxArt && rescueHtmlArt);
+  const rescuePdfArt = rescueRun.artifacts.find((a) => a.filename.endsWith(".pdf"));
+  const rescueDocxArt = rescueRun.artifacts.find((a) => a.filename.endsWith(".docx"));
+  assert.ok(
+    rescueXlsxArt && rescueHtmlArt && rescuePdfArt && rescueDocxArt,
+    `Expected .xlsx, .html, .pdf, .docx in tax_rescue; got ${rescueRun.artifacts.map((a) => a.filename).join(", ")}`,
+  );
+  const dlRescuePdf = await downloadArtifact(context.request, rescueRunId, rescuePdfArt.filename, true);
+  assert.equal(dlRescuePdf.body.subarray(0, 5).toString("ascii"), "%PDF-", "tax_rescue PDF must start with %PDF-");
+  const dlRescueDocx = await downloadArtifact(context.request, rescueRunId, rescueDocxArt.filename, true);
+  assert.equal(dlRescueDocx.body.subarray(0, 4).toString("hex"), "504b0304", "tax_rescue DOCX must start with PKZIP header");
+  const rescueDocxPath = path.join(OUT_DIR, "tax-rescue-letter.docx");
+  fs.writeFileSync(rescueDocxPath, dlRescueDocx.body);
+  const docxInspect = inspectXlsxWithPython(
+    rescueDocxPath,
+    `import json, sys
+from docx import Document
+doc = Document(sys.argv[1])
+txt = "\\n".join([p.text for p in doc.paragraphs] + [c.text for t in doc.tables for r in t.rows for c in r.cells])
+print(json.dumps({
+  "has_motto": "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" in txt,
+  "has_title": "VĂN BẢN GIẢI TRÌNH" in txt,
+  "has_user_reason": "sót tờ khai Q3/2025" in txt,
+  "has_sign_box": "[KÝ & GHI RÕ HỌ TÊN TẠI ĐÂY]" in txt,
+  "has_unfilled": "[CẦN BẠN ĐIỀN]" in txt,
+}))`,
+  );
+  assert.equal(docxInspect.has_motto, true);
+  assert.equal(docxInspect.has_title, true);
+  assert.equal(docxInspect.has_user_reason, true);
+  assert.equal(docxInspect.has_sign_box, true);
+  assert.equal(docxInspect.has_unfilled, false);
 
   const dlRescueXlsx = await downloadArtifact(context.request, rescueRunId, rescueXlsxArt.filename, true);
   const rescueXlsxPath = path.join(OUT_DIR, "tax-rescue.xlsx");
@@ -475,7 +511,7 @@ print(json.dumps({
   assert.ok(rescueHtmlText.includes("Chủ hộ tự rà soát sao kê phát hiện sót tờ khai Q3/2025"));
   assert.ok(rescueHtmlText.includes('data-sign-block="rescue_letter_taxpayer_sign"'));
   assert.ok(rescueHtmlText.includes("Khuyến nghị làm việc trực tiếp với Đại lý thuế"));
-  summary.push("E12 PASS: tax_rescue (590k) — exclusive-day formulas (=MAX(0,K-J-1)), 409d/224d, escalation box, pre-filled signable letter");
+  summary.push("E12 PASS: tax_rescue (590k) — exclusive-day formulas (=MAX(0,K-J-1)), 409d/224d, real .pdf + editable .docx letter");
 
   // =========================================================================
   // E15/E16: UI screens (`/kho-ho-so`, `/profile`), Referral API & Zero Errors
@@ -504,7 +540,23 @@ print(json.dumps({
     assert.ok(!/đèn giao thông/i.test(body), `Banned copy in ${s}`);
     assert.ok(!body.includes("[CẦN BẠN ĐIỀN]"), `Unfilled marker in ${s}`);
   }
-  summary.push("E15/E16 PASS: /kho-ho-so, /profile, /api/referral, and all 3 live /samples/* HTML pages verified");
+  for (const s of [
+    "/samples/risk-audit-sample.pdf",
+    "/samples/filing-pack-sample.pdf",
+    "/samples/tax-rescue-sample.pdf",
+  ]) {
+    const r = await context.request.get(`${BASE_URL}${s}`);
+    assert.equal(r.status(), 200, `PDF sample ${s} returned ${r.status()}`);
+    const buf = await r.body();
+    assert.equal(buf.subarray(0, 5).toString("ascii"), "%PDF-", `Sample ${s} not valid PDF`);
+  }
+  {
+    const r = await context.request.get(`${BASE_URL}/samples/tax-rescue-letter-sample.docx`);
+    assert.equal(r.status(), 200, `DOCX sample returned ${r.status()}`);
+    const buf = await r.body();
+    assert.equal(buf.subarray(0, 4).toString("hex"), "504b0304", "DOCX sample not valid PKZIP");
+  }
+  summary.push("E15/E16 PASS: /kho-ho-so, /profile, /api/referral, and all live /samples/* HTML/PDF/DOCX files verified");
 
   await browser.close();
 

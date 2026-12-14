@@ -15,8 +15,10 @@ Renders:
 
 from __future__ import annotations
 
+import glob
 import html
 import importlib.util
+import os
 import shutil
 import subprocess
 import tempfile
@@ -77,8 +79,43 @@ class RenderedReport:
     watermark: str
 
 
+def _find_chromium_binary() -> str | None:
+    """Locate a headless Chromium / Chrome executable (env, PATH, Playwright cache, or macOS app)."""
+    for env_key in ("NOBITAX_PDF_CHROME_BIN", "PLAYWRIGHT_CHROME_BIN", "CHROME_BIN"):
+        env_path = os.environ.get(env_key, "").strip()
+        if env_path and Path(env_path).is_file() and os.access(env_path, os.X_OK):
+            return env_path
+
+    for binary in ("chromium", "chromium-browser", "google-chrome", "chrome"):
+        found = shutil.which(binary)
+        if found:
+            return found
+
+    home = Path.home()
+    glob_patterns = [
+        str(home / ".cache/ms-playwright/chromium-*/chrome-linux*/chrome"),
+        str(home / ".cache/ms-playwright/chromium_headless_shell-*/chrome-linux*/headless_shell"),
+        str(home / "Library/Caches/ms-playwright/chromium-*/chrome-mac*/Chromium.app/Contents/MacOS/Chromium"),
+        str(home / "Library/Caches/ms-playwright/chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        "/root/.cache/ms-playwright/chromium-*/chrome-linux*/chrome",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    ]
+    for pattern in glob_patterns:
+        matches = sorted(glob.glob(pattern), reverse=True)
+        for match in matches:
+            p = Path(match)
+            if p.is_file() and os.access(p, os.X_OK):
+                return str(p)
+    return None
+
+
 def detect_pdf_capability() -> PdfCapability:
-    """Detect optional PDF backends (`weasyprint` or headless Chromium) cleanly."""
+    """Detect available PDF backends (prefers headless Chromium for exact Grid/Flex parity, falls back to WeasyPrint)."""
+    chrome = _find_chromium_binary()
+    if chrome:
+        return PdfCapability(available=True, backend=chrome)
+
     if importlib.util.find_spec("weasyprint") is not None:
         try:
             import weasyprint  # noqa: F401
@@ -87,15 +124,11 @@ def detect_pdf_capability() -> PdfCapability:
         except Exception:
             pass
 
-    for binary in ("chromium", "chromium-browser", "google-chrome", "chrome"):
-        if shutil.which(binary):
-            return PdfCapability(available=True, backend=binary)
-
     return PdfCapability(available=False, backend=None)
 
 
 def render_html_to_pdf(html_content: str, *, allow_pdf: bool = True) -> tuple[bytes | None, PdfCapability]:
-    """Convert HTML to PDF bytes if a backend is installed; never crashes on fallback."""
+    """Convert HTML to real `%PDF-` bytes if a backend is installed; never crashes on fallback."""
     if not allow_pdf:
         return None, PdfCapability(available=False, backend=None)
 
@@ -108,27 +141,35 @@ def render_html_to_pdf(html_content: str, *, allow_pdf: bool = True) -> tuple[by
             import weasyprint
 
             pdf_bytes = weasyprint.HTML(string=html_content).write_pdf()
-            return pdf_bytes, cap
+            if pdf_bytes and pdf_bytes.startswith(b"%PDF-"):
+                return pdf_bytes, cap
         except Exception:
             return None, PdfCapability(available=False, backend=None)
+        return None, PdfCapability(available=False, backend=None)
 
-    # Headless Chromium CLI fallback
+    # Headless Chromium / Chrome CLI (supports modern CSS Grid, Flexbox, Vietnamese fonts & print colors)
     try:
         with tempfile.TemporaryDirectory(prefix="nobitax-pdf-") as tmpdir:
             html_path = Path(tmpdir) / "report.html"
             pdf_path = Path(tmpdir) / "report.pdf"
             html_path.write_text(html_content, encoding="utf-8")
-            cmd = [
-                cap.backend,
-                "--headless",
-                "--disable-gpu",
-                "--no-sandbox",
-                f"--print-to-pdf={pdf_path}",
-                html_path.as_uri(),
-            ]
-            proc = subprocess.run(cmd, capture_output=True, timeout=30, check=False)
-            if proc.returncode == 0 and pdf_path.exists() and pdf_path.stat().st_size > 0:
-                return pdf_path.read_bytes(), cap
+            for headless_flag in ("--headless=new", "--headless"):
+                cmd = [
+                    cap.backend,
+                    headless_flag,
+                    "--disable-gpu",
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--no-pdf-header-footer",
+                    "--print-to-pdf-no-header",
+                    f"--print-to-pdf={pdf_path}",
+                    html_path.as_uri(),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, timeout=45, check=False)
+                if proc.returncode == 0 and pdf_path.exists() and pdf_path.stat().st_size > 0:
+                    pdf_bytes = pdf_path.read_bytes()
+                    if pdf_bytes.startswith(b"%PDF-"):
+                        return pdf_bytes, cap
     except Exception:
         pass
     return None, PdfCapability(available=False, backend=None)
@@ -252,6 +293,8 @@ body {{
   font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.55;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }}
 .page {{
   max-width: 980px;
@@ -349,6 +392,8 @@ body {{
   color: var(--navy-deep);
   border-left: 4px solid var(--sunflower);
   padding-left: 10px;
+  break-after: avoid;
+  page-break-after: avoid;
 }}
 .banner {{
   border-radius: 12px;
@@ -376,13 +421,15 @@ body {{
 table {{
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
 }}
 th, td {{
   border: 1px solid var(--border);
-  padding: 8px 10px;
+  padding: 7px 8px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }}
 th {{
   background: var(--navy);
@@ -395,16 +442,16 @@ tbody tr:nth-child(even) {{
 .num {{
   text-align: right;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }}
 .badge {{
   display: inline-block;
   border-radius: 999px;
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   border: 1px solid;
-  white-space: nowrap;
+  line-height: 1.25;
+  max-width: 100%;
 }}
 .scope-box {{
   background: #F6F8FC;
@@ -427,12 +474,13 @@ tbody tr:nth-child(even) {{
   border: 1px solid #F6C445;
 }}
 .disclaimer-footer {{
-  margin-top: 28px;
-  padding: 14px 18px;
+  margin-top: 20px;
+  padding: 12px 16px;
   background: var(--paper);
   border-top: 2px solid var(--sunflower);
   font-size: 12px;
   color: var(--muted);
+  break-inside: avoid;
 }}
 @media print {{
   body {{ background: #FFFFFF; padding: 0; }}

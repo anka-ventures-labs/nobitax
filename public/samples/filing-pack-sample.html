@@ -34,6 +34,8 @@ body {
   font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.55;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .page {
   max-width: 980px;
@@ -131,6 +133,8 @@ body {
   color: var(--navy-deep);
   border-left: 4px solid var(--sunflower);
   padding-left: 10px;
+  break-after: avoid;
+  page-break-after: avoid;
 }
 .banner {
   border-radius: 12px;
@@ -158,13 +162,15 @@ body {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 th, td {
   border: 1px solid var(--border);
-  padding: 8px 10px;
+  padding: 7px 8px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 th {
   background: var(--navy);
@@ -177,16 +183,16 @@ tbody tr:nth-child(even) {
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .badge {
   display: inline-block;
   border-radius: 999px;
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   border: 1px solid;
-  white-space: nowrap;
+  line-height: 1.25;
+  max-width: 100%;
 }
 .scope-box {
   background: #F6F8FC;
@@ -209,12 +215,13 @@ tbody tr:nth-child(even) {
   border: 1px solid #F6C445;
 }
 .disclaimer-footer {
-  margin-top: 28px;
-  padding: 14px 18px;
+  margin-top: 20px;
+  padding: 12px 16px;
   background: var(--paper);
   border-top: 2px solid var(--sunflower);
   font-size: 12px;
   color: var(--muted);
+  break-inside: avoid;
 }
 @media print {
   body { background: #FFFFFF; padding: 0; }
@@ -223,7 +230,7 @@ tbody tr:nth-child(even) {
 }
 
     .vw-wrap { margin: 18px 0; }
-    .vw-header { margin-bottom: 10px; }
+    .vw-header { margin-bottom: 10px; break-inside: avoid; break-after: avoid; page-break-inside: avoid; page-break-after: avoid; }
     .vw-portal { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #26386B; }
     .vw-title { font-size: 16px; font-weight: 700; color: #1B2952; margin: 2px 0 0; }
     .vw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
@@ -244,7 +251,7 @@ tbody tr:nth-child(even) {
     .vw-btn { border: 2px solid #DC2626; background: #FEF2F2; color: #991B1B; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12.5px; font-weight: 700; display: flex; align-items: flex-start; gap: 8px; }
     .vw-btn-note { font-size: 11px; font-weight: 500; color: #475569; margin-top: 4px; }
     .vw-cap { padding: 8px 12px; font-size: 11px; color: #5C6475; background: #FFFDF8; border-top: 1px solid #E2E6EF; }
-    .sign-here-box { margin-top: 22px; margin-left: auto; width: 320px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 12px 14px; text-align: center; break-inside: avoid; }
+    .sign-here-box { margin-top: 14px; margin-left: auto; width: 310px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 10px 12px; text-align: center; break-inside: avoid; }
     .sign-here-label { display: inline-block; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.02em; margin-bottom: 6px; }
     .sign-here-space { min-height: 34mm; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 11px; font-style: italic; }
     .sign-here-name { font-size: 14px; font-weight: 700; color: #1B2952; margin-top: 4px; }

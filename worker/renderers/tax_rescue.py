@@ -400,7 +400,8 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế — {_esc(entity_name)}</title>
 <style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #FAF7F0; color: #1B2952; margin: 0; padding: 24px 16px 48px; line-height: 1.55; }}
+  @page {{ size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #FAF7F0; color: #1B2952; margin: 0; padding: 24px 16px 48px; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .wrap {{ max-width: 940px; margin: 0 auto; }}
   .wm {{ background: #FFF6DC; border: 1px solid #EBD7A0; border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #6B5300; margin-bottom: 16px; }}
   .hero {{ background: #26386B; color: #FFF; border-radius: 18px; padding: 22px 24px; margin-bottom: 18px; }}
@@ -417,8 +418,9 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
   th, td {{ border: 1px solid #E2E6EF; padding: 8px 10px; text-align: left; }}
   th {{ background: #F4F6FA; font-weight: 600; }}
   td.num {{ text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }}
-  .letter-page {{ page-break-before: always; }}
-  .letter {{ background: #FFFEFB; border: 1.5px solid #26386B; border-radius: 12px; padding: 24px 26px; font-size: 14px; }}
+  .letter-page {{ page-break-before: always; break-inside: avoid; }}
+  .letter {{ background: #FFFEFB; border: 1.5px solid #26386B; border-radius: 12px; padding: 18px 20px; font-size: 13px; break-inside: avoid; }}
+  .letter p {{ margin: 0 0 8px; }}
   .letter .hdr {{ text-align: center; font-weight: 700; margin-bottom: 12px; }}
   .qa-item {{ padding: 10px 12px; border-radius: 10px; background: #F8F9FC; border: 1px solid #E5E9F2; margin-top: 8px; }}
   .qa-q {{ font-weight: 700; font-size: 13.5px; }}

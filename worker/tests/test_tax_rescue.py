@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from io import BytesIO
 import pytest
+from docx import Document
 from openpyxl import load_workbook
 
+from renderers.docx_letter import render_tax_rescue_letter_docx
+from renderers.report_html import detect_pdf_capability
 from renderers.tax_rescue import render_tax_rescue_html, render_tax_rescue_workbook
 
 
@@ -130,3 +133,43 @@ def test_tax_rescue_fails_closed_when_profile_complete_true_but_admin_missing():
         render_tax_rescue_workbook(bad)
     with pytest.raises(ValueError, match="TA-7"):
         render_tax_rescue_html(bad, try_pdf=False)
+    with pytest.raises(ValueError, match="TA-7"):
+        render_tax_rescue_letter_docx(bad)
+
+
+def test_tax_rescue_letter_docx_is_valid_editable_vietnamese_word_doc():
+    snapshot = _sample_rescue_snapshot()
+    docx_bytes, filename = render_tax_rescue_letter_docx(snapshot)
+    assert filename == "Van_ban_giai_trinh_2026.docx"
+    assert docx_bytes[:4] == b"PK\x03\x04"
+
+    parsed = Document(BytesIO(docx_bytes))
+    body_text = "\n".join(p.text for p in parsed.paragraphs)
+    table_text = "\n".join(
+        cell.text for tbl in parsed.tables for row in tbl.rows for cell in row.cells
+    )
+    full_text = f"{body_text}\n{table_text}"
+
+    assert "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" in full_text
+    assert "VĂN BẢN GIẢI TRÌNH" in full_text
+    assert "079092001234" in full_text
+    assert "Nguyễn Minh An" in full_text
+    assert "Thuế cơ sở Quận 1 — Thuế TP.HCM" in full_text
+    assert "sót doanh thu chuyển khoản Quý 3/2025" in full_text
+    assert "[KÝ & GHI RÕ HỌ TÊN TẠI ĐÂY]" in full_text
+    assert "[CẦN BẠN ĐIỀN]" not in full_text
+    # Ensure Layer 2 LLM text never leaks into the standalone explanation letter (TA-8)
+    assert "Chiến lược xử lý kỳ tồn đọng" not in full_text
+
+
+def test_tax_rescue_pdf_renders_valid_pdf_bytes_when_backend_available():
+    cap = detect_pdf_capability()
+    if not cap.available:
+        pytest.skip("No PDF backend installed in this environment")
+    snapshot = _sample_rescue_snapshot()
+    report = render_tax_rescue_html(snapshot, try_pdf=True)
+    assert report.pdf_available is True
+    assert report.pdf_bytes is not None
+    assert report.pdf_bytes[:5] == b"%PDF-"
+    assert len(report.pdf_bytes) > 10_000
+    assert report.pdf_filename == "Nobitax_HoSo_GoRoi_GiaiTrinh_2026.pdf"

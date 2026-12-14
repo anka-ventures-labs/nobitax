@@ -11,6 +11,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "worker"))
 
+from renderers.docx_letter import detect_docx_capability, render_tax_rescue_letter_docx
 from renderers.report_html import render_filing_pack_html, render_risk_audit_html
 from renderers.tax_rescue import render_tax_rescue_html
 
@@ -88,8 +89,10 @@ def main() -> None:
             }
         ],
     }
-    risk_report = render_risk_audit_html(risk_snapshot, try_pdf=False)
+    risk_report = render_risk_audit_html(risk_snapshot, try_pdf=True)
     (samples_dir / "risk-audit-sample.html").write_text(risk_report.html_content, encoding="utf-8")
+    if risk_report.pdf_bytes:
+        (samples_dir / "risk-audit-sample.pdf").write_bytes(risk_report.pdf_bytes)
 
     # 2. Filing Pack Sample (390k) — HKD distribution 1.8B -> 18M VAT / 2.8M PIT, 4-screen eTax Mobile mockup + sign box!
     filing_snapshot = {
@@ -157,8 +160,10 @@ def main() -> None:
             }
         ],
     }
-    filing_report = render_filing_pack_html(filing_snapshot, try_pdf=False)
+    filing_report = render_filing_pack_html(filing_snapshot, try_pdf=True)
     (samples_dir / "filing-pack-sample.html").write_text(filing_report.html_content, encoding="utf-8")
+    if filing_report.pdf_bytes:
+        (samples_dir / "filing-pack-sample.pdf").write_bytes(filing_report.pdf_bytes)
 
     # 3. Tax Rescue Sample (590k) — 2025-Q3 (never_filed, 409 interest days) + 2026-Q1 (hkd_corrected_return, 224 interest days)
     rescue_snapshot = {
@@ -263,10 +268,28 @@ def main() -> None:
             }
         ],
     }
-    rescue_report = render_tax_rescue_html(rescue_snapshot, try_pdf=False)
+    rescue_report = render_tax_rescue_html(rescue_snapshot, try_pdf=True)
     (samples_dir / "tax-rescue-sample.html").write_text(rescue_report.html_content, encoding="utf-8")
+    if rescue_report.pdf_bytes:
+        (samples_dir / "tax-rescue-sample.pdf").write_bytes(rescue_report.pdf_bytes)
+    if detect_docx_capability():
+        docx_bytes, _ = render_tax_rescue_letter_docx(rescue_snapshot)
+        (samples_dir / "tax-rescue-letter-sample.docx").write_bytes(docx_bytes)
 
-    print("OK: Regenerated risk-audit-sample.html, filing-pack-sample.html, tax-rescue-sample.html")
+    generated = [
+        "risk-audit-sample.html",
+        "filing-pack-sample.html",
+        "tax-rescue-sample.html",
+    ]
+    if risk_report.pdf_bytes:
+        generated.append(f"risk-audit-sample.pdf ({len(risk_report.pdf_bytes)}B)")
+    if filing_report.pdf_bytes:
+        generated.append(f"filing-pack-sample.pdf ({len(filing_report.pdf_bytes)}B)")
+    if rescue_report.pdf_bytes:
+        generated.append(f"tax-rescue-sample.pdf ({len(rescue_report.pdf_bytes)}B)")
+    if detect_docx_capability():
+        generated.append("tax-rescue-letter-sample.docx")
+    print("OK: Regenerated " + ", ".join(generated))
 
 
 if __name__ == "__main__":

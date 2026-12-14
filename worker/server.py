@@ -26,6 +26,11 @@ from constants import WORKER_NAME
 from legal.watchlist import DEFAULT_WATCHLIST, WatchlistChecker, WatchlistEntry
 from ocr.redact import detect_ocr_capability, process_document_ocr
 from job_queue import JobDrainManager, detect_postgres_capability
+from renderers.docx_letter import (
+    DOCX_CONTENT_TYPE,
+    detect_docx_capability,
+    render_tax_rescue_letter_docx,
+)
 from renderers.hkd_workbook import (
     render_hkd_workbook,
     render_penalty_workbook,
@@ -49,6 +54,7 @@ def get_worker_capabilities() -> dict[str, Any]:
     ocr_cap = detect_ocr_capability()
     return {
         "xlsx": True,
+        "docx": detect_docx_capability(),
         "html": True,
         "ics": True,
         "pdf": pdf_cap.available,
@@ -241,6 +247,17 @@ def execute_render_job(payload: dict[str, Any]) -> dict[str, Any]:
                     filename=dossier.pdf_filename,
                     content_type="application/pdf",
                     raw_bytes=dossier.pdf_bytes,
+                    text_encoding=False,
+                )
+            )
+        if detect_docx_capability():
+            docx_bytes, docx_filename = render_tax_rescue_letter_docx(snapshot)
+            artifacts.append(
+                _artifact_descriptor(
+                    kind="tax_rescue_letter_docx",
+                    filename=docx_filename,
+                    content_type=DOCX_CONTENT_TYPE,
+                    raw_bytes=docx_bytes,
                     text_encoding=False,
                 )
             )

@@ -54,6 +54,22 @@ function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 
+const ARTIFACT_ORDER: Record<string, number> = {
+  pdf: 0,
+  docx: 1,
+  xlsx: 2,
+  ics: 3,
+  csv: 4,
+  json: 5,
+  html: 6,
+};
+
+function sortArtifacts(list: StoredArtifactFile[]): StoredArtifactFile[] {
+  return [...list].sort(
+    (a, b) => (ARTIFACT_ORDER[fileExt(a.filename)] ?? 99) - (ARTIFACT_ORDER[fileExt(b.filename)] ?? 99),
+  );
+}
+
 function artifactLabel(a: StoredArtifactFile): string {
   return DRAFT_UI.artifactKinds[fileExt(a.filename)] ?? a.filename;
 }
@@ -242,7 +258,7 @@ export function DeliverableDetailScreen({ id }: { id: string }) {
           </h2>
           <p className="nx-cap mt-1">{fill(LOCKED_DELIVERABLE.watermark, { asOfDate: formatDate(run.asOfDate) })}</p>
           <ul className="mt-2">
-            {run.artifacts.map((a) => (
+            {sortArtifacts(run.artifacts).map((a) => (
               <li key={a.storageKey} className="nx-file">
                 <span style={{ color: "var(--brand)", marginTop: 2 }}>
                   <Icon name={fileExt(a.filename) === "ics" ? "calendar" : fileExt(a.filename) === "xlsx" ? "table" : "file"} />

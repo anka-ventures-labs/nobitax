@@ -918,7 +918,7 @@ export async function admitAndExecuteDeliverableRun(
             {
               kind: prepared.sku,
               snapshot: snapshotPayload,
-              try_pdf: false,
+              try_pdf: true,
             },
             {
               workerUrl: options.workerUrl,

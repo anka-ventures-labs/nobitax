@@ -28,7 +28,7 @@ def _esc(val: Any) -> str:
 def visual_guides_css() -> str:
     return """
     .vw-wrap { margin: 18px 0; }
-    .vw-header { margin-bottom: 10px; }
+    .vw-header { margin-bottom: 10px; break-inside: avoid; break-after: avoid; page-break-inside: avoid; page-break-after: avoid; }
     .vw-portal { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #26386B; }
     .vw-title { font-size: 16px; font-weight: 700; color: #1B2952; margin: 2px 0 0; }
     .vw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 10px; }
@@ -49,7 +49,7 @@ def visual_guides_css() -> str:
     .vw-btn { border: 2px solid #DC2626; background: #FEF2F2; color: #991B1B; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12.5px; font-weight: 700; display: flex; align-items: flex-start; gap: 8px; }
     .vw-btn-note { font-size: 11px; font-weight: 500; color: #475569; margin-top: 4px; }
     .vw-cap { padding: 8px 12px; font-size: 11px; color: #5C6475; background: #FFFDF8; border-top: 1px solid #E2E6EF; }
-    .sign-here-box { margin-top: 22px; margin-left: auto; width: 320px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 12px 14px; text-align: center; break-inside: avoid; }
+    .sign-here-box { margin-top: 14px; margin-left: auto; width: 310px; max-width: 100%; border: 2px dashed #DC2626; border-radius: 12px; background: #FFFDFB; padding: 10px 12px; text-align: center; break-inside: avoid; }
     .sign-here-label { display: inline-block; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.02em; margin-bottom: 6px; }
     .sign-here-space { min-height: 34mm; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 11px; font-style: italic; }
     .sign-here-name { font-size: 14px; font-weight: 700; color: #1B2952; margin-top: 4px; }

@@ -5,6 +5,7 @@ description = "Nobitax Python worker for artifact rendering (S1a/S2a-HKD xlsx, H
 requires-python = ">=3.11"
 dependencies = [
     "openpyxl>=3.1.5",
+    "python-docx>=1.1.2",
     "starlette>=0.41.0",
     "uvicorn>=0.32.0",
 ]

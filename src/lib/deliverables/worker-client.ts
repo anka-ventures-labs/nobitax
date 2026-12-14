@@ -50,6 +50,8 @@ export class WorkerRenderError extends Error {
     | "worker_xlsx_render_unavailable"
     | "worker_xlsx_invalid_zip"
     | "worker_xlsx_missing"
+    | "worker_pdf_invalid"
+    | "worker_docx_invalid"
     | "worker_render_failed"
     | "worker_hmac_unconfigured";
 
@@ -58,6 +60,8 @@ export class WorkerRenderError extends Error {
       | "worker_xlsx_render_unavailable"
       | "worker_xlsx_invalid_zip"
       | "worker_xlsx_missing"
+      | "worker_pdf_invalid"
+      | "worker_docx_invalid"
       | "worker_render_failed"
       | "worker_hmac_unconfigured",
     message: string,
@@ -216,28 +220,64 @@ function buildTestFixtureZipXlsxBytes(markerText: string): Buffer {
   return Buffer.concat([localHeader, filename, content, centralHeader, filename, eocd]);
 }
 
+export function hasPdfHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= 5 &&
+    bytes[0] === 0x25 && // %
+    bytes[1] === 0x50 && // P
+    bytes[2] === 0x44 && // D
+    bytes[3] === 0x46 && // F
+    bytes[4] === 0x2d    // -
+  );
+}
+
 function validateWorkerArtifacts(
   artifacts: WorkerArtifactDescriptor[],
   kind: DeliverableRenderKind,
 ): void {
   let validXlsxCount = 0;
   for (const art of artifacts) {
+    const lowerName = art.filename.toLowerCase();
     const isXlsx =
-      art.filename.toLowerCase().endsWith(".xlsx") ||
+      lowerName.endsWith(".xlsx") ||
       art.content_type.includes("spreadsheetml");
-    if (!isXlsx) continue;
+    const isDocx =
+      lowerName.endsWith(".docx") ||
+      art.content_type.includes("wordprocessingml");
+    const isPdf =
+      lowerName.endsWith(".pdf") ||
+      art.content_type.includes("application/pdf");
+
+    if (!isXlsx && !isDocx && !isPdf) continue;
 
     const bytes =
       art.encoding === "base64"
         ? Buffer.from(art.content, "base64")
         : Buffer.from(art.content, "utf8");
-    if (!hasPkZipHeader(bytes)) {
-      throw new WorkerRenderError(
-        "worker_xlsx_invalid_zip",
-        `Worker returned invalid .xlsx artifact (${art.filename}) without PKZIP header.`,
-      );
+
+    if (isXlsx) {
+      if (!hasPkZipHeader(bytes)) {
+        throw new WorkerRenderError(
+          "worker_xlsx_invalid_zip",
+          `Worker returned invalid .xlsx artifact (${art.filename}) without PKZIP header.`,
+        );
+      }
+      validXlsxCount += 1;
+    } else if (isDocx) {
+      if (!hasPkZipHeader(bytes)) {
+        throw new WorkerRenderError(
+          "worker_docx_invalid",
+          `Worker returned invalid .docx artifact (${art.filename}) without PKZIP header.`,
+        );
+      }
+    } else if (isPdf) {
+      if (!hasPdfHeader(bytes)) {
+        throw new WorkerRenderError(
+          "worker_pdf_invalid",
+          `Worker returned invalid .pdf artifact (${art.filename}) without %PDF- header.`,
+        );
+      }
     }
-    validXlsxCount += 1;
   }
 
   if ((kind === "filing_pack" || kind === "tax_rescue") && validXlsxCount === 0) {

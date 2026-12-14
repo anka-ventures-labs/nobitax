@@ -538,10 +538,13 @@ export const DRAFT_UI = {
   deliverableResume: "Tiếp tục tạo hồ sơ",
   deliverableDownloaded: "Đã tải {file}",
   artifactKinds: {
-    html: "Báo cáo (.html)",
+    pdf: "Báo cáo & hướng dẫn bản in (.pdf)",
+    docx: "Văn bản giải trình Word (.docx)",
     xlsx: "Sổ / bảng tổng hợp Excel (.xlsx)",
-    ics: "Lịch thuế (.ics)",
-    pdf: "Bản PDF (.pdf)",
+    ics: "Lịch nhắc hạn thuế (.ics)",
+    csv: "Dữ liệu đối chiếu (.csv)",
+    json: "Dữ liệu cấu trúc (.json)",
+    html: "Bản xem nhanh trình duyệt (.html)",
   } as Record<string, string>,
   runStatus: {
     queued: "Đang xếp hàng",
