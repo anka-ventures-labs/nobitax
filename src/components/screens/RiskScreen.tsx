@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CHAT_COPY, RISK_CATEGORIES } from "@/lib/copy/nobi-copy";
+import { parseLegalBasisSegments } from "@/lib/legal-links";
 import { PageColumn } from "../AppShell";
 import { Icon } from "../Icon";
 import { useShell } from "../ShellContext";
@@ -308,7 +309,24 @@ export function RiskScreen() {
                     <dl className="mt-2 grid gap-2" style={{ fontSize: 14, lineHeight: "21px" }}>
                       <div>
                         <dt className="nx-eyebrow">{DRAFT_UI.auditLegalBasis}</dt>
-                        <dd>{f.legalBasis}</dd>
+                        <dd>
+                          {parseLegalBasisSegments(f.legalBasis).map((seg, i) =>
+                            seg.href ? (
+                              <a
+                                key={i}
+                                href={seg.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2 }}
+                                title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn"
+                              >
+                                {seg.text}
+                              </a>
+                            ) : (
+                              <span key={i}>{seg.text}</span>
+                            ),
+                          )}
+                        </dd>
                       </div>
                       {f.nextStep ? (
                         <div>

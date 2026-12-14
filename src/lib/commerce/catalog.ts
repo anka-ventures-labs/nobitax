@@ -40,7 +40,7 @@ export const PRODUCT_CATALOG: Readonly<Record<ProductSku, ProductConfig>> = Obje
     bullets: [
       "Bảng phân loại rủi ro 14 hạng mục tuân thủ thuế HKD & TNCN 2026 trên chứng từ thực tế",
       "Ước tính khung phạt hành chính hiện hành & tiền chậm nộp 0,03%/ngày (nếu có)",
-      "Thư tư vấn cá nhân hóa + kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)",
+      "Bản nhận định cá nhân hóa + kế hoạch xử lý gọn trong 30 ngày + Lịch thuế cá nhân (.ics)",
     ],
   },
   filing_pack: {

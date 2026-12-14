@@ -204,3 +204,31 @@ def test_filing_pack_html_hkd_and_pit_variants_and_admin_marker_policy() -> None
                 ],
             }
         )
+
+
+def test_legal_citations_link_to_vbpl_and_no_sign_box_or_tu_van():
+    rep = render_filing_pack_html(
+        {
+            "variant": "hkd",
+            "as_of_date": "2026-12-13",
+            "tax_year": 2026,
+            "form_code": "01/CNKD",
+            "entity": {"name": "HKD Link Test"},
+            "reconciled_summary": [
+                {
+                    "label": "Thuế GTGT dự kiến",
+                    "amount_vnd": 18_000_000,
+                    "legal_basis": "Luật Thuế GTGT 48/2024/QH15 Đ.12; NĐ 398/2026 Đ.2",
+                }
+            ],
+            "advisor_memo": {
+                "headline": "Lưu ý rà soát kỳ 2026",
+                "executiveDiagnosis": ["Đối chiếu số liệu trước khi kê khai."],
+            },
+        }
+    )
+    assert 'href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=48%2F2024%2FQH15"' in rep.html_content
+    assert 'href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=398%2F2026%2FN%C4%90-CP"' in rep.html_content
+    assert "data-sign-block=" not in rep.html_content
+    assert "Nhận định &amp; Tư vấn" not in rep.html_content
+    assert "không nộp file báo cáo này cho cơ quan thuế" in rep.html_content

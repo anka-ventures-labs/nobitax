@@ -32,9 +32,9 @@ from .report_html import (
     _render_advisor_memo_html,
     render_html_to_pdf,
 )
+from .legal_links import linkify_legal_basis_html
 from .visual_guides import (
     assert_no_unfilled_placeholders,
-    render_sign_here_box,
     render_visual_walkthroughs_html,
     visual_guides_css,
 )
@@ -378,14 +378,23 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
     )
 
     period_names = ", ".join(str(p.get("period_label") or "") for p in periods if p.get("period_label")) or str(tax_year)
-    sign_box_html = render_sign_here_box(
-        block_id="rescue_letter_taxpayer_sign",
-        label="[KÝ & GHI RÕ HỌ TÊN TẠI ĐÂY]",
-        subline="Người nộp thuế tự rà soát, ký tên (hộ kinh doanh không có con dấu chỉ cần ký và ghi rõ họ tên) và tự quyết định nộp khi cơ quan thuế yêu cầu.",
-        signer_name=owner_name,
-        sign_place=sign_place,
-        sign_date=sign_date,
-    )
+    docx_filename = f"Van_ban_giai_trinh_{tax_year}.docx"
+    rule_versions = list(snapshot.get("rule_versions") or [])
+    legal_refs_html = ""
+    if rule_versions:
+        rv_items = "".join(
+            f"<li>{linkify_legal_basis_html(r.get('provision') or '')}"
+            + (f" — {_esc(r.get('note') or '')}" if r.get("note") else "")
+            + "</li>"
+            for r in rule_versions
+            if isinstance(r, dict)
+        )
+        legal_refs_html = (
+            '<section class="card">'
+            "<h2>Căn cứ pháp lý tham chiếu</h2>"
+            f"<ul style='margin:0;padding-left:20px;font-size:13px;'>{rv_items}</ul>"
+            "</section>"
+        )
 
     penalty_kpi_val = (
         f"{_fmt_vnd(penalty_min)} – {_fmt_vnd(penalty_max)}"
@@ -418,10 +427,9 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
   th, td {{ border: 1px solid #E2E6EF; padding: 8px 10px; text-align: left; }}
   th {{ background: #F4F6FA; font-weight: 600; }}
   td.num {{ text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }}
-  .letter-page {{ page-break-before: always; break-inside: avoid; }}
-  .letter {{ background: #FFFEFB; border: 1.5px solid #26386B; border-radius: 12px; padding: 18px 20px; font-size: 13px; break-inside: avoid; }}
-  .letter p {{ margin: 0 0 8px; }}
-  .letter .hdr {{ text-align: center; font-weight: 700; margin-bottom: 12px; }}
+  .usage-notice {{ background: #EEF2FF; border: 1px solid #C7D2FE; color: #1E3A8A; border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }}
+  .legal-link {{ color: #1D4ED8; text-decoration: underline; text-underline-offset: 2px; font-weight: 500; }}
+  .docx-box {{ background: #F8FAFC; border: 1.5px dashed #26386B; border-radius: 12px; padding: 16px 18px; font-size: 13.5px; }}
   .qa-item {{ padding: 10px 12px; border-radius: 10px; background: #F8F9FC; border: 1px solid #E5E9F2; margin-top: 8px; }}
   .qa-q {{ font-weight: 700; font-size: 13.5px; }}
   .qa-a {{ font-size: 13.5px; color: #334155; margin-top: 4px; }}
@@ -436,6 +444,8 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
     <h1>Hồ Sơ Gỡ Rối &amp; Giải Trình Thuế Tồn Đọng (2025–2026)</h1>
     <p>{_esc(entity_name)} · Số định danh / MST: {_esc(tax_code)} · Cập nhật luật đến {_esc(as_of_date)} · Thông tin tham khảo, không phải đại lý thuế hay tư vấn pháp lý chính thức</p>
   </header>
+
+  <div class="usage-notice">Tài liệu làm việc &amp; đối soát dành riêng cho bạn — nộp tờ khai chính thức trên eTax Mobile / HTKK (không nộp file báo cáo tổng hợp này cho cơ quan thuế).</div>
 
   {escalation_html}
 
@@ -461,31 +471,14 @@ def render_tax_rescue_html(snapshot: dict[str, Any], try_pdf: bool = False) -> R
 
   {walkthrough_html}
   {qa_html}
+  {legal_refs_html}
 
-  <section class="card letter-page">
-    <h2>Bản dự thảo văn bản giải trình (tách riêng để rà soát, in &amp; tự ký)</h2>
-    <p class="muted">Lưu ý: Văn bản giải trình tự nguyện không thay thế các tờ khai/phụ lục bắt buộc theo quy định. Kiểm tra kỹ từng dòng trước khi ký.</p>
-    <div class="letter">
-      <div class="hdr">
-        CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br/>
-        Độc lập – Tự do – Hạnh phúc<br/>
-        <span style="font-weight:400;">───────────</span>
-      </div>
-      <p style="text-align:right;font-style:italic;">{_esc(sign_place)}, ngày {_esc(sign_date)}</p>
-      <p style="text-align:center;font-weight:700;font-size:15px;">VĂN BẢN GIẢI TRÌNH VỀ VIỆC ĐIỀU CHỈNH / NỘP CHẬM HỒ SƠ THUẾ ({_esc(period_names)})</p>
-      <p><strong>Kính gửi:</strong> {_esc(tax_authority)}</p>
-      <p>
-        <strong>Người nộp thuế:</strong> {_esc(owner_name)}<br/>
-        <strong>Số định danh cá nhân / Mã số thuế:</strong> {_esc(tax_code)}<br/>
-        <strong>Địa chỉ:</strong> {_esc(address)}
-      </p>
-      <p><strong>1. Trình bày nguyên nhân:</strong><br/>{_esc(reason_text)}</p>
-      <p><strong>2. Số liệu tự rà soát theo các kỳ ({_esc(period_names)}):</strong><br/>
-        - Số thuế gốc chênh lệch tham chiếu: <strong>{_fmt_vnd(principal_vnd)}</strong><br/>
-        - Tiền chậm nộp tạm tính đến ngày dự kiến nộp: <strong>{_fmt_vnd(interest_vnd)}</strong>
-      </p>
-      <p><strong>3. Cam kết:</strong> Tôi cam đoan các thông tin và số liệu tự đối chiếu nêu trên là trung thực và tự chịu trách nhiệm trước pháp luật. Kính đề nghị Quý Cơ quan thuế hướng dẫn và tiếp nhận hồ sơ theo đúng quy định.</p>
-      {sign_box_html}
+  <section class="card">
+    <h2>Văn bản giải trình tách riêng (.docx)</h2>
+    <div class="docx-box">
+      <p style="margin:0 0 8px;"><strong>Tệp Word đi kèm:</strong> <code>{_esc(docx_filename)}</code> — đã điền sẵn thông tin hành chính ({_esc(owner_name)}, {_esc(tax_code)}, {_esc(tax_authority)}) và bảng số liệu kỳ {_esc(period_names)} để bạn mở trong Word / Google Docs, chỉnh sửa nội dung nếu cần, in và ký tên <strong>chỉ khi cơ quan thuế quản lý trực tiếp yêu cầu giải trình bằng văn bản</strong>.</p>
+      <p style="margin:0 0 8px;color:#475569;"><strong>Nội dung nguyên nhân bạn đã xác nhận:</strong> {_esc(reason_text)}</p>
+      <p style="margin:0;font-size:12.5px;color:#5B6478;">Lưu ý: Văn bản giải trình tự nguyện không thay thế các tờ khai/phụ lục bắt buộc theo quy định. Kiểm tra kỹ từng dòng trước khi ký nộp.</p>
     </div>
   </section>
 </div>

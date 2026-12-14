@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { RISK_CATEGORIES } from "@/lib/copy/nobi-copy";
+import { parseLegalBasisSegments } from "@/lib/legal-links";
 import { PageColumn } from "../AppShell";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -317,6 +318,27 @@ export function DeliverableDetailScreen({ id }: { id: string }) {
                   <div className="min-w-0 flex-1">
                     <div style={{ fontWeight: 600, fontSize: 14.5, lineHeight: "21px" }}>{cat.label}</div>
                     {f?.summary ? <div className="nx-cap">{f.summary}</div> : null}
+                    {f?.legalBasis && f.legalBasis !== "—" ? (
+                      <div className="nx-cap mt-0.5">
+                        {DRAFT_UI.auditLegalBasis}:{" "}
+                        {parseLegalBasisSegments(f.legalBasis).map((seg, i) =>
+                          seg.href ? (
+                            <a
+                              key={i}
+                              href={seg.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2 }}
+                              title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn"
+                            >
+                              {seg.text}
+                            </a>
+                          ) : (
+                            <span key={i}>{seg.text}</span>
+                          ),
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                   <span className={`nx-bdg ${BADGE_CLASS[level]}`}>{LOCKED_RISK_LEVELS[level].short}</span>
                 </li>

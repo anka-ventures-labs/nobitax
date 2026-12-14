@@ -80,17 +80,25 @@ const copyScanTargets = [
 ];
 
 const BANNED_PHRASE = /đèn giao thông/iu;
+const AFFIRMATIVE_ADVICE_PHRASE =
+  /(?:thư\s+tư\s+vấn|nhận\s+định\s*(?:&|&amp;)\s*tư\s+vấn|tư\s+vấn\s+chuyên\s+sâu|tư\s+vấn\s+cá\s+nhân\s+hóa)/iu;
 for (const file of copyScanTargets) {
   const rel = path.relative(repoRoot, file);
   // Allow the explicit negative-filter regex inside advisor-memo.ts / gate.ts
   const lines = readFileSync(file, "utf8").split("\n");
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (!BANNED_PHRASE.test(line)) continue;
-    if (/\/đèn giao thông\//iu.test(line) || /never write 'đèn giao thông'/iu.test(line)) {
-      continue;
+    if (BANNED_PHRASE.test(line)) {
+      if (!/\/đèn giao thông\//iu.test(line) && !/never write 'đèn giao thông'/iu.test(line)) {
+        failures.push(`${rel}:${i + 1}: banned phrase 'Đèn Giao Thông' -> ${line.trim()}`);
+      }
     }
-    failures.push(`${rel}:${i + 1}: banned phrase 'Đèn Giao Thông' -> ${line.trim()}`);
+    if (AFFIRMATIVE_ADVICE_PHRASE.test(line)) {
+      if (/\bnot in\b/i.test(line) && rel.includes("/tests/")) {
+        continue;
+      }
+      failures.push(`${rel}:${i + 1}: affirmative 'tư vấn' wording -> ${line.trim()}`);
+    }
   }
 }
 

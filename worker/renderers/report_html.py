@@ -39,9 +39,9 @@ from constants import (
     UNFILLED_ADMIN_CELL_MARKER,
     format_draft_watermark,
 )
+from .legal_links import linkify_legal_basis_html
 from .visual_guides import (
     assert_no_unfilled_placeholders,
-    render_sign_here_box,
     render_visual_walkthroughs_html,
     visual_guides_css,
 )
@@ -179,7 +179,7 @@ def _render_advisor_memo_html(memo: dict[str, Any] | None) -> str:
     """Render Layer 2 personalized tax-advisor narrative inside any Nobitax HTML report."""
     if not memo or not isinstance(memo, dict):
         return ""
-    headline = _esc(memo.get("headline") or "Nhận định & Tư vấn chuyên sâu cho hồ sơ của bạn")
+    headline = _esc(memo.get("headline") or "Nhận định & Phân tích chuyên sâu cho hồ sơ của bạn")
     diag_items = memo.get("executiveDiagnosis") or []
     diag_html = "".join(f"<p style='margin:0 0 8px;'>{_esc(p)}</p>" for p in diag_items)
     priorities = memo.get("taxOfficerPriorities") or []
@@ -195,7 +195,7 @@ def _render_advisor_memo_html(memo: dict[str, Any] | None) -> str:
     rec_html = "".join(f"<li style='margin-bottom:5px;'>{_esc(r)}</li>" for r in recs)
     return (
         '<div class="section">'
-        f"<h2>Nhận định &amp; Tư vấn chuyên sâu — {headline}</h2>"
+        f"<h2>Nhận định &amp; Phân tích chuyên sâu — {headline}</h2>"
         f"{diag_html}"
         + (
             "<div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>"
@@ -482,6 +482,20 @@ tbody tr:nth-child(even) {{
   color: var(--muted);
   break-inside: avoid;
 }}
+.usage-notice {{
+  background: #EEF2FF;
+  border-bottom: 1px solid #C7D2FE;
+  color: #1E3A8A;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 28px;
+}}
+.legal-link {{
+  color: #1D4ED8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}}
 @media print {{
   body {{ background: #FFFFFF; padding: 0; }}
   .page {{ border: none; box-shadow: none; border-radius: 0; max-width: none; }}
@@ -595,7 +609,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
             f"<td><strong>{_esc(locked_label)}</strong></td>"
             f"<td>{_severity_badge_html(f['severity'])}</td>"
             f"<td>{_esc(f.get('summary') or '')}<br/><span style='color:#5C6475;font-size:12px;'>Chứng từ: {_esc(f.get('evidence_used') or '—')}</span></td>"
-            f"<td>{_esc(legal_basis_txt)}<br/><span style='color:#5C6475;font-size:12px;'>Hiệu lực: {_esc(eff_txt)}</span></td>"
+            f"<td>{linkify_legal_basis_html(legal_basis_txt)}<br/><span style='color:#5C6475;font-size:12px;'>Hiệu lực: {_esc(eff_txt)}</span></td>"
             f"<td>{_esc(f.get('next_step') or '—')}</td>"
             "</tr>"
         )
@@ -739,6 +753,7 @@ def render_risk_audit_html(snapshot: dict[str, Any], *, try_pdf: bool = False) -
         <div class="header-meta">14 hạng mục tuân thủ thuế (Danh mục {_esc(RISK_CATALOG_VERSION)}) · Bản đông kết tham khảo</div>
       </div>
     </div>
+    <div class="usage-notice">Tài liệu đối chiếu dành riêng cho bạn — nộp tờ khai chính thức trên eTax Mobile / HTKK (không nộp file báo cáo này cho cơ quan thuế).</div>
     <div class="meta-grid">
       <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">{_esc(entity_name)}</div></div>
       <div class="meta-item"><div class="meta-label">Loại hình / Kỳ thuế</div><div class="meta-val">{_esc(entity_type.upper())} · Năm {tax_year}</div></div>
@@ -825,7 +840,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
         "<tr>"
         f"<td><strong>{_esc(line.get('label') or '')}</strong></td>"
         f"<td class='num'>{_fmt_vnd(line.get('amount_vnd')) if 'amount_vnd' in line else _esc(line.get('value') or '—')}</td>"
-        f"<td>{_esc(line.get('legal_basis') or '—')}</td>"
+        f"<td>{linkify_legal_basis_html(line.get('legal_basis') or '—')}</td>"
         "</tr>"
         for line in summary_lines
     )
@@ -837,7 +852,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
         f"<td>{_esc(line.get('step') or '')}</td>"
         f"<td>{_esc(line.get('detail') or '')}</td>"
         f"<td class='num'>{_fmt_vnd(line.get('amount_vnd')) if 'amount_vnd' in line else _esc(line.get('value') or '—')}</td>"
-        f"<td>{_esc(line.get('legal_basis') or '—')}</td>"
+        f"<td>{linkify_legal_basis_html(line.get('legal_basis') or '—')}</td>"
         "</tr>"
         for line in optimization_lines
     )
@@ -903,18 +918,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
         else "Bộ tài liệu tham khảo quyết toán thuế TNCN đa nguồn theo tên trường (không thay thế tờ khai chính thức)"
     )
 
-    owner_name = str(entity.get("owner_name") or entity_name)
-    sign_place = str(entity.get("sign_place") or "Việt Nam")
-    sign_date = str(entity.get("sign_date") or as_of_date)
     walkthrough_html = render_visual_walkthroughs_html(snapshot.get("visual_walkthroughs"))
-    reconcile_sign_html = render_sign_here_box(
-        block_id="self_reconciliation_sign",
-        label="[KÝ & GHI RÕ HỌ TÊN — LƯU HỒ SƠ CÁ NHÂN]",
-        subline="Biên bản tự đối chiếu để người nộp thuế tự lưu cùng sao kê và chứng từ gốc. Khi nộp điện tử trên eTax Mobile không cần ký tay bản giấy này.",
-        signer_name=owner_name,
-        sign_place=sign_place,
-        sign_date=sign_date,
-    )
 
     body_html = f"""<!DOCTYPE html>
 <html lang="vi">
@@ -936,6 +940,7 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
         <div class="header-meta">{_esc(subtitle)}</div>
       </div>
     </div>
+    <div class="usage-notice">Tài liệu đối chiếu dành riêng cho bạn — nộp tờ khai chính thức trên eTax Mobile / HTKK (không nộp file báo cáo này cho cơ quan thuế).</div>
     <div class="meta-grid">
       <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">{_esc(entity_name)}</div></div>
       <div class="meta-item"><div class="meta-label">Mẫu tờ khai / Kỳ</div><div class="meta-val">{_esc(form_code)} · {_esc(filing_period)}</div></div>
@@ -987,10 +992,12 @@ def render_filing_pack_html(snapshot: dict[str, Any], *, try_pdf: bool = False) 
 
       <div class="section">
         <div class="scope-box">
-          <h3>4. Biên bản tự đối chiếu &amp; danh sách kiểm tra trước khi nộp</h3>
+          <h3>4. Danh sách kiểm tra &amp; lưu giữ chứng từ (tối thiểu 5 năm)</h3>
           <ol style="margin:0;padding-left:20px;">{checklist_html}</ol>
+          <p style="margin:10px 0 0;font-size:12.5px;color:#475569;">
+            Tờ khai chính thức được nộp hoàn toàn điện tử trên eTax Mobile / HTKK bằng xác thực cá nhân của bạn — không cần in hay ký tay bản hướng dẫn này.
+          </p>
         </div>
-        {reconcile_sign_html}
       </div>
 
       <div class="disclaimer-footer">

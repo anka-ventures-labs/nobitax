@@ -48,8 +48,8 @@ const PRODUCTS: readonly ProductPresentation[] = [
       "Kế hoạch xử lý 30 ngày & file lịch thuế 12 tháng (.ics) nhập thẳng vào lịch điện thoại",
     ],
     deliverables: [
-      { name: "Thư nhận định & tư vấn cá nhân hóa của Nobi", desc: "Chẩn đoán rủi ro trọng yếu trên chính số liệu của bạn + góc nhìn rà soát thực tế của cơ quan thuế" },
-      { name: "Báo cáo phân loại 14 hạng mục (.html / bản in PDF)", desc: "14 hạng mục đầy đủ R01–R14, khung phạt & lộ trình xử lý 30 ngày" },
+      { name: "Bản nhận định & phân tích cá nhân hóa của Nobi", desc: "Phân tích rủi ro trọng yếu trên chính số liệu của bạn + góc nhìn rà soát thực tế của cơ quan thuế" },
+      { name: "Báo cáo phân loại 14 hạng mục (.pdf & .html)", desc: "14 hạng mục đầy đủ R01–R14 có dẫn nguồn văn bản pháp luật, khung phạt & lộ trình xử lý 30 ngày" },
       { name: "Lịch nhắc hạn thuế 12 tháng (.ics) + 20 tin nhắn Nobi", desc: "Tự động điều chỉnh ngày nghỉ lễ 2026–2027" },
     ],
   },
@@ -71,7 +71,7 @@ const PRODUCTS: readonly ProductPresentation[] = [
     ],
     deliverables: [
       { name: "Bảng kê Excel công thức sống (.xlsx) + dữ liệu đối chiếu (.json/.csv)", desc: "Tính đúng theo nhóm ngành nghề thực tế & điền sẵn 100% thông tin hành chính" },
-      { name: "Hướng dẫn trực quan eTax Mobile & Biên bản tự đối chiếu (.html / in PDF)", desc: "Hình minh họa từng màn hình có khung đỏ chỉ chỗ nhập + danh sách lưu trữ hồ sơ" },
+      { name: "Hướng dẫn trực quan eTax Mobile & Bảng đối chiếu (.pdf & .html)", desc: "Hình minh họa từng màn hình có khung đỏ chỉ chỗ nhập + danh sách lưu giữ chứng từ 5 năm" },
       { name: "Tặng kèm 30 tin nhắn hỏi Nobi", desc: "Hỗ trợ rà lại từng trường thông tin trước khi bạn tự bấm nộp" },
     ],
   },
@@ -92,7 +92,7 @@ const PRODUCTS: readonly ProductPresentation[] = [
     ],
     deliverables: [
       { name: "Bảng Excel đối soát nhiều kỳ (.xlsx)", desc: "Công thức sống tính thuế chênh lệch, số ngày tính lãi loại trừ ngày nộp & khung phạt cá nhân 50%" },
-      { name: "Hồ sơ giải trình, hướng dẫn màn hình & Văn bản điền sẵn (.html / in PDF)", desc: "Bản dự thảo văn bản giải trình tách riêng trang để rà soát, in & ký + bộ Q&A chuẩn bị" },
+      { name: "Hồ sơ đối soát & hướng dẫn xử lý (.pdf) + Văn bản giải trình Word (.docx)", desc: "File Word (.docx) điền sẵn để bạn chỉnh sửa, in & ký nếu cơ quan thuế yêu cầu + bộ Q&A chuẩn bị" },
       { name: "Lịch xử lý (.ics) + 50 tin nhắn hỏi Nobi", desc: "Đồng hành xử lý từng kỳ từ cũ nhất đến mới nhất" },
     ],
   },

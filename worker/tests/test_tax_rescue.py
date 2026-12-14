@@ -115,12 +115,14 @@ def test_tax_rescue_workbook_has_exclusive_day_formulas_and_prefilled_sign_box()
     assert ws_legal["B3"].value == 10000
 
     report = render_tax_rescue_html(snapshot, try_pdf=False)
-    assert "VĂN BẢN GIẢI TRÌNH" in report.html_content
+    assert "Van_ban_giai_trinh_2026.docx" in report.html_content
+    assert "không nộp file báo cáo tổng hợp này cho cơ quan thuế" in report.html_content
     assert "079092001234" in report.html_content
     assert "Thuế cơ sở Quận 1 — Thuế TP.HCM" in report.html_content
     assert "[CẦN BẠN ĐIỀN]" not in report.html_content
-    assert 'data-sign-block="rescue_letter_taxpayer_sign"' in report.html_content
-    assert "[KÝ &amp; GHI RÕ HỌ TÊN TẠI ĐÂY]" in report.html_content
+    assert "data-sign-block=" not in report.html_content
+    assert "https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?" in report.html_content
+    assert "Nhận định &amp; Tư vấn" not in report.html_content
     assert "Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức" in report.html_content
     assert "Khuyến nghị làm việc trực tiếp với Đại lý thuế" in report.html_content
     assert "sót doanh thu chuyển khoản Quý 3/2025" in report.html_content

@@ -296,7 +296,10 @@ print(json.dumps({
   assert.ok(!hkdHtmlText.includes("[CẦN BẠN ĐIỀN]"), "TA-7 violation: unfilled marker in HKD filing_pack HTML");
   assert.ok(hkdHtmlText.includes("18.000.000đ"), "Expected 18.000.000đ VAT in HKD filing_pack HTML");
   assert.ok(hkdHtmlText.includes("2.800.000đ"), "Expected 2.800.000đ PIT in HKD filing_pack HTML");
-  assert.ok(hkdHtmlText.includes('data-sign-block="self_reconciliation_sign"'), "Missing sign-here block in HKD filing_pack");
+  assert.ok(!hkdHtmlText.includes("data-sign-block="), "Filing pack HTML must NOT have a paper sign-here box");
+  assert.ok(hkdHtmlText.includes("không nộp file báo cáo này cho cơ quan thuế"), "Missing explicit non-submission callout");
+  assert.ok(hkdHtmlText.includes("https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?"), "Missing clickable official vbpl.vn legal link");
+  assert.ok(!/nhận định\s*&amp;\s*tư vấn/i.test(hkdHtmlText), "Affirmative tư vấn heading must be removed");
   assert.ok(hkdHtmlText.includes("Để trống — người nộp thuế tự khai"), "Missing blank agent block");
   assert.ok(hkdHtmlText.includes("Hình minh họa do Nobitax dựng lại — không phải giao diện chính thức"));
   summary.push("E10 PASS: HKD filing_pack (390k) — 1% VAT (18M), 0.5% PIT - 30% relief (2.8M), live formulas, 0 placeholders, 0 XML");
@@ -509,7 +512,9 @@ print(json.dumps({
   assert.ok(rescueHtmlText.includes("409 ngày"), "Expected 409 exclusive interest days for 2025-Q3");
   assert.ok(rescueHtmlText.includes("224 ngày"), "Expected 224 exclusive interest days for 2026-Q1");
   assert.ok(rescueHtmlText.includes("Chủ hộ tự rà soát sao kê phát hiện sót tờ khai Q3/2025"));
-  assert.ok(rescueHtmlText.includes('data-sign-block="rescue_letter_taxpayer_sign"'));
+  assert.ok(!rescueHtmlText.includes("data-sign-block="), "Tax rescue dossier HTML must NOT embed a sign-here box (kept strictly in .docx)");
+  assert.ok(rescueHtmlText.includes("Van_ban_giai_trinh_2026.docx"), "Tax rescue dossier must reference standalone .docx letter");
+  assert.ok(rescueHtmlText.includes("không nộp file báo cáo tổng hợp này cho cơ quan thuế"), "Missing explicit non-submission callout");
   assert.ok(rescueHtmlText.includes("Khuyến nghị làm việc trực tiếp với Đại lý thuế"));
   summary.push("E12 PASS: tax_rescue (590k) — exclusive-day formulas (=MAX(0,K-J-1)), 409d/224d, real .pdf + editable .docx letter");
 

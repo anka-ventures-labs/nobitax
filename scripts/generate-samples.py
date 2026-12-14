@@ -241,7 +241,7 @@ def main() -> None:
             "taxOfficerPriorities": [
                 {"title": "1. Xử lý từ kỳ cũ nhất (2025-Q3) trước 2026-Q1", "detail": "Nộp tờ khai lần đầu quá hạn kỳ 2025-Q3 trước, sau đó nộp tờ khai điều chỉnh kỳ 2026-Q1."},
                 {"title": "2. Nộp đủ 20.000.000đ thuế gốc + tiền chậm nộp sớm", "detail": "Lưu biên lai nộp ngân sách nhà nước làm căn cứ ghi nhận tự giác khắc phục."},
-                {"title": "3. Chuẩn bị văn bản giải trình & sao kê đối chiếu", "detail": "Sử dụng bản dự thảo văn bản giải trình tách riêng trang cuối khi cơ quan thuế quản lý trực tiếp yêu cầu."},
+                {"title": "3. Chuẩn bị văn bản giải trình & sao kê đối chiếu", "detail": "Sử dụng tệp Word Van_ban_giai_trinh_2026.docx đi kèm khi cơ quan thuế quản lý trực tiếp yêu cầu giải trình bằng văn bản."},
             ],
             "strategicRecommendations": [
                 "Mở file Excel Tong_Hop_Nhieu_Nam và cập nhật cột K (Ngày dự kiến nộp tiền) nếu thay đổi ngày nộp.",
@@ -255,6 +255,10 @@ def main() -> None:
                 {"question": "Các khoản chuyển khoản không phải doanh thu đã tách chưa?", "guidance": "Đánh dấu rõ các khoản vay, hoàn tiền, chuyển nội bộ trên sao kê đối chiếu."},
             ],
         },
+        "rule_versions": [
+            {"provision": "Luật Quản lý thuế 108/2025/QH15 Điều 16 khoản 2", "note": "Tiền chậm nộp 0,03%/ngày; loại trừ ngày nộp tiền (NĐ 252/2026/NĐ-CP Điều 26)"},
+            {"provision": "Nghị định 125/2020/NĐ-CP Điều 13", "note": "Khung phạt nộp chậm tờ khai (cá nhân áp dụng 50% mức phạt tổ chức theo Điều 7)"},
+        ],
         "visual_walkthroughs": [
             {
                 "id": "hkd_correction_flow",

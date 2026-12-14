@@ -223,6 +223,20 @@ tbody tr:nth-child(even) {
   color: var(--muted);
   break-inside: avoid;
 }
+.usage-notice {
+  background: #EEF2FF;
+  border-bottom: 1px solid #C7D2FE;
+  color: #1E3A8A;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 28px;
+}
+.legal-link {
+  color: #1D4ED8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}
 @media print {
   body { background: #FFFFFF; padding: 0; }
   .page { border: none; box-shadow: none; border-radius: 0; max-width: none; }
@@ -275,6 +289,7 @@ tbody tr:nth-child(even) {
         <div class="header-meta">Bộ tài liệu tham khảo &amp; bảng đối chiếu số liệu theo tên trường cho Hộ kinh doanh (không thay thế tờ khai chính thức)</div>
       </div>
     </div>
+    <div class="usage-notice">Tài liệu đối chiếu dành riêng cho bạn — nộp tờ khai chính thức trên eTax Mobile / HTKK (không nộp file báo cáo này cho cơ quan thuế).</div>
     <div class="meta-grid">
       <div class="meta-item"><div class="meta-label">Chủ thể thuế</div><div class="meta-val">HKD Minh An Shop (Bản mẫu)</div></div>
       <div class="meta-item"><div class="meta-label">Mẫu tờ khai / Kỳ</div><div class="meta-val">01/CNKD · Năm 2026</div></div>
@@ -282,12 +297,12 @@ tbody tr:nth-child(even) {
       <div class="meta-item"><div class="meta-label">Phiên bản quy tắc</div><div class="meta-val">vset_2026_12_seed_01</div></div>
     </div>
     <div class="content">
-      <div class="section"><h2>Nhận định &amp; Tư vấn chuyên sâu — Lưu ý rà soát trước khi kê khai thuế kỳ 2026 (1.800.000.000đ)</h2><p style='margin:0 0 8px;'>Hồ sơ mẫu đối chiếu đúng nhóm Phân phối, cung cấp hàng hóa (GTGT 1%, TNCN 0,5%): doanh thu năm 1.800.000.000đ, thuế GTGT tham chiếu 18.000.000đ và thuế TNCN sau giảm 30% theo NĐ 398/2026 là 2.800.000đ (giảm 1.200.000đ chỉ áp dụng trên TNCN, giữ nguyên GTGT).</p><p style='margin:0 0 8px;'>Bảng kê doanh thu (định dạng Nobitax) và hướng dẫn từng màn hình eTax Mobile bên dưới đã điền sẵn 100% số liệu để bạn đối chiếu và tự xác nhận OTP.</p><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Những điểm cơ quan thuế thường rà soát trước tiên với hồ sơ này:</div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>1. Xác nhận đúng nhóm ngành Phân phối hàng hóa</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Đảm bảo toàn bộ mặt hàng thương mại bán lẻ được gom đúng nhóm thuế suất GTGT 1%, TNCN 0,5%.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>2. Kiểm tra phần giảm 30% TNCN theo NĐ 398/2026</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Chỉ áp dụng cho cá nhân cư trú có doanh thu năm không vượt 10 tỷ đồng; không giảm trên phần GTGT.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>3. Lưu giữ đầy đủ chứng từ &amp; biên bản tự đối chiếu</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Lưu file Excel công thức sống, bảng tự đối chiếu có chữ ký cá nhân, sao kê và biên lai nộp thuế.</div></div></div><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Khuyến nghị xử lý ưu tiên:</div><ul style='margin:6px 0 0;padding-left:20px;font-size:13.5px;'><li style='margin-bottom:5px;'>Đối chiếu tổng số trên sheet S1a_S2a_Doanh_Thu trước khi nhập trên eTax Mobile.</li><li style='margin-bottom:5px;'>Giữ trống mục Nhân viên Đại lý thuế vì bạn tự kê khai.</li><li style='margin-bottom:5px;'>Nộp tờ khai trước hạn ít nhất 3 ngày làm việc và lưu thông báo tiếp nhận.</li></ul></div></div>
+      <div class="section"><h2>Nhận định &amp; Phân tích chuyên sâu — Lưu ý rà soát trước khi kê khai thuế kỳ 2026 (1.800.000.000đ)</h2><p style='margin:0 0 8px;'>Hồ sơ mẫu đối chiếu đúng nhóm Phân phối, cung cấp hàng hóa (GTGT 1%, TNCN 0,5%): doanh thu năm 1.800.000.000đ, thuế GTGT tham chiếu 18.000.000đ và thuế TNCN sau giảm 30% theo NĐ 398/2026 là 2.800.000đ (giảm 1.200.000đ chỉ áp dụng trên TNCN, giữ nguyên GTGT).</p><p style='margin:0 0 8px;'>Bảng kê doanh thu (định dạng Nobitax) và hướng dẫn từng màn hình eTax Mobile bên dưới đã điền sẵn 100% số liệu để bạn đối chiếu và tự xác nhận OTP.</p><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Những điểm cơ quan thuế thường rà soát trước tiên với hồ sơ này:</div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>1. Xác nhận đúng nhóm ngành Phân phối hàng hóa</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Đảm bảo toàn bộ mặt hàng thương mại bán lẻ được gom đúng nhóm thuế suất GTGT 1%, TNCN 0,5%.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>2. Kiểm tra phần giảm 30% TNCN theo NĐ 398/2026</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Chỉ áp dụng cho cá nhân cư trú có doanh thu năm không vượt 10 tỷ đồng; không giảm trên phần GTGT.</div></div><div style='padding:10px 12px;border-radius:10px;background:#FAF7F0;border:1px solid #E8DFC8;margin-top:8px;'><div style='font-weight:700;font-size:13.5px;color:#1B2952;'>3. Lưu giữ đầy đủ chứng từ &amp; biên bản tự đối chiếu</div><div style='font-size:13px;color:#334155;margin-top:3px;'>Lưu file Excel công thức sống, bảng tự đối chiếu có chữ ký cá nhân, sao kê và biên lai nộp thuế.</div></div></div><div style='margin-top:12px;'><div style='font-weight:700;font-size:13.5px;color:#26386B;'>Khuyến nghị xử lý ưu tiên:</div><ul style='margin:6px 0 0;padding-left:20px;font-size:13.5px;'><li style='margin-bottom:5px;'>Đối chiếu tổng số trên sheet S1a_S2a_Doanh_Thu trước khi nhập trên eTax Mobile.</li><li style='margin-bottom:5px;'>Giữ trống mục Nhân viên Đại lý thuế vì bạn tự kê khai.</li><li style='margin-bottom:5px;'>Nộp tờ khai trước hạn ít nhất 3 ngày làm việc và lưu thông báo tiếp nhận.</li></ul></div></div>
       <div class="section">
         <h2>1. Tóm tắt số liệu đã đối soát</h2>
         <table>
           <thead><tr><th>Chỉ tiêu</th><th class="num">Giá trị</th><th>Căn cứ pháp lý</th></tr></thead>
-          <tbody><tr><td><strong>Tổng doanh thu đối chiếu năm 2026</strong></td><td class='num'>1.800.000.000đ</td><td>Bảng kê doanh thu (định dạng Nobitax)</td></tr><tr><td><strong>Thuế GTGT dự kiến (1% nhóm phân phối — không giảm NĐ 398)</strong></td><td class='num'>18.000.000đ</td><td>Luật Thuế GTGT 48/2024/QH15 Đ.12</td></tr><tr><td><strong>Thuế TNCN dự kiến sau giảm 30% NĐ 398/2026 (0,5% phần vượt 1 tỷ)</strong></td><td class='num'>2.800.000đ</td><td>Luật 109/2025 Đ.7; NĐ 398/2026 Đ.2</td></tr></tbody>
+          <tbody><tr><td><strong>Tổng doanh thu đối chiếu năm 2026</strong></td><td class='num'>1.800.000.000đ</td><td>Bảng kê doanh thu (định dạng Nobitax)</td></tr><tr><td><strong>Thuế GTGT dự kiến (1% nhóm phân phối — không giảm NĐ 398)</strong></td><td class='num'>18.000.000đ</td><td><a class="legal-link" href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=48%2F2024%2FQH15" target="_blank" rel="noopener noreferrer" title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn">Luật Thuế GTGT 48/2024/QH15</a> Đ.12</td></tr><tr><td><strong>Thuế TNCN dự kiến sau giảm 30% NĐ 398/2026 (0,5% phần vượt 1 tỷ)</strong></td><td class='num'>2.800.000đ</td><td><a class="legal-link" href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=109%2F2025" target="_blank" rel="noopener noreferrer" title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn">Luật 109/2025</a> Đ.7; <a class="legal-link" href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=398%2F2026%2FN%C4%90-CP" target="_blank" rel="noopener noreferrer" title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn">NĐ 398/2026</a> Đ.2</td></tr></tbody>
         </table>
       </div>
 
@@ -295,7 +310,7 @@ tbody tr:nth-child(even) {
         <h2>2. Dấu vết tối ưu giảm trừ / phương pháp tính thuế</h2>
         <table>
           <thead><tr><th>Bước / Khoản mục</th><th>Diễn giải chi tiết</th><th class="num">Số tiền / Giá trị</th><th>Căn cứ</th></tr></thead>
-          <tbody><tr><td>Áp dụng giảm 30% thuế TNCN kinh doanh (NĐ 398/2026)</td><td>Cá nhân cư trú, tổng doanh thu ≤ 10 tỷ đồng; chỉ giảm trên TNCN (4.000.000đ × 30%), giữ nguyên GTGT.</td><td class='num'>1.200.000đ</td><td>NĐ 398/2026/NĐ-CP Điều 2</td></tr></tbody>
+          <tbody><tr><td>Áp dụng giảm 30% thuế TNCN kinh doanh (NĐ 398/2026)</td><td>Cá nhân cư trú, tổng doanh thu ≤ 10 tỷ đồng; chỉ giảm trên TNCN (4.000.000đ × 30%), giữ nguyên GTGT.</td><td class='num'>1.200.000đ</td><td><a class="legal-link" href="https://vbpl.vn/TW/Pages/vbpq-timkiem.aspx?dvid=13&amp;IsVietNamese=True&amp;Keyword=398%2F2026%2FN%C4%90-CP" target="_blank" rel="noopener noreferrer" title="Tra cứu văn bản gốc trên Cổng pháp luật quốc gia vbpl.vn">NĐ 398/2026/NĐ-CP</a> Điều 2</td></tr></tbody>
         </table>
       </div>
 
@@ -326,10 +341,12 @@ tbody tr:nth-child(even) {
 
       <div class="section">
         <div class="scope-box">
-          <h3>4. Biên bản tự đối chiếu &amp; danh sách kiểm tra trước khi nộp</h3>
+          <h3>4. Danh sách kiểm tra &amp; lưu giữ chứng từ (tối thiểu 5 năm)</h3>
           <ol style="margin:0;padding-left:20px;"><li>Đối chiếu lại họ tên, số định danh cá nhân / MST, địa chỉ kinh doanh và nhóm ngành nghề trước khi gửi trên eTax Mobile.</li><li>Kiểm tra khớp số tổng doanh thu với sao kê ngân hàng, báo cáo sàn TMĐT và hóa đơn điện tử gốc.</li><li>Lưu giữ Bảng kê doanh thu Excel, bảng tự đối chiếu này cùng chứng từ gốc theo quy định lưu trữ hồ sơ kế toán.</li></ol>
+          <p style="margin:10px 0 0;font-size:12.5px;color:#475569;">
+            Tờ khai chính thức được nộp hoàn toàn điện tử trên eTax Mobile / HTKK bằng xác thực cá nhân của bạn — không cần in hay ký tay bản hướng dẫn này.
+          </p>
         </div>
-        <div class="sign-here-box" data-sign-block="self_reconciliation_sign"><div style="font-size:12px;font-style:italic;color:#475569;margin-bottom:6px;">TP. Hồ Chí Minh, ngày 2026-12-15</div><div class="sign-here-label">[KÝ &amp; GHI RÕ HỌ TÊN — LƯU HỒ SƠ CÁ NHÂN]</div><div class="sign-here-space">(Khoảng trống tối thiểu 32mm để ký và ghi rõ họ tên)</div><div class="sign-here-name">Trần Thị Minh An</div><div class="sign-here-sub">Biên bản tự đối chiếu để người nộp thuế tự lưu cùng sao kê và chứng từ gốc. Khi nộp điện tử trên eTax Mobile không cần ký tay bản giấy này.</div></div>
       </div>
 
       <div class="disclaimer-footer">
