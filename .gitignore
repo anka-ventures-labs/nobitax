@@ -10,9 +10,15 @@ next-env.d.ts
 
 # Local env & runtime vault
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .nobitax-vault/
+
+# Python worker & local packages dist
+worker/.venv/
+**/__pycache__/
+.pytest_cache/
+packages/*/dist/
 
 # Tests & build
 coverage/

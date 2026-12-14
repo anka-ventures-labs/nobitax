@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guards:
+    name: Static Guards & Copy/SDK Integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify vendored SDK checksums
+        run: (cd vendor/sdk && sha256sum -c SHA256SUMS)
+
+      - name: Verify locked copy pack hash & 14 risk labels
+        run: node scripts/check-copy-hash.mjs
+
+      - name: Verify zero hardcoded tax literals & banned copy
+        run: node scripts/check-no-tax-literals.mjs
+
+  web:
+    name: Web — Typecheck, Lint, Vitest & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+      NODE_OPTIONS: --max-old-space-size=2048
+      NOBITAX_WORKER_HMAC_SECRET: ci-test-worker-hmac-secret
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck packages & Next.js app
+        run: npm run typecheck
+
+      - name: Lint (zero warnings)
+        run: npm run lint
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: Production Next.js build
+        run: npm run build
+
+  worker:
+    name: Python Worker — Pytest, Chromium PDF & DOCX
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install worker dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r worker/requirements.txt pytest httpx
+
+      - name: Run Python worker tests (including real PDF & DOCX)
+        working-directory: worker
+        run: pytest -q
+
+      - name: Verify worker health capabilities (xlsx, docx, pdf)
+        run: |
+          python -c "
+          import sys
+          sys.path.insert(0, 'worker')
+          from server import get_worker_capabilities
+          caps = get_worker_capabilities()
+          print('Capabilities:', caps)
+          assert caps['xlsx'] is True
+          assert caps['docx'] is True
+          assert caps['pdf'] is True, f'Expected pdf=True on ubuntu-latest, got {caps}'
+          "
+
+  postgres-migrations:
+    name: PostgreSQL 17 — Fresh & Idempotent Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: nobitax
+          POSTGRES_PASSWORD: nobitax_ci_password
+          POSTGRES_DB: nobitax_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run PG17 migrations (fresh + idempotent re-run)
+        env:
+          DATABASE_URL: postgresql://nobitax:nobitax_ci_password@127.0.0.1:5432/nobitax_ci
+        run: |
+          node scripts/migrate.mjs
+          node scripts/migrate.mjs
