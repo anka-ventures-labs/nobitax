@@ -179,11 +179,16 @@ export const POLICY_PAGES: readonly PolicyPage[] = [
         bullets: [
           "Giao dịch bị trừ tiền hai lần cho cùng một gói dịch vụ do lỗi kỹ thuật.",
           "Bộ hồ sơ đã thanh toán không thể khởi tạo được do lỗi hệ thống của Nobitax và không thể khắc phục sau khi đội ngũ kỹ thuật kiểm tra.",
-          "Chứng từ của bạn bị gián đoạn giữa chừng: lượt tạo hồ sơ đã thanh toán luôn được bảo lưu nguyên vẹn (chưa tính hoàn tất) cho đến khi bạn bổ sung hoặc xác nhận lại chứng từ.",
         ],
       },
       {
-        heading: "4. Yêu cầu về quyền dữ liệu cá nhân",
+        heading: "4. Bảo lưu lượt tạo hồ sơ khi chứng từ gián đoạn",
+        paragraphs: [
+          "Nếu chứng từ của bạn bị gián đoạn, thay đổi hoặc chưa đọc được đầy đủ sau khi đã thanh toán, lượt tạo hồ sơ vẫn được bảo lưu nguyên vẹn (chưa tính hoàn tất) để bạn bổ sung hoặc xác nhận lại và tiếp tục tạo hồ sơ mà không mất thêm phí; trường hợp này áp dụng cơ chế bảo lưu lượt sử dụng thay vì hoàn tiền.",
+        ],
+      },
+      {
+        heading: "5. Yêu cầu về quyền dữ liệu cá nhân",
         paragraphs: [
           "Các yêu cầu truy cập, xuất dữ liệu hoặc xóa vĩnh viễn tài khoản được thực hiện trực tiếp tại mục Quyền riêng tư & Dữ liệu (/profile/privacy) và xử lý đúng thời hạn theo quy định pháp luật hiện hành.",
         ],
