@@ -1,6 +1,6 @@
-# Nobitax Zero-Cost Dev Server (`anka-asus-ci`)
+# Nobitax Asus Server Operations (`anka-asus-ci`)
 
-Isolated, zero-sudo development environment on the Asus Ubuntu LAN/Tailscale box (`anka-asus-ci`, user `minhnkn`) used in place of paid Vercel + Supabase during pre-production development and E2E testing.
+Isolated, zero-sudo deployment and operations environment on the Asus Ubuntu box (`anka-asus-ci`, user `minhnkn`, 2-core Intel i5-3317U, 3.2 GiB RAM) supporting both LAN/Tailscale dev and public production fronted by Cloudflare Tunnel (`https://nobitax.atumplatform.com` → `http://127.0.0.1:3100`).
 
 ## Isolation Guarantee
 
@@ -19,12 +19,14 @@ Existing services on `anka-asus-ci` are **never** touched, restarted, or shared:
 
 ```text
 ~/services/nobitax/
-├── .env.dev              # chmod 600 — generated PG password & DATABASE_URL (NEVER commit)
+├── .env.dev              # chmod 600 — dev credentials & flags (NEVER commit)
+├── .env.prod             # chmod 600 — production credentials & flags (NEVER commit)
 ├── app/                  # Synced Next.js app, packages, migrations, Python worker
-├── bin/                  # Copied operational scripts (bootstrap-pg17.sh, deploy-dev.sh, healthcheck.sh)
-├── logs/                 # postgres.log, web.log, worker.log
+├── backups/              # chmod 700 — nightly pg_dump (.dump) + vault archives (.tar.gz)
+├── bin/                  # Copied operational scripts (bootstrap, deploy, healthcheck, crons, backup)
+├── logs/                 # postgres.log, web.log, worker.log, cron.log, watchdog.log, backup.log
 ├── pgdata/               # Isolated PostgreSQL 17 cluster (conf.d/99-nobitax.conf, pg_hba.conf)
-├── run/                  # chmod 700 — private Unix socket dir + web.pid / worker.pid
+├── run/                  # chmod 700 — private Unix socket dir + PID & flock files
 └── vault/                # chmod 700 — private local object vault
     ├── uploads/          # chmod 700
     ├── artifacts/        # chmod 700
@@ -49,13 +51,14 @@ Existing services on `anka-asus-ci` are **never** touched, restarted, or shared:
 ## Memory Footprint & Extensions (3.2 GiB RAM Host)
 
 PostgreSQL 17 is tuned in `pgdata/conf.d/99-nobitax.conf` to stay lightweight alongside existing services:
-- `max_connections = 30`
+- `max_connections = 50` (configurable via `PG_MAX_CONNECTIONS`)
 - `shared_buffers = 128MB`
 - `work_mem = 4MB`
 - `maintenance_work_mem = 32MB`
 - `effective_cache_size = 512MB`
 - `max_worker_processes = 4`, `max_parallel_workers = 2`
-- Next.js build runs with `NODE_OPTIONS=--max-old-space-size=1024`; runtime uses `768MB`.
+- Production Next.js runs with `NODE_OPTIONS=--max-old-space-size=640` (prefer `./infra/asus/deploy-prod.sh --prebuilt` so `next build` runs off-box).
+- Production Python worker runs with `WORKER_MAX_CONCURRENCY=1` and `WORKER_QUEUE_TIMEOUT_SECONDS=45` to serialize Chromium PDF / Tesseract OCR heavy jobs while keeping `GET /health` non-blocking.
 
 **Extensions:**
 - `pg_trgm` — enabled in `nobitax_dev`
@@ -73,15 +76,29 @@ All scripts can be run from your workstation (they dispatch cleanly over SSH to 
 # 2. Verify health (add --strict once web + worker are deployed)
 ./infra/asus/healthcheck.sh
 
-# 3. Deploy repo -> apply SQL migrations -> build -> restart web (:3100) & worker (:3101)
+# 3. Dev deploy (uses .env.dev)
 ./infra/asus/deploy-dev.sh
 ./infra/asus/deploy-dev.sh --dry-run          # preview rsync only
 ./infra/asus/deploy-dev.sh --skip-build       # migrations + restart only
 
-# 4. Inspect logs on anka-asus-ci
+# 4. Production deploy (uses .env.prod, enforces safety invariants, off-box build recommended)
+./infra/asus/deploy-prod.sh --prebuilt
+./infra/asus/deploy-prod.sh --skip-build      # migrations + restart only
+
+# 5. Reboot persistence (systemd --user when Linger=yes, else @reboot + 1-min watchdog) & crons
+./infra/asus/install-systemd-and-crons.sh
+
+# 6. Manual nightly backup test (pg_dump custom + vault tar.gz + 14-day pruning + optional rsync)
+./infra/asus/backup-nobitax.sh
+
+# 7. Cloudflare Tunnel & public cutover runbook
+# See infra/asus/cloudflare-tunnel.md and infra/asus/cloudflared-nobitax-ingress.yml.example
+
+# 8. Inspect logs on anka-asus-ci
 ssh anka-asus-ci 'tail -n 100 ~/services/nobitax/logs/postgres.log'
 ssh anka-asus-ci 'tail -n 100 ~/services/nobitax/logs/web.log'
 ssh anka-asus-ci 'tail -n 100 ~/services/nobitax/logs/worker.log'
+ssh anka-asus-ci 'tail -n 100 ~/services/nobitax/logs/cron.log'
 ```
 
 ## Stop & Clean Up
