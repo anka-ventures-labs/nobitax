@@ -26,6 +26,11 @@ import {
   type AccountPaidBalance,
 } from "./ledger";
 import {
+  createPayosPaymentLink,
+  PayosLinkCreationError,
+  PayosUnconfiguredError,
+} from "./payos";
+import {
   deleteCommerceClaimAsync,
   findEntitlementByPurchaseIdAsync,
   findPurchaseByIdAsync,
@@ -288,6 +293,8 @@ export interface CheckoutRefusal {
     | "entity_type"
     | "rule_under_review"
     | "idempotency_key_conflict"
+    | "payos_unconfigured"
+    | "payos_link_creation_failed"
     | "unknown_sku";
   httpStatus: number;
   message: string;
@@ -530,31 +537,51 @@ export async function createCheckout(
     async execute({ request, claim }) {
       const orderCode = await nextPayosOrderCodeAsync(repo);
       const now = Date.now();
+      const expiresAtMs = now + 15 * 60 * 1000;
       const purchaseId = `pur_${randomUUID()}`;
-      const transferNote = `NOBITAX ${orderCode}`;
-      const payosQrUrl = `https://img.vietqr.io/image/970407-NOBITAX-compact2.png?amount=${claim.resolvedPrice.finalPriceVnd}&addInfo=${encodeURIComponent(transferNote)}`;
 
-      const purchase: PurchaseRecord = {
-        id: purchaseId,
-        idempotencyKey: idempKey,
-        accountId: request.accountId,
-        entityId: claim.entityId,
-        taxYear: claim.taxYear,
-        sku: request.sku,
-        amountVnd: claim.resolvedPrice.finalPriceVnd,
-        firstTimeDiscountApplied: claim.resolvedPrice.firstTimeApplied,
-        status: "pending",
-        evidenceRevision: claim.evidenceRevision,
-        evidenceSnapshotHash: claim.evidenceSnapshotHash,
-        payosOrderCode: orderCode,
-        payosQrUrl,
-        payosTransferNote: transferNote,
-        receiptHash: null,
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + 15 * 60 * 1000).toISOString(),
-        paidAt: null,
-      };
-      return { kind: "succeeded", output: purchase };
+      try {
+        const payosLink = await createPayosPaymentLink({
+          orderCode,
+          amountVnd: claim.resolvedPrice.finalPriceVnd,
+          expiresAtMs,
+          accountId: request.accountId,
+          purchaseId,
+          repo,
+        });
+
+        const purchase: PurchaseRecord = {
+          id: purchaseId,
+          idempotencyKey: idempKey,
+          accountId: request.accountId,
+          entityId: claim.entityId,
+          taxYear: claim.taxYear,
+          sku: request.sku,
+          amountVnd: claim.resolvedPrice.finalPriceVnd,
+          firstTimeDiscountApplied: claim.resolvedPrice.firstTimeApplied,
+          status: "pending",
+          evidenceRevision: claim.evidenceRevision,
+          evidenceSnapshotHash: claim.evidenceSnapshotHash,
+          payosOrderCode: orderCode,
+          payosQrUrl: payosLink.qrDataUrl,
+          payosTransferNote: payosLink.transferNote,
+          payosPaymentLinkId: payosLink.paymentLinkId,
+          payosCheckoutUrl: payosLink.checkoutUrl,
+          payosQrCode: payosLink.qrCode,
+          payosAccountNumber: payosLink.accountNumber,
+          payosAccountName: payosLink.accountName,
+          payosBin: payosLink.bin,
+          paidAmountVnd: null,
+          grantEvidence: null,
+          receiptHash: null,
+          createdAt: new Date(now).toISOString(),
+          expiresAt: new Date(expiresAtMs).toISOString(),
+          paidAt: null,
+        };
+        return { kind: "succeeded", output: purchase };
+      } catch (err) {
+        return { kind: "failed", reason: err };
+      }
     },
 
     async persist({ output }) {
@@ -595,6 +622,30 @@ export async function createCheckout(
   if (result.kind === "refused") {
     return { ok: false, refusal: result.reason };
   }
+  if (result.kind === "failed" && result.phase === "execute") {
+    const err = result.failure.reason;
+    if (err instanceof PayosUnconfiguredError) {
+      return {
+        ok: false,
+        refusal: {
+          code: "payos_unconfigured",
+          httpStatus: 503,
+          message: err.message,
+        },
+      };
+    }
+    if (err instanceof PayosLinkCreationError) {
+      return {
+        ok: false,
+        refusal: {
+          code: "payos_link_creation_failed",
+          httpStatus: 502,
+          message:
+            "Tạm thời chưa tạo được liên kết thanh toán PayOS. Vui lòng thử lại sau ít giây.",
+        },
+      };
+    }
+  }
   return {
     ok: false,
     refusal: {
@@ -607,15 +658,7 @@ export async function createCheckout(
 
 // ===== PayOS HMAC-SHA256 Signing & Verification (Fail-Closed outside tests!) =====
 
-export class PayosUnconfiguredError extends Error {
-  readonly code = "payos_unconfigured" as const;
-  readonly httpStatus = 503 as const;
-
-  constructor(message = "PAYOS_CHECKSUM_KEY is not configured.") {
-    super(message);
-    this.name = "PayosUnconfiguredError";
-  }
-}
+export { PayosUnconfiguredError };
 
 export function resolvePayosChecksumKey(): string | null {
   const configured = process.env.PAYOS_CHECKSUM_KEY?.trim();
@@ -679,6 +722,8 @@ export interface ConfirmPaymentInput {
   purchaseId?: string;
   payosOrderCode?: string;
   rawReceiptPayload: string;
+  paidAmountVnd?: number;
+  grantEvidence?: Record<string, unknown> | null;
   onAdmitDeliverable?: (entitlement: EntitlementRecord) => Promise<string>;
 }
 
@@ -794,6 +839,14 @@ export async function confirmPurchasePayment(
             status: "paid",
             receiptHash,
             paidAt: claim.purchase.paidAt ?? now,
+            paidAmountVnd:
+              request.paidAmountVnd !== undefined
+                ? request.paidAmountVnd
+                : (claim.purchase.paidAmountVnd ?? claim.purchase.amountVnd),
+            grantEvidence:
+              request.grantEvidence !== undefined
+                ? request.grantEvidence
+                : (claim.purchase.grantEvidence ?? null),
           };
           await savePurchaseAsync(paidPurchase, repo);
 

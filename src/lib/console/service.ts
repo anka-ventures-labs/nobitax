@@ -17,6 +17,7 @@ import {
   type StaffPrincipal,
 } from "@anka-ventures/expert-console";
 import { PRODUCT_CATALOG, type ProductSku } from "@/lib/commerce/catalog";
+import { listOpenErrorLogs, type ErrorLogRecord } from "@/lib/commerce/error-logs";
 import { NOBITAX_REFERRAL_BONUS_MESSAGES } from "@/lib/commerce/referrals";
 import { getRepository, resolvePgExecutor } from "@/lib/db";
 import { listLlmUsageEventsSince } from "./usage-store";
@@ -101,6 +102,47 @@ function skuLabel(sku: string): string {
   return item ? item.name : sku;
 }
 
+function errorLogToAttentionItem(log: ErrorLogRecord): AttentionItem {
+  const severity: AttentionItem["severity"] =
+    log.severity === "critical" || log.severity === "error"
+      ? "critical"
+      : log.severity === "warning"
+        ? "warning"
+        : "info";
+
+  const isPaymentIncident =
+    log.category === "payment" ||
+    log.category === "payment_security" ||
+    log.message.startsWith("orphan_payment:") ||
+    log.message.startsWith("payment_") ||
+    log.message.startsWith("purchase_") ||
+    log.message.startsWith("payos_") ||
+    log.message.startsWith("verified_payment_");
+
+  const detailParts: string[] = [];
+  if (log.route) detailParts.push(log.route);
+  if (log.purchaseId) detailParts.push(`purchase=${log.purchaseId}`);
+  const orderCode = log.contextJson.orderCode;
+  if (orderCode) detailParts.push(`orderCode=${String(orderCode)}`);
+  const errMsg = log.contextJson.error;
+  if (errMsg) detailParts.push(String(errMsg).slice(0, 140));
+
+  return {
+    id: `err_${log.id}`,
+    severity,
+    category: isPaymentIncident ? "payment_uncertain" : "custom",
+    title: isPaymentIncident
+      ? `Sự cố thanh toán: ${log.message}`
+      : `Sự cố hệ thống: ${log.message}`,
+    detail:
+      detailParts.length > 0
+        ? detailParts.join(" · ")
+        : `Trạng thái ${log.status} (${log.severity})`,
+    accountId: log.accountId ?? undefined,
+    createdAt: log.createdAt,
+  };
+}
+
 export async function getNobitaxMissionControl(
   period: PnlPeriod,
   options: { bypassCache?: boolean } = {},
@@ -123,10 +165,11 @@ async function loadMissionControlUncached(
   const todayStartIso = new Date(Date.now() - 24 * 3_600_000).toISOString();
 
   const repo = getRepository();
-  const [activeVersion, worker, llmEvents] = await Promise.all([
+  const [activeVersion, worker, llmEvents, openErrorLogs] = await Promise.all([
     repo.getActiveVersion(),
     probeWorkerHealth(),
     listLlmUsageEventsSince(sinceIso),
+    listOpenErrorLogs({ sinceIso: weekAgoIso, limit: 25 }),
   ]);
 
   const pg = resolvePgExecutor();
@@ -154,18 +197,22 @@ async function loadMissionControlUncached(
       llmUsage: pnlLlmUsage,
       fixedCosts: [{ id: "self-hosted", label: "Asus Dev Host", monthlyVnd: 0 }],
     });
-    const attention: AttentionItem[] = worker.healthy
-      ? []
-      : [
-          {
-            id: "worker-unhealthy",
-            severity: "warning",
-            category: "worker_health",
-            title: "Python worker (:3101) không phản hồi",
-            detail: "Kiểm tra tiến trình nobitax-jobs để đảm bảo xuất Excel/PDF & OCR hoạt động.",
-            createdAt: nowIso,
-          },
-        ];
+    const attention: AttentionItem[] = [
+      ...(worker.healthy
+        ? []
+        : [
+            {
+              id: "worker-unhealthy",
+              severity: "warning" as const,
+              category: "worker_health" as const,
+              title: "Python worker (:3101) không phản hồi",
+              detail:
+                "Kiểm tra tiến trình nobitax-jobs để đảm bảo xuất Excel/PDF & OCR hoạt động.",
+              createdAt: nowIso,
+            },
+          ]),
+      ...openErrorLogs.map(errorLogToAttentionItem),
+    ];
 
     return {
       appName: "Nobitax",
@@ -384,6 +431,9 @@ async function loadMissionControlUncached(
       detail: "Xuất Excel/PDF & OCR cục bộ có thể bị gián đoạn cho tới khi worker hoạt động lại.",
       createdAt: nowIso,
     });
+  }
+  for (const log of openErrorLogs) {
+    attention.push(errorLogToAttentionItem(log));
   }
   for (const d of attentionDeliverablesRes.rows) {
     attention.push({

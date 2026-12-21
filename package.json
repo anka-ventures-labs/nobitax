@@ -26,8 +26,10 @@
     "@atum-platform/specialist-protocol": "^0.1.0",
     "@nobitax/legal-core": "file:./packages/legal-core",
     "@nobitax/tax-engine": "file:./packages/tax-engine",
+    "@payos/node": "^2.0.6",
     "next": "^15.5.0",
     "pg": "^8.14.1",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^3.24.2"
@@ -37,6 +39,7 @@
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.13.0",
     "@types/pg": "^8.11.11",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.22.0",
