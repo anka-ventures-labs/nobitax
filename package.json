@@ -23,6 +23,7 @@
     "@anka-ventures/expert-react": "file:./vendor/sdk/anka-ventures-expert-react-0.1.3.tgz",
     "@anka-ventures/expert-runtime": "file:./vendor/sdk/anka-ventures-expert-runtime-0.1.2.tgz",
     "@anka-ventures/expert-workflows": "file:./vendor/sdk/anka-ventures-expert-workflows-0.1.0.tgz",
+    "@atum/protocol": "file:./vendor/atum/atum-protocol-0.7.18.tgz",
     "@atum-platform/specialist-protocol": "^0.1.0",
     "@nobitax/legal-core": "file:./packages/legal-core",
     "@nobitax/tax-engine": "file:./packages/tax-engine",
