@@ -57,6 +57,7 @@ export function SignInCard({
   atumHref,
   claim,
   next,
+  nextPath,
   refCode,
   initialMode = "signIn",
   initialView,
@@ -70,6 +71,13 @@ export function SignInCard({
   claim?: string | null;
   /** Sanitised post-auth path to return to after Google. */
   next?: string | null;
+  /**
+   * Exact in-app page to come back to after Google (e.g. `/atum/lien-ket?attempt=…&claim_profile=…`).
+   * Unlike `next`, Google returns straight here instead of via `/login`'s onboarding hop, and
+   * failures come back as `nextPath?error=…`. The host page is already the Atum surface, so the
+   * in-card Atum CTA is suppressed.
+   */
+  nextPath?: string | null;
   refCode?: string | null;
   initialMode?: SignInMode;
   initialView?: "forgot" | null;
@@ -95,7 +103,8 @@ export function SignInCard({
   const [needsVerify, setNeedsVerify] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const claimHref = atumHref ?? atumClaimHref(claim);
+  const directPath = readNext(nextPath);
+  const claimHref = directPath ? null : (atumHref ?? atumClaimHref(claim));
 
   useEffect(() => {
     let alive = true;
@@ -139,6 +148,7 @@ export function SignInCard({
 
   /** Return target after Google: explicit props, else the current page (e.g. `/atum/lien-ket?claim=`). */
   function googleTargets() {
+    if (directPath) return { callbackURL: directPath, errorCallbackURL: directPath };
     let target = next ?? null;
     if (!target && !claim && typeof window !== "undefined") {
       const here = window.location.pathname;

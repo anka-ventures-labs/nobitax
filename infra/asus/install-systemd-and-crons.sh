@@ -134,6 +134,13 @@ source "$ENV_FILE"
 set +a
 
 APP_PORT="${APP_PORT:-3100}"
+if [[ "$ROUTE" == atum-bot-worker && "${NOBITAX_ATUM_BOT_ENABLED:-}" != true ]]; then
+  exit 0
+fi
+if [[ "$ROUTE" == atum-launch-reconcile && "${NOBITAX_ATUM_LAUNCH_ENABLED:-}" != true &&
+      "${NOBITAX_ATUM_PANEL_ENABLED:-}" != true && "${NOBITAX_ATUM_GROUP_ENABLED:-}" != true ]]; then
+  exit 0
+fi
 if [[ -z "${CRON_SECRET:-}" ]]; then
   printf '[%s] [cron:%s] ERROR CRON_SECRET unset in %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$ROUTE" "$ENV_FILE" >> "$LOG_FILE"
   exit 1
@@ -353,6 +360,8 @@ printf '* * * * * %s/ensure-services.sh %s >> %s/watchdog.log 2>&1\n' "$BIN_DIR"
 fi)
 * * * * * ${BIN_DIR}/run-cron-endpoint.sh purchase-reconcile ${ENV_FILE}
 * * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-outbox ${ENV_FILE}
+* * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-bot-worker ${ENV_FILE}
+*/5 * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-launch-reconcile ${ENV_FILE}
 */15 * * * * ${BIN_DIR}/run-cron-endpoint.sh llm-spend-watchdog ${ENV_FILE}
 15 2 * * * ${BIN_DIR}/run-cron-endpoint.sh privacy-retention ${ENV_FILE}
 30 2 * * * ${BIN_DIR}/backup-nobitax.sh --local --env-file ${ENV_FILE} >> ${LOG_DIR}/backup.log 2>&1

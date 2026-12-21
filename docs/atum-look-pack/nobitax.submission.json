@@ -1,0 +1,110 @@
+{
+  "profile": "atum.look-pack/1",
+  "name": {
+    "vi": "Nobitax",
+    "en": "Nobitax"
+  },
+  "accent": {
+    "light": "#F6C445",
+    "dark": "#FFD666"
+  },
+  "chat": {
+    "background": {
+      "light": {
+        "tone": "light",
+        "base": "#FBF8F0",
+        "layers": []
+      },
+      "dark": {
+        "tone": "dark",
+        "base": "#141E3C",
+        "layers": [
+          {
+            "asset": {
+              "file": "nobitax-glasses-lattice-atum.svg"
+            },
+            "fit": "tile",
+            "tile_px": 144,
+            "position": "center",
+            "opacity": 0.1
+          }
+        ]
+      }
+    },
+    "tokens": {
+      "colors": {
+        "foreground": "#20232B",
+        "background": "#FBF8F0",
+        "owner_bubble": "#FFF3C4",
+        "app_bubble": "#FFFFFF",
+        "bubble_foreground": "#20232B",
+        "border": "#E8E2D3"
+      },
+      "radii": {
+        "owner_bubble": "xl-tail-end",
+        "app_bubble": "xl-tail-start",
+        "composer": "pill"
+      },
+      "fonts": {
+        "ui": "be-vietnam-pro",
+        "body": "literata"
+      },
+      "composer": {
+        "fill": "#FFFFFF",
+        "ink": "#20232B",
+        "action": "#26386B",
+        "action_ink": "#FFFFFF"
+      }
+    }
+  },
+  "start_card": {
+    "band": {
+      "tone": "dark",
+      "base": "#26386B",
+      "layers": [
+        {
+          "asset": {
+            "file": "nobitax-glasses-lattice-atum.svg"
+          },
+          "fit": "tile",
+          "tile_px": 144,
+          "position": "center",
+          "opacity": 0.14
+        }
+      ]
+    }
+  },
+  "regions": {},
+  "panel": {
+    "background": {
+      "light": {
+        "tone": "dark",
+        "base": "#26386B",
+        "layers": [
+          {
+            "asset": {
+              "file": "nobitax-glasses-lattice-atum.svg"
+            },
+            "fit": "tile",
+            "tile_px": 144,
+            "position": "center",
+            "opacity": 0.14
+          }
+        ]
+      },
+      "dark": null
+    },
+    "chrome": {
+      "light": {
+        "tone": "light",
+        "base": "#FBF8F0",
+        "layers": []
+      },
+      "dark": null
+    },
+    "page_base": {
+      "light": "#FBF8F0",
+      "dark": null
+    }
+  }
+}

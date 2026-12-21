@@ -1,0 +1,29 @@
+{
+  "schema": "nobitax.atum-account-claims/1",
+  "enabled": false,
+  "enabled_by": "NOBITAX_ATUM_CLAIMS_ENABLED",
+  "claim_profile": "atum.claims/2",
+  "lifecycle_profile": "atum.app-lifecycle/2",
+  "protocol_header": "0",
+  "claim_endpoint": "/api/platform/identity/claims",
+  "lifecycle_endpoint": "/api/atum/link-events",
+  "return_uri": "https://nobitax.atumplatform.com/atum/lien-ket/hoan-tat",
+  "account_authority": "atum_identity_links",
+  "external_account_reference": "stable_random_per_nobitax_account",
+  "unlink_data_disposition": "app_retains",
+  "credentials": {
+    "native_consent": "NOBITAX_ATUM_CONSENT_SECRET",
+    "claim_create": "ATUM_CLAIM_CREATE_CREDENTIAL",
+    "lifecycle_channel": [
+      "ATUM_LIFECYCLE_TOKEN_CURRENT",
+      "ATUM_LIFECYCLE_TOKEN_PREVIOUS"
+    ],
+    "lifecycle_signing_keys": [
+      "ATUM_LIFECYCLE_PUBLIC_KEY_CURRENT",
+      "ATUM_LIFECYCLE_PUBLIC_KEY_PREVIOUS"
+    ]
+  },
+  "upstream_contracts": {
+    "lifecycle_v2_sha256": "73b588b2f92f5840780edd3599a6528946c09b2587a8307f9b5c3d057fcd98ee"
+  }
+}

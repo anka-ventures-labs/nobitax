@@ -33,6 +33,19 @@ import { POLICY_PAGES } from "./policies";
 const THEME_KEY = "nobitax.chat-theme";
 /** Moon's `lg` breakpoint: at and above it the sidebar is docked open; below it is a drawer. */
 const DESKTOP_QUERY = "(min-width: 1024px)";
+/** Set by the Atum launch hop when Nobitax opens inside Atum's side panel. */
+const EMBEDDED_COOKIE = "nobitax_atum_embedded";
+const EMBEDDED_SURFACES = new Set(["atum_panel", "atum_reader"]);
+
+/** `?embedded=1` or the `nobitax_atum_embedded=1` cookie (client-only signals). */
+function detectEmbeddedFromLocation(): boolean {
+  try {
+    if (new URLSearchParams(window.location.search).get("embedded") === "1") return true;
+    return document.cookie.split(";").some((c) => c.trim() === `${EMBEDDED_COOKIE}=1`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Guards:
@@ -46,10 +59,18 @@ export function AppShell({
   children,
   variant = "page",
   guard = "full",
+  embedded = false,
 }: {
   children: ReactNode;
   variant?: "chat" | "page";
   guard?: ShellGuard;
+  /**
+   * Moon `embedded` parity: Nobitax is open inside Atum's side panel, whose own header owns
+   * navigation. Also detected from `?embedded=1`, the `nobitax_atum_embedded=1` cookie, or an
+   * `atum_panel` / `atum_reader` session surface. Embedded shells render no docked sidebar,
+   * drawer, burger or brand/help bar — only a compact entity switcher on entity-scoped pages.
+   */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -68,6 +89,7 @@ export function AppShell({
   // Same contract as Moon's Sidebar: false on the server and first paint (CSS already docks the
   // panel from 1024px, so there is no flash); only drawer mode gets aria-hidden/inert/Escape.
   const [isDesktop, setIsDesktop] = useState(false);
+  const [locationEmbedded, setLocationEmbedded] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,6 +130,10 @@ export function AppShell({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    setLocationEmbedded(detectEmbeddedFromLocation());
+  }, [pathname]);
 
   // Guard redirects: anonymous deep links go to `/login?next=...`; signed-in users
   // without consent or an entity go to `/` for progressive onboarding.
@@ -213,91 +239,109 @@ export function AppShell({
     (status === "ready" &&
       (guard === "session" || (session?.consent.baselineGranted && activeEntity)));
 
-  const showChrome = status === "ready" && session;
+  const isEmbedded =
+    embedded || locationEmbedded || EMBEDDED_SURFACES.has(session?.session.surface ?? "");
+  const signedIn = status === "ready" && Boolean(session);
+  // Navigation chrome (docked rail / drawer / burger) — never inside Atum's panel.
+  const showChrome = signedIn && !isEmbedded && session;
   const isAccountPage =
     Boolean(pathname?.startsWith("/profile")) ||
     Boolean(pathname?.startsWith("/nap-tin-nhan")) ||
     Boolean(pathname?.startsWith("/chinh-sach")) ||
     Boolean(pathname?.startsWith("/atum")) ||
     Boolean(pathname?.startsWith("/admin"));
+  // Embedded: keep multi-entity switching reachable on entity-scoped pages, nothing else.
+  const embeddedBar = isEmbedded && signedIn && Boolean(activeEntity) && guard !== "none" && !isAccountPage;
 
   return (
     <ShellContext.Provider value={ctx}>
       <div
         className={`nx-surface${variant === "chat" ? " nx-lattice" : ""}${showChrome ? " nx-has-side" : ""}`}
         data-theme={variant === "chat" && dark ? "dark" : "light"}
+        data-nobitax-embedded={isEmbedded ? "true" : undefined}
+        data-nobitax-embedded-bar={embeddedBar ? "true" : undefined}
       >
-        <div className="nx-scrim" aria-hidden />
-        <header className="nx-top">
-          <div className="nx-top-inner">
-            {showChrome ? (
-              <button
-                type="button"
-                className="nx-round nx-glass nx-burger"
-                aria-label={DRAFT_UI.menuOpen}
-                aria-expanded={drawerOpen}
-                aria-controls="nx-drawer"
-                onClick={() => setDrawerOpen(true)}
-              >
-                <Icon name="burger" />
-              </button>
-            ) : (
-              <Link href="/" className="nx-round nx-glass" aria-label={DRAFT_UI.brand}>
-                <GlassesMark size={30} />
-              </Link>
-            )}
+        {!isEmbedded || embeddedBar ? <div className="nx-scrim" aria-hidden /> : null}
+        {isEmbedded ? (
+          embeddedBar ? (
+            <header className="nx-top">
+              <div className="nx-top-inner">
+                <EntityPill />
+              </div>
+            </header>
+          ) : null
+        ) : (
+          <header className="nx-top">
+            <div className="nx-top-inner">
+              {showChrome ? (
+                <button
+                  type="button"
+                  className="nx-round nx-glass nx-burger"
+                  aria-label={DRAFT_UI.menuOpen}
+                  aria-expanded={drawerOpen}
+                  aria-controls="nx-drawer"
+                  onClick={() => setDrawerOpen(true)}
+                >
+                  <Icon name="burger" />
+                </button>
+              ) : (
+                <Link href="/" className="nx-round nx-glass" aria-label={DRAFT_UI.brand}>
+                  <GlassesMark size={30} />
+                </Link>
+              )}
 
-            {showChrome && activeEntity && guard !== "none" && !isAccountPage ? (
-              <EntityPill />
-            ) : (
-              <Link href={showChrome ? "/chat" : "/"} className="nx-brand nx-glass">
-                <GlassesMark size={24} />
-                {DRAFT_UI.brand}
-              </Link>
-            )}
+              {showChrome && activeEntity && guard !== "none" && !isAccountPage ? (
+                <EntityPill />
+              ) : (
+                <Link href={showChrome ? "/chat" : "/"} className="nx-brand nx-glass">
+                  <GlassesMark size={24} />
+                  {DRAFT_UI.brand}
+                </Link>
+              )}
 
-            <div className="relative" ref={helpRef}>
-              <button
-                type="button"
-                className="nx-round nx-glass"
-                aria-label={DRAFT_UI.help}
-                aria-haspopup="menu"
-                aria-expanded={helpOpen}
-                onClick={() => setHelpOpen((v) => !v)}
-              >
-                <Icon name="question" />
-              </button>
-              {helpOpen ? (
-                <div className="nx-menu" role="menu" style={{ left: "auto", right: 0, width: 280 }}>
-                  <div className="nx-md-sec" style={{ color: "var(--tx2)" }}>
-                    {DRAFT_UI.policies}
-                  </div>
-                  {POLICY_PAGES.map((p) => (
+              <div className="relative" ref={helpRef}>
+                <button
+                  type="button"
+                  className="nx-round nx-glass"
+                  aria-label={DRAFT_UI.help}
+                  aria-haspopup="menu"
+                  aria-expanded={helpOpen}
+                  onClick={() => setHelpOpen((v) => !v)}
+                >
+                  <Icon name="question" />
+                </button>
+                {helpOpen ? (
+                  <div className="nx-menu" role="menu" style={{ left: "auto", right: 0, width: 280 }}>
+                    <div className="nx-md-sec" style={{ color: "var(--tx2)" }}>
+                      {DRAFT_UI.policies}
+                    </div>
+                    {POLICY_PAGES.map((p) => (
+                      <Link
+                        key={p.slug}
+                        href={`/chinh-sach/${p.slug}`}
+                        role="menuitem"
+                        className="nx-menu-it"
+                        style={{ color: "var(--tx)", textDecoration: "none" }}
+                      >
+                        <Icon name="book-open" size="sm" />
+                        <b>{p.title}</b>
+                      </Link>
+                    ))}
                     <Link
-                      key={p.slug}
-                      href={`/chinh-sach/${p.slug}`}
+                      href="/atum/lien-ket"
                       role="menuitem"
                       className="nx-menu-it"
                       style={{ color: "var(--tx)", textDecoration: "none" }}
                     >
-                      <Icon name="book-open" size="sm" />
-                      <b>{p.title}</b>
+                      <Icon name="link" size="sm" />
+                      <b>Atum</b>
                     </Link>
-                  ))}
-                  <Link
-                    href="/atum/lien-ket"
-                    role="menuitem"
-                    className="nx-menu-it"
-                    style={{ color: "var(--tx)", textDecoration: "none" }}
-                  >
-                    <Icon name="link" size="sm" />
-                    <b>Atum</b>
-                  </Link>
-                </div>
-              ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        )}
 
         {showChrome ? (
           <>

@@ -2355,3 +2355,91 @@ dd {
     transition: none;
   }
 }
+
+/* ═══ 6c · Embedded in Atum's side panel (Moon AppShell `embedded` parity) ═══
+ * AppShell sets `data-nobitax-embedded="true"` when Nobitax runs inside Atum's panel
+ * (`?embedded=1`, the `nobitax_atum_embedded=1` cookie, or an atum_panel/atum_reader session).
+ * Atum's own header owns navigation, so the shell renders no rail/drawer/burger/brand/help bar
+ * and never gets `.nx-has-side` (no 264px offset). Page columns drop the floating-header inset
+ * (their padding-top is inline, hence !important); entity-scoped pages keep a compact
+ * EntityPill bar (`data-nobitax-embedded-bar`) and reserve just its height. */
+.nx-surface[data-nobitax-embedded="true"] {
+  --nx-side: 0px;
+  padding-left: 0;
+  overflow-x: clip;
+}
+.nx-surface[data-nobitax-embedded="true"] > main {
+  padding-top: max(12px, env(safe-area-inset-top)) !important;
+}
+.nx-surface[data-nobitax-embedded="true"] > .nx-top {
+  padding: max(8px, env(safe-area-inset-top)) 12px 0;
+}
+.nx-surface[data-nobitax-embedded="true"] > .nx-scrim {
+  height: 72px;
+}
+.nx-surface[data-nobitax-embedded-bar="true"] > main {
+  padding-top: calc(max(8px, env(safe-area-inset-top)) + 60px) !important;
+}
+/* No burger/help buttons flank the pill here, so its switcher aligns to the pill itself. */
+.nx-surface[data-nobitax-embedded="true"] .nx-ent > .nx-menu {
+  left: 0;
+  right: 0;
+}
+
+/* ═══ 6d · Atum link surfaces (/atum/lien-ket, /atum/lien-ket/hoan-tat) ═══ */
+.nx-atum-card {
+  padding: 24px 22px;
+}
+.nx-atum-title {
+  font-size: 25px;
+  line-height: 33px;
+  text-wrap: balance;
+}
+.nx-atum-points {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.nx-atum-points li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--tx2);
+}
+.nx-atum-points .pt-ic {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--qB);
+  color: var(--on-soft);
+}
+.nx-atum-state {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+}
+.nx-atum-state.completed {
+  background: var(--okB);
+  color: var(--okT);
+}
+.nx-atum-state.in_progress {
+  background: var(--qB);
+  color: var(--on-soft);
+}
+.nx-atum-state.expired {
+  background: var(--surf2);
+  color: var(--tx2);
+}
+@media (min-width: 640px) {
+  .nx-atum-card {
+    padding: 30px 32px;
+  }
+}

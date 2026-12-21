@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { AppShell } from "@/components/AppShell";
 import { AtumLinkScreen } from "@/components/screens/AtumLinkScreen";
 
 export const metadata: Metadata = { title: "Liên kết Atum · Nobitax" };
 
-/** Signed-out visitors sign in inline and keep the same one-time claim, so no redirect guard. */
+/**
+ * Native Atum v2 (`?attempt=…&claim_profile=atum.claims/2`) and legacy (`?claim=…`) link
+ * confirmation. Signed-out visitors sign in inline and return to this exact URL, so no guard.
+ */
 export default function AtumLinkPage() {
   return (
     <AppShell guard="none">
-      <AtumLinkScreen />
+      <Suspense>
+        <AtumLinkScreen />
+      </Suspense>
     </AppShell>
   );
 }

@@ -127,6 +127,10 @@ export interface ExecuteTurnInput {
   atumLinkEpoch?: number;
   atumBindingRevision?: number;
   targetChatId?: number;
+  /** The DM queue is itself the durable outbox and owns retries. */
+  botDelivery?: "dm_queue";
+  /** Never mix group input or replies with the private taxpayer conversation. */
+  sharedRoom?: boolean;
   signal?: AbortSignal;
   claimLeaseMs?: number;
   hooks?: TurnPipelineHooks;
@@ -518,6 +522,11 @@ export async function executePrivateVerifiedTurn(
         };
       }
 
+      if (input.sharedRoom && (existingTurn.status === "completed" || existingTurn.status === "fallback")) {
+        // Expired room replies must not be regenerated or charged again.
+        return { kind: "refused" as const, code: "stale_link_epoch" as const,
+          message: "The room replay window has closed." };
+      }
       if (existingTurn.status === "claimed") {
         const leaseMs =
           input.claimLeaseMs ?? Math.max(budgets.totalDeadlineMs + 10_000, 65_000);
@@ -611,7 +620,7 @@ export async function executePrivateVerifiedTurn(
     }
 
     // Load history STRICTLY from active entity's current revision scopeKey (I1.1-7 / F1.1-05)
-    const scopedHistory: TurnMessageRecord[] =
+    const scopedHistory: TurnMessageRecord[] = input.sharedRoom ? [] :
       await repo.listTurnMessagesByScope(context.scopeKey);
     const allEntities = await repo.listTaxEntities(input.accountId);
     const entityOrdinal = Math.max(
@@ -813,6 +822,7 @@ export async function executePrivateVerifiedTurn(
     const lc2 = await runLc2WriterPipeline({
       userText: ctxPayload.userText,
       history: ctxPayload.history,
+      sharedRoom: input.sharedRoom,
       entity,
       asOfDate: ctxPayload.asOfDate,
       versionSetId: ctxPayload.versionSetId,
@@ -1232,8 +1242,9 @@ export async function executePrivateVerifiedTurn(
       status: isFallback ? "fallback" : "completed",
       outcome,
       canonicalMessageId: messageId,
-      canonicalReplyText: canonicalText,
-      canonicalCards: finalCards,
+      // The room cache is the sole copy of shared reply content (24h TTL).
+      canonicalReplyText: input.sharedRoom ? null : canonicalText,
+      canonicalCards: input.sharedRoom ? [] : finalCards,
       adultConsentEpoch: adultEpoch,
       debitId,
       receiptCompleted: deliveredToSurface,
@@ -1242,32 +1253,34 @@ export async function executePrivateVerifiedTurn(
     await repo.updateTurn(updatedTurn);
 
     // Save PII-scrubbed user message & assistant reply strictly inside the active entity's scopeKey (P1.9)
-    await repo.appendTurnMessage({
-      id: `msg_u_${randomUUID()}`,
-      turnId: turn.id,
-      scopeKey: turn.scopeKey,
-      accountId: input.accountId,
-      entityId: entity.id,
-      role: "user",
-      content: sanitizedUserText,
-      locale,
-      createdAt: turn.createdAt,
-    });
-    await repo.appendTurnMessage({
-      id: messageId,
-      turnId: turn.id,
-      scopeKey: turn.scopeKey,
-      accountId: input.accountId,
-      entityId: entity.id,
-      role: "assistant",
-      content: canonicalText,
-      locale,
-      createdAt: now,
-    });
+    if (!input.sharedRoom) {
+      await repo.appendTurnMessage({
+        id: `msg_u_${randomUUID()}`,
+        turnId: turn.id,
+        scopeKey: turn.scopeKey,
+        accountId: input.accountId,
+        entityId: entity.id,
+        role: "user",
+        content: sanitizedUserText,
+        locale,
+        createdAt: turn.createdAt,
+      });
+      await repo.appendTurnMessage({
+        id: messageId,
+        turnId: turn.id,
+        scopeKey: turn.scopeKey,
+        accountId: input.accountId,
+        entityId: entity.id,
+        role: "assistant",
+        content: canonicalText,
+        locale,
+        createdAt: now,
+      });
+    }
 
     // Persist a PENDING outbox row on turn commit for Bot surface (NEVER pre-mark delivered! — P1.6)
     let outboxDeliveryId: string | undefined;
-    if (input.surface === "atum_bot") {
+    if (input.surface === "atum_bot" && input.botDelivery !== "dm_queue") {
       outboxDeliveryId = `obx_${randomUUID()}`;
       await repo.enqueueOutboxDelivery({
         id: outboxDeliveryId,

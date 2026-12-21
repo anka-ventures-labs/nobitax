@@ -1,0 +1,41 @@
+{
+  "schema": "nobitax.atum-app-launch/1",
+  "enabled": false,
+  "enabled_by": "NOBITAX_ATUM_LAUNCH_ENABLED",
+  "panel_enabled_by": "NOBITAX_ATUM_PANEL_ENABLED",
+  "launch_profile": "atum.app-launch/1",
+  "redeem_profile": "atum.app-launch-redeem/1",
+  "protocol_header": "0",
+  "launch_path": "/atum/launch",
+  "panel_launch_path": "/atum/launch/panel",
+  "session_routes": {
+    "chat": "/chat",
+    "chat-reader": "/chat?embedded=1&commerceFree=1",
+    "vault": "/kho-ho-so",
+    "vault-reader": "/kho-ho-so?embedded=1&commerceFree=1",
+    "risk": "/rui-ro",
+    "risk-reader": "/rui-ro?embedded=1&commerceFree=1"
+  },
+  "redeem_endpoint": "POST /api/platform/apps/launch/redeem",
+  "credential_env": [
+    "ATUM_LAUNCH_CREDENTIAL_CURRENT",
+    "ATUM_LAUNCH_CREDENTIAL_PREVIOUS"
+  ],
+  "otp_lifetime_env": "ATUM_LAUNCH_OTP_LIFETIME_SECONDS",
+  "otp_lifetime_max_seconds": 3600,
+  "exchange_watch": "3 hours",
+  "verify_key_env": [
+    "ATUM_LAUNCH_KEY_ID_CURRENT",
+    "ATUM_LAUNCH_PUBLIC_KEY_CURRENT",
+    "ATUM_LAUNCH_KEY_ID_PREVIOUS",
+    "ATUM_LAUNCH_PUBLIC_KEY_PREVIOUS"
+  ],
+  "contract": {
+    "path": "vendor/atum/app-launch-contract.json",
+    "sha256": "e443ce626d5bd186b22e6f08f8412cc316f888c6ec30049cf686dae830832c3c"
+  },
+  "ledger": "atum_launch_redemptions",
+  "reconcile_cron": "/api/cron/atum-launch-reconcile",
+  "session_exception": "launch is the one lane that turns an Atum identity into a Nobitax session; provisioning alone grants nothing",
+  "turn_provider_pin": "@atum/protocol@0.7.18"
+}

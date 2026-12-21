@@ -9,7 +9,7 @@ import { Icon } from "../Icon";
 import { SignInCard } from "../SignInCard";
 import { useShell } from "../ShellContext";
 import { DRAFT_UI } from "../copy/ui-copy";
-import { PENDING_REF_KEY, atumClaimHref, cleanRef, readNext, rememberPendingRef } from "../auth/auth-helpers";
+import { PENDING_REF_KEY, atumClaimHref, cleanRef, readNext, rememberPendingRef, replaceAfterLogin } from "../auth/auth-helpers";
 import { LandingPageView } from "./LandingPageView";
 
 /**
@@ -128,13 +128,13 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
   useEffect(() => {
     if (stage !== "ready" || forceLanding || atumHref) return;
     if (activeEntity) {
-      router.replace(target);
+      replaceAfterLogin(target, router);
       return;
     }
     // Entities exist but none is active — activate the first one, then continue.
     const first = entities[0];
     if (first) {
-      void switchEntity(first.id).then(() => router.replace(target));
+      void switchEntity(first.id).then(() => replaceAfterLogin(target, router));
     }
   }, [stage, forceLanding, atumHref, activeEntity, entities, switchEntity, router, target]);
 
