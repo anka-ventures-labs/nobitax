@@ -27,6 +27,9 @@ export interface AccountRecord {
   displayName: string;
   status: AccountStatus;
   erasedAt: string | null;
+  authUserId?: string | null;
+  emailVerifiedAt?: string | null;
+  authProviders?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -378,11 +381,28 @@ export interface NobitaxRepository {
   // Accounts & Sessions
   findAccountById(id: string): Promise<AccountRecord | null>;
   findAccountByEmail(email: string): Promise<AccountRecord | null>;
+  findAccountByAuthUserId(authUserId: string): Promise<AccountRecord | null>;
   createAccount(input: {
     id: string;
     email: string | null;
     displayName: string;
+    authUserId?: string | null;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
   }): Promise<AccountRecord>;
+  bindAuthUserToAccount(input: {
+    accountId: string;
+    authUserId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null>;
+  updateAccountAuthMetadata(input: {
+    accountId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null>;
   createSession(session: SessionRecord): Promise<SessionRecord>;
   findSessionByTokenHash(tokenHash: string): Promise<SessionRecord | null>;
   revokeSession(tokenHash: string): Promise<void>;

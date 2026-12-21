@@ -64,6 +64,15 @@ export class UniqueConstraintError extends Error {
   }
 }
 
+function cloneAccount(acc: AccountRecord): AccountRecord {
+  return {
+    ...acc,
+    authUserId: acc.authUserId ?? null,
+    emailVerifiedAt: acc.emailVerifiedAt ?? null,
+    authProviders: [...(acc.authProviders ?? [])],
+  };
+}
+
 export class MemoryNobitaxRepository implements NobitaxRepository {
   readonly backend = "memory" as const;
 
@@ -147,13 +156,20 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
 
   async findAccountById(id: string): Promise<AccountRecord | null> {
     const acc = this.accounts.get(id);
-    return acc ? { ...acc } : null;
+    return acc ? cloneAccount(acc) : null;
   }
 
   async findAccountByEmail(email: string): Promise<AccountRecord | null> {
     const normalized = email.trim().toLowerCase();
     for (const acc of this.accounts.values()) {
-      if (acc.email?.toLowerCase() === normalized) return { ...acc };
+      if (acc.email?.toLowerCase() === normalized) return cloneAccount(acc);
+    }
+    return null;
+  }
+
+  async findAccountByAuthUserId(authUserId: string): Promise<AccountRecord | null> {
+    for (const acc of this.accounts.values()) {
+      if (acc.authUserId === authUserId) return cloneAccount(acc);
     }
     return null;
   }
@@ -162,22 +178,103 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     id: string;
     email: string | null;
     displayName: string;
+    authUserId?: string | null;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
   }): Promise<AccountRecord> {
     if (this.erasureTombstones.has(input.id)) {
       throw new Error("Account id is tombstoned after erasure");
     }
+    const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
+    if (normalizedEmail) {
+      for (const existing of this.accounts.values()) {
+        if (existing.email?.toLowerCase() === normalizedEmail) {
+          throw new UniqueConstraintError("Account email already exists");
+        }
+      }
+    }
+    if (input.authUserId) {
+      for (const existing of this.accounts.values()) {
+        if (existing.authUserId === input.authUserId) {
+          throw new UniqueConstraintError("Account auth_user_id already exists");
+        }
+      }
+    }
     const now = new Date().toISOString();
     const record: AccountRecord = {
       id: input.id,
-      email: input.email ? input.email.trim().toLowerCase() : null,
+      email: normalizedEmail,
       displayName: input.displayName,
       status: "active",
       erasedAt: null,
+      authUserId: input.authUserId ?? null,
+      emailVerifiedAt: input.emailVerifiedAt ?? null,
+      authProviders: [...(input.authProviders ?? [])],
       createdAt: now,
       updatedAt: now,
     };
     this.accounts.set(record.id, record);
-    return { ...record };
+    return cloneAccount(record);
+  }
+
+  async bindAuthUserToAccount(input: {
+    accountId: string;
+    authUserId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null> {
+    const existing = this.accounts.get(input.accountId);
+    if (!existing || existing.status !== "active") return null;
+    if (existing.authUserId && existing.authUserId !== input.authUserId) {
+      return null;
+    }
+    for (const other of this.accounts.values()) {
+      if (other.id !== existing.id && other.authUserId === input.authUserId) {
+        throw new UniqueConstraintError("Account auth_user_id already bound");
+      }
+    }
+    existing.authUserId = input.authUserId;
+    if (input.displayName && !existing.displayName.trim()) {
+      existing.displayName = input.displayName;
+    }
+    if (input.emailVerifiedAt && !existing.emailVerifiedAt) {
+      existing.emailVerifiedAt = input.emailVerifiedAt;
+    }
+    if (input.authProviders) {
+      const merged = new Set([
+        ...(existing.authProviders ?? []),
+        ...input.authProviders,
+      ]);
+      existing.authProviders = [...merged].sort();
+    }
+    existing.updatedAt = new Date().toISOString();
+    return cloneAccount(existing);
+  }
+
+  async updateAccountAuthMetadata(input: {
+    accountId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null> {
+    const existing = this.accounts.get(input.accountId);
+    if (!existing || existing.status !== "active") return null;
+    if (input.displayName !== undefined && input.displayName.trim()) {
+      existing.displayName = input.displayName.trim();
+    }
+    if (input.emailVerifiedAt !== undefined && input.emailVerifiedAt !== null) {
+      existing.emailVerifiedAt = existing.emailVerifiedAt ?? input.emailVerifiedAt;
+    }
+    if (input.authProviders !== undefined) {
+      const merged = new Set([
+        ...(existing.authProviders ?? []),
+        ...input.authProviders,
+      ]);
+      existing.authProviders = [...merged].sort();
+    }
+    existing.updatedAt = new Date().toISOString();
+    return cloneAccount(existing);
   }
 
   async createSession(session: SessionRecord): Promise<SessionRecord> {

@@ -24,6 +24,11 @@ export async function GET(request: Request) {
       email: auth.account.email,
       displayName: auth.account.displayName,
       isAdmin: Boolean(resolveStaffPrincipal(auth.account)),
+      emailVerified: Boolean(
+        auth.emailVerified ?? auth.account.emailVerifiedAt,
+      ),
+      providers: auth.providers ?? auth.account.authProviders ?? [],
+      authMethod: auth.authMethod ?? "session",
     },
     session: {
       id: auth.session.id,
