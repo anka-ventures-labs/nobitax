@@ -5,12 +5,74 @@ import {
   extractRawSessionToken,
   logoutSession,
 } from "@/lib/auth/session";
+import {
+  atumLinkPath,
+  buildClearInFlightCookieHeader,
+  isFormSubmissionRequest,
+  parseBrowserAttempt,
+  parseClaimProfile,
+  requestIsSameOrigin,
+} from "@/lib/atum/auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+async function handleNativeFormSwitchAccount(
+  request: Request,
+): Promise<Response> {
+  if (!requestIsSameOrigin(request)) {
+    return NextResponse.json(
+      { error: "invalid_request" },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  const form = await request.formData().catch(() => null);
+  const parsedAttempt = parseBrowserAttempt(form?.get("attempt"));
+  const profile = parseClaimProfile(form?.get("claim_profile"));
+  if (!parsedAttempt.value || !profile) {
+    return NextResponse.json(
+      { error: "invalid_request" },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  const rawToken = extractRawSessionToken(request);
+  if (rawToken) {
+    await logoutSession(rawToken);
+  }
+  const betterAuthCookies = await signOutBetterAuth(request);
+
+  const nextPath = atumLinkPath(parsedAttempt.value, profile);
+  const loginUrl = new URL("/login", request.url);
+  loginUrl.searchParams.set("next", nextPath);
+
+  const response = new NextResponse(null, {
+    status: 303,
+    headers: {
+      location: loginUrl.toString(),
+      "cache-control": "private, no-store",
+      "referrer-policy": "no-referrer",
+    },
+  });
+  response.headers.append("Set-Cookie", buildClearSessionCookieHeader());
+  response.headers.append("Set-Cookie", buildClearInFlightCookieHeader());
+  for (const cookie of betterAuthCookies) {
+    response.headers.append("Set-Cookie", cookie);
+  }
+  return response;
+}
 
 /**
  * Allows the user on `/atum/lien-ket` to sign out of the current Nobitax account
  * and authenticate with another local account before authorizing the Atum link.
  */
 export async function POST(request: Request) {
+  if (isFormSubmissionRequest(request)) {
+    return handleNativeFormSwitchAccount(request);
+  }
+
+  // Legacy JSON lane — preserved 100% unchanged
   const rawToken = extractRawSessionToken(request);
   if (rawToken) {
     await logoutSession(rawToken);

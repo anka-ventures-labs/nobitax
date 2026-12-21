@@ -2,12 +2,56 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { cancelAtumLinkClaim } from "@/lib/atum/account-link";
+import {
+  buildClearInFlightCookieHeader,
+  isFormSubmissionRequest,
+  parseBrowserAttempt,
+  requestIsSameOrigin,
+} from "@/lib/atum/auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const CancelSchema = z.object({
   claimToken: z.string().min(1),
 });
 
+async function handleNativeFormCancel(request: Request): Promise<Response> {
+  if (!requestIsSameOrigin(request)) {
+    return NextResponse.json(
+      { error: "invalid_request" },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  const form = await request.formData().catch(() => null);
+  const parsedAttempt = parseBrowserAttempt(form?.get("attempt"));
+  if (!parsedAttempt.value) {
+    return NextResponse.json(
+      { error: "invalid_request" },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  const target = new URL("/chat", request.url).toString();
+  const response = new NextResponse(null, {
+    status: 303,
+    headers: {
+      location: target,
+      "cache-control": "private, no-store",
+      "referrer-policy": "no-referrer",
+    },
+  });
+  response.headers.append("Set-Cookie", buildClearInFlightCookieHeader());
+  return response;
+}
+
 export async function POST(request: Request) {
+  if (isFormSubmissionRequest(request)) {
+    return handleNativeFormCancel(request);
+  }
+
+  // Legacy JSON lane — preserved 100% unchanged
   const auth = await resolveAuthenticatedSession(request);
   let body: unknown;
   try {
