@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageColumn } from "../AppShell";
 import { Icon } from "../Icon";
+import { ProfileSecurityCard } from "../ProfileSecurityCard";
 import { ReferralModal } from "../ReferralModal";
+import { UnverifiedEmailBanner } from "../UnverifiedEmailBanner";
 import { useShell } from "../ShellContext";
 import { getCatalog, logout, type CatalogView } from "../client/api";
+import { AUTH_COPY_VI } from "../copy/auth-copy";
 import { DRAFT_UI } from "../copy/ui-copy";
 import { ENTITY_ICON, entityTypeBadge, initials } from "../format";
 import { POLICY_PAGES } from "../policies";
@@ -24,6 +27,7 @@ export function ProfileScreen() {
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
   const [darkChat, setDarkChat] = useState(false);
   const [referralOpen, setReferralOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     try {
@@ -47,6 +51,7 @@ export function ProfileScreen() {
   }
 
   async function handleSignOut() {
+    setSigningOut(true);
     await logout().catch(() => {});
     await refresh();
     router.replace("/");
@@ -56,6 +61,10 @@ export function ProfileScreen() {
 
   const commerceFree = Boolean(session.session.commerceFree);
   const balance = catalog?.paidBalance?.totalPaidRemaining ?? 0;
+  const showUnverified =
+    session.account.authMethod === "better_auth" &&
+    session.account.emailVerified === false &&
+    Boolean(session.account.email);
 
   return (
     <PageColumn>
@@ -82,6 +91,8 @@ export function ProfileScreen() {
           <p className="nx-cap truncate">{session.account.email}</p>
         </div>
       </div>
+
+      {showUnverified && session.account.email ? <UnverifiedEmailBanner email={session.account.email} /> : null}
 
       {/* Tax entities owned by this account */}
       <section className="nx-card" style={{ marginTop: 0 }}>
@@ -188,6 +199,9 @@ export function ProfileScreen() {
         </div>
       </section>
 
+      {/* Sign-in & security (Better Auth email / Google / password) */}
+      <ProfileSecurityCard account={session.account} />
+
       {/* Preferences & Privacy */}
       <section className="nx-card">
         <h2 className="nx-h3 mb-2">Tùy chọn &amp; Quyền riêng tư</h2>
@@ -231,9 +245,9 @@ export function ProfileScreen() {
         </div>
       </section>
 
-      <button type="button" className="nx-btn nx-btn-o block mt-4" onClick={handleSignOut}>
-        <Icon name="logout" size="sm" />
-        {DRAFT_UI.signOut}
+      <button type="button" className="nx-btn nx-btn-o block mt-4" onClick={handleSignOut} disabled={signingOut}>
+        {signingOut ? <span className="nx-spin" aria-hidden /> : <Icon name="logout" size="sm" />}
+        {signingOut ? AUTH_COPY_VI.profileSecurity.signingOut : AUTH_COPY_VI.profileSecurity.signOutCta}
       </button>
 
       <ReferralModal open={referralOpen} onClose={() => setReferralOpen(false)} />
