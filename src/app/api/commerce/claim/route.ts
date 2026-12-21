@@ -8,12 +8,14 @@ import {
   findPurchaseByIdAsync,
   getAccountPaidBalanceAsync,
   recordErrorLog,
-  savePurchaseAsync,
+  expirePendingPurchaseAsync,
+  type PurchaseRecord,
 } from "@/lib/commerce";
 import { admitAndExecuteDeliverableRun } from "@/lib/deliverables";
 
 const ClaimRequestSchema = z.object({
   purchaseId: z.string().min(1),
+  localOnly: z.boolean().optional(),
 });
 
 const CLAIM_ROUTE = "/api/commerce/claim";
@@ -65,10 +67,10 @@ export async function POST(request: Request) {
     );
   }
 
-  if (purchase.status === "paid") {
+  async function paidResponse(purchase: PurchaseRecord) {
     const [entitlement, paidBalance] = await Promise.all([
       findEntitlementByPurchaseIdAsync(purchase.id),
-      getAccountPaidBalanceAsync(auth.account.id),
+      getAccountPaidBalanceAsync(purchase.accountId),
     ]);
     return NextResponse.json({
       ok: true,
@@ -83,9 +85,16 @@ export async function POST(request: Request) {
     });
   }
 
+  if (purchase.status === "paid") return paidResponse(purchase);
+  if (parsed.data.localOnly) {
+    return NextResponse.json({ ok: true, status: purchase.status });
+  }
+
   let payosStatus;
   try {
-    payosStatus = await fetchPayosPaymentStatus(purchase.payosOrderCode);
+    payosStatus = await fetchPayosPaymentStatus(purchase.payosOrderCode, {
+      paymentLinkId: purchase.payosPaymentLinkId,
+    });
   } catch {
     return NextResponse.json(
       {
@@ -98,13 +107,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const hasVerifiedPayment =
-    payosStatus.status === "PAID" ||
-    (payosStatus.amountPaid > 0 && payosStatus.amountPaid >= purchase.amountVnd);
-
-  if (hasVerifiedPayment) {
-    const effectivePaidAmount =
-      payosStatus.amountPaid > 0 ? payosStatus.amountPaid : purchase.amountVnd;
+  if (payosStatus.amountPaid > 0 &&
+      (payosStatus.status === "PAID" || payosStatus.amountPaid >= purchase.amountVnd)) {
     const confirmed = await confirmPurchasePayment({
       purchaseId: purchase.id,
       rawReceiptPayload: JSON.stringify({
@@ -113,7 +117,7 @@ export async function POST(request: Request) {
         orderCode: purchase.payosOrderCode,
         payosStatus,
       }),
-      paidAmountVnd: effectivePaidAmount,
+      paidAmountVnd: payosStatus.amountPaid,
       grantEvidence: {
         source: "user_claim",
         providerStatus: payosStatus.status,
@@ -178,10 +182,8 @@ export async function POST(request: Request) {
 
   if (payosStatus.status === "EXPIRED" || payosStatus.status === "CANCELLED") {
     if (purchase.status === "pending") {
-      await savePurchaseAsync({
-        ...purchase,
-        status: "expired",
-      });
+      const current = await expirePendingPurchaseAsync(purchase.id);
+      if (current?.status === "paid") return paidResponse(current);
     }
     return NextResponse.json({
       ok: true,

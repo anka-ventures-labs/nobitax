@@ -140,9 +140,13 @@ function createBetterAuthInstance(
     trustedOrigins,
     advanced: {
       useSecureCookies,
+      ...(process.env.NOBITAX_ENV === "production"
+        ? { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } }
+        : {}),
     },
     emailAndPassword: {
       enabled: true,
+      revokeSessionsOnPasswordReset: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
       requireEmailVerification:
@@ -403,7 +407,7 @@ export async function purgeBetterAuthUserForErasedAccount(
     }
     if (email) {
       await pg.query(
-        "DELETE FROM ba_verification WHERE lower(identifier) = lower($1)",
+        "DELETE FROM ba_verification WHERE lower(identifier) = lower($1) OR value IN (SELECT id FROM ba_user WHERE lower(email) = lower($1))",
         [email],
       );
       await pg.query(

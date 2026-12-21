@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import {
   devLogin,
   getAuthProviders,
+  getSession,
   requestPasswordReset,
   sendVerificationEmail,
   signInWithEmail,
@@ -179,21 +180,19 @@ export function SignInCard({
 
     setBusy("email");
     try {
-      if (isSignUp) {
-        const res = await signUpWithEmail({
+      const res = isSignUp
+        ? await signUpWithEmail({
           email: email.trim(),
           password,
           name: displayName.trim(),
           callbackURL: VERIFY_EMAIL_CALLBACK,
-        });
-        if (!res.token) {
-          // Server requires verification before the first session.
-          setView("verifyPending");
-          setBusy(null);
-          return;
-        }
-      } else {
-        await signInWithEmail({ email: email.trim(), password, callbackURL: VERIFY_EMAIL_CALLBACK });
+        })
+        : await signInWithEmail({ email: email.trim(), password, callbackURL: VERIFY_EMAIL_CALLBACK });
+      // A Better Auth cookie alone cannot claim a pre-existing local account.
+      if (!res.token || (!res.user.emailVerified && !(await getSession()).authenticated)) {
+        setView("verifyPending");
+        setBusy(null);
+        return;
       }
       await onSignedIn();
     } catch (err) {

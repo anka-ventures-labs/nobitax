@@ -199,3 +199,30 @@ def test_heavy_job_queue_timeout_returns_503_worker_busy(
             assert health_after["active_heavy_jobs"] == 0
 
     asyncio.run(scenario())
+
+
+def test_cancelled_request_keeps_slot_until_thread_finishes() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_job() -> None:
+        started.set()
+        release.wait(timeout=5)
+
+    async def scenario() -> None:
+        gate = server.HeavyJobGate(queue_timeout_seconds=0.05)
+        task = asyncio.create_task(gate.run(blocking_job))
+        try:
+            assert await asyncio.to_thread(started.wait, 2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert gate.active_heavy_jobs == 1
+            with pytest.raises(server.WorkerBusyError):
+                await gate.run(lambda: None)
+        finally:
+            release.set()
+        assert await gate.run(lambda: "done") == "done"
+        assert gate.active_heavy_jobs == 0
+
+    asyncio.run(scenario())

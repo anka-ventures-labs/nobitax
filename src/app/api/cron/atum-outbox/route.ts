@@ -179,13 +179,13 @@ async function handleAtumOutboxCron(request: Request) {
             const expectedCoreEpoch =
               fresh.consentEpoch || savedTurn?.consentEpoch || 0;
             const expectedAdultEpoch =
-              fresh.adultConsentEpoch ?? savedTurn?.adultConsentEpoch ?? 0;
+              fresh.adultConsentEpoch || savedTurn?.adultConsentEpoch || 0;
 
             if (
               curCore?.currentAction !== "grant" ||
               curAdult?.currentAction !== "grant" ||
-              (expectedCoreEpoch > 0 && curCore.epoch !== expectedCoreEpoch) ||
-              (expectedAdultEpoch > 0 && curAdult.epoch !== expectedAdultEpoch)
+              expectedCoreEpoch <= 0 || curCore.epoch !== expectedCoreEpoch ||
+              expectedAdultEpoch <= 0 || curAdult.epoch !== expectedAdultEpoch
             ) {
               allowed = false;
             }

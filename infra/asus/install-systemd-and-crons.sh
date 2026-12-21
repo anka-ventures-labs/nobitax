@@ -179,7 +179,7 @@ fi
 if [[ -f "\${PGDATA}/PG_VERSION" ]]; then
   if ! "\${PG_BIN}/pg_isready" -h 127.0.0.1 -p 55433 >/dev/null 2>&1; then
     printf '[%s] [watchdog] Starting Nobitax PG17 (:55433)...\n' "\$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "\${LOG_DIR}/watchdog.log"
-    "\${PG_BIN}/pg_ctl" -D "\$PGDATA" -l "\${LOG_DIR}/postgres.log" -w start >> "\${LOG_DIR}/watchdog.log" 2>&1 || true
+    "\${PG_BIN}/pg_ctl" -D "\$PGDATA" -l "\${LOG_DIR}/postgres.log" -w start 9>&- >> "\${LOG_DIR}/watchdog.log" 2>&1 || true
   fi
 fi
 
@@ -203,6 +203,7 @@ if [[ -d "\$WORKER_DIR" ]]; then
   if ! curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:\${WORKER_PORT}/health" 2>/dev/null; then
     printf '[%s] [watchdog] Starting Python worker (:%s, WORKER_MAX_CONCURRENCY=1)...\n' "\$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "\$WORKER_PORT" >> "\${LOG_DIR}/watchdog.log"
     (
+      exec 9>&-
       cd "\$WORKER_DIR"
       export WORKER_HOST="\$WORKER_HOST"
       export WORKER_PORT="\$WORKER_PORT"
@@ -225,6 +226,7 @@ if [[ -f "\${APP_DIR}/.next/BUILD_ID" ]]; then
   if ! curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:\${APP_PORT}/api/health" 2>/dev/null; then
     printf '[%s] [watchdog] Starting Next.js web (:%s, max-old-space-size=640)...\n' "\$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "\$APP_PORT" >> "\${LOG_DIR}/watchdog.log"
     (
+      exec 9>&-
       cd "\$APP_DIR"
       export NODE_ENV=production
       export HOSTNAME="\$APP_HOST"

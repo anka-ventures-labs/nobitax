@@ -113,20 +113,18 @@ export async function POST(request: Request) {
     );
   }
 
-  // Non-success notification with zero money received -> safely ignore.
-  if (!providerMarkedSuccess && receivedAmount <= 0) {
+  // Only the signed data establishes money received. Never substitute the list price.
+  if (!Number.isSafeInteger(receivedAmount) || receivedAmount <= 0) {
     return NextResponse.json({
       ok: true,
       ignored: true,
-      reason: "non_success",
+      reason: "no_payment",
     });
   }
 
-  const existing = await findPurchaseByOrderCodeAsync(orderCode);
+  const isPayosRegistrationPing = orderCode === "123" && description === "VQRIO123";
+  const existing = isPayosRegistrationPing ? null : await findPurchaseByOrderCodeAsync(orderCode);
   if (!existing) {
-    const isPayosRegistrationPing =
-      orderCode === "123" && description === "VQRIO123";
-
     await recordErrorLog({
       category: "payment",
       severity: isPayosRegistrationPing ? "warning" : "critical",
@@ -155,8 +153,18 @@ export async function POST(request: Request) {
     );
   }
 
-  const effectivePaidAmount =
-    receivedAmount > 0 ? receivedAmount : existing.amountVnd;
+  if (paymentLinkId && existing.payosPaymentLinkId && paymentLinkId !== existing.payosPaymentLinkId) {
+    await recordErrorLog({
+      category: "payment",
+      severity: "critical",
+      route: WEBHOOK_ROUTE,
+      message: `payment_link_mismatch:${existing.id}`,
+      accountId: existing.accountId,
+      purchaseId: existing.id,
+      contextJson: { orderCode, paymentLinkId, receivedAmount, manualResolutionOwner: "product_owner" },
+    });
+    return NextResponse.json({ ok: false, error: "payment_link_mismatch" }, { status: 409 });
+  }
   const grantEvidence: Record<string, unknown> = {
     source: "payos_webhook",
     receivedAmountVnd: receivedAmount,
@@ -179,7 +187,7 @@ export async function POST(request: Request) {
     const confirmed = await confirmPurchasePayment({
       payosOrderCode: orderCode,
       rawReceiptPayload: rawText,
-      paidAmountVnd: effectivePaidAmount,
+      paidAmountVnd: receivedAmount,
       grantEvidence,
       onAdmitDeliverable: async (entitlement) => {
         const { run } = await admitAndExecuteDeliverableRun(entitlement);
@@ -227,23 +235,7 @@ export async function POST(request: Request) {
       });
     }
 
-    if (receivedAmount <= 0 && providerMarkedSuccess) {
-      await recordErrorLog({
-        category: "payment",
-        severity: "error",
-        route: WEBHOOK_ROUTE,
-        message: `payment_amount_missing_fallback:${existing.id}`,
-        accountId: existing.accountId,
-        purchaseId: existing.id,
-        contextJson: {
-          orderCode,
-          fallbackAmountVnd: effectivePaidAmount,
-          manualResolutionOwner: "product_owner",
-        },
-      });
-    }
-
-    if (!providerMarkedSuccess && receivedAmount > 0) {
+    if (!providerMarkedSuccess) {
       await recordErrorLog({
         category: "payment",
         severity: "error",
@@ -256,27 +248,6 @@ export async function POST(request: Request) {
           providerCode: dataCode,
           payloadSuccess: parsed.data.success ?? null,
           receivedAmountVnd: receivedAmount,
-          manualResolutionOwner: "product_owner",
-        },
-      });
-    }
-
-    if (
-      paymentLinkId &&
-      existing.payosPaymentLinkId &&
-      paymentLinkId !== existing.payosPaymentLinkId
-    ) {
-      await recordErrorLog({
-        category: "payment",
-        severity: "warning",
-        route: WEBHOOK_ROUTE,
-        message: `payment_link_mismatch_delivered:${existing.id}`,
-        accountId: existing.accountId,
-        purchaseId: existing.id,
-        contextJson: {
-          orderCode,
-          expectedPaymentLinkId: existing.payosPaymentLinkId,
-          receivedPaymentLinkId: paymentLinkId,
           manualResolutionOwner: "product_owner",
         },
       });

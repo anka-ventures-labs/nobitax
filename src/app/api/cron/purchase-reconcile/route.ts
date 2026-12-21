@@ -5,7 +5,7 @@ import {
   fetchPayosPaymentStatus,
   listPurchasesForReconciliationAsync,
   recordErrorLog,
-  savePurchaseAsync,
+  expirePendingPurchaseAsync,
 } from "@/lib/commerce";
 import { admitAndExecuteDeliverableRun } from "@/lib/deliverables";
 
@@ -79,16 +79,9 @@ async function handlePurchaseReconcile(request: Request) {
     try {
       const payosStatus = await fetchPayosPaymentStatus(
         purchase.payosOrderCode,
+        { paymentLinkId: purchase.payosPaymentLinkId },
       );
-      const hasMoneyOrPaid =
-        payosStatus.status === "PAID" || payosStatus.amountPaid > 0;
-
-      if (hasMoneyOrPaid) {
-        const effectivePaidAmount =
-          payosStatus.amountPaid > 0
-            ? payosStatus.amountPaid
-            : purchase.amountVnd;
-
+      if (payosStatus.amountPaid > 0) {
         const res = await confirmPurchasePayment({
           purchaseId: purchase.id,
           rawReceiptPayload: JSON.stringify({
@@ -97,7 +90,7 @@ async function handlePurchaseReconcile(request: Request) {
             orderCode: purchase.payosOrderCode,
             payosStatus,
           }),
-          paidAmountVnd: effectivePaidAmount,
+          paidAmountVnd: payosStatus.amountPaid,
           grantEvidence: {
             source: "purchase_reconcile_cron",
             previousStatus: purchase.status,
@@ -164,11 +157,8 @@ async function handlePurchaseReconcile(request: Request) {
           Date.parse(purchase.expiresAt) <= Date.now();
 
         if (providerExpired || locallyExpired) {
-          await savePurchaseAsync({
-            ...purchase,
-            status: "expired",
-          });
-          expired += 1;
+          const current = await expirePendingPurchaseAsync(purchase.id);
+          if (current?.status === "expired") expired += 1;
         }
       }
     } catch (err) {

@@ -87,6 +87,10 @@ export function isPayosLiveConfigured(): boolean {
 }
 
 export function isDevPayosMockEnabled(): boolean {
+  if (process.env.NOBITAX_ENV === "production" ||
+      (process.env.NODE_ENV === "production" && process.env.NOBITAX_ENV !== "development")) {
+    return false;
+  }
   return (
     process.env.NOBITAX_DEV_PAYOS_MOCK === "1" ||
     process.env.NODE_ENV === "test"
@@ -336,6 +340,10 @@ export async function createPayosPaymentLink(
     if (!res?.paymentLinkId || !res.checkoutUrl || !res.qrCode) {
       throw new PayosLinkCreationError("payos_incomplete_response");
     }
+    if (res.orderCode !== orderCodeNum || res.amount !== input.amountVnd ||
+        res.status !== "PENDING" || (res.expiredAt != null && res.expiredAt <= Date.now() / 1000)) {
+      throw new PayosLinkCreationError("payos_invalid_payment_link");
+    }
     const qrDataUrl = await qrPayloadToDataUrl(res.qrCode);
     return {
       paymentLinkId: res.paymentLinkId,
@@ -345,7 +353,7 @@ export async function createPayosPaymentLink(
       accountNumber: res.accountNumber ?? null,
       accountName: res.accountName ?? null,
       bin: res.bin ?? null,
-      transferNote,
+      transferNote: res.description || transferNote,
       mode: "live",
     };
   } catch (createErr) {
@@ -360,9 +368,11 @@ export async function createPayosPaymentLink(
           existing &&
           existingLinkId &&
           existingAmount === input.amountVnd &&
-          existingStatus !== "CANCELLED" &&
-          existingStatus !== "EXPIRED" &&
-          existingStatus !== "FAILED"
+          existing.orderCode === orderCodeNum &&
+          existingStatus === "PENDING" &&
+          existing.amountPaid === 0 &&
+          existing.amountRemaining === input.amountVnd &&
+          !existing.canceledAt
         ) {
           const recoveredCheckoutUrl =
             existing.checkoutUrl || `https://pay.payos.vn/web/${existingLinkId}`;
@@ -448,7 +458,7 @@ export function normalizePayosStatus(
 
 export async function fetchPayosPaymentStatus(
   orderCode: string | number,
-  options: { client?: PayosClientLike } = {},
+  options: { client?: PayosClientLike; paymentLinkId?: string | null } = {},
 ): Promise<PayosPaymentStatusResult> {
   const client = options.client ?? getPayosClient();
   const numericOrderCode = Number(orderCode);
@@ -456,6 +466,14 @@ export async function fetchPayosPaymentStatus(
     Number.isSafeInteger(numericOrderCode) && numericOrderCode > 0
       ? await client.paymentRequests.get(numericOrderCode)
       : await client.paymentRequests.get(String(orderCode));
+  if (raw?.orderCode !== numericOrderCode ||
+      (options.paymentLinkId && (raw.id || raw.paymentLinkId) !== options.paymentLinkId)) {
+    throw new Error("payos_payment_identity_mismatch");
+  }
+  if (!Number.isSafeInteger(raw.amountPaid) || raw.amountPaid < 0 ||
+      (normalizePayosStatus(raw.status) === "PAID" && raw.amountPaid === 0)) {
+    throw new Error("payos_invalid_paid_amount");
+  }
   const transactions = Array.isArray(raw?.transactions)
     ? (raw.transactions as unknown as Array<Record<string, unknown>>)
     : [];

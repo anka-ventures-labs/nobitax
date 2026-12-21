@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
   confirmPurchasePayment,
+  isDevPayosMockEnabled,
   findPurchaseByIdAsync,
 } from "@/lib/commerce";
 import { admitAndExecuteDeliverableRun } from "@/lib/deliverables";
@@ -18,7 +19,7 @@ const DevConfirmSchema = z.object({
  * deliverable admission pipeline as the real PayOS webhook.
  */
 export async function POST(request: Request) {
-  if (process.env.NOBITAX_DEV_PAYOS_MOCK !== "1") {
+  if (!isDevPayosMockEnabled() || process.env.NOBITAX_DEV_PAYOS_MOCK !== "1") {
     return NextResponse.json(
       {
         ok: false,

@@ -1965,7 +1965,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
     }
     if (accountEmail) {
       await this.executor.query(
-        "DELETE FROM ba_verification WHERE lower(identifier) = lower($1)",
+        "DELETE FROM ba_verification WHERE lower(identifier) = lower($1) OR value IN (SELECT id FROM ba_user WHERE lower(email) = lower($1))",
         [accountEmail],
       );
       await this.executor.query(

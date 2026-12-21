@@ -379,23 +379,31 @@ class HeavyJobGate:
         self.active_heavy_jobs = 0
 
     async def run(self, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
-        acquired = False
         try:
             await asyncio.wait_for(
                 self._semaphore.acquire(),
                 timeout=self.queue_timeout_seconds,
             )
-            acquired = True
         except (asyncio.TimeoutError, TimeoutError) as exc:
             raise WorkerBusyError(WORKER_BUSY_DETAIL) from exc
 
         self.active_heavy_jobs += 1
-        try:
-            return await run_in_threadpool(fn, *args, **kwargs)
-        finally:
-            self.active_heavy_jobs -= 1
-            if acquired:
+
+        # A cancelled request cannot stop a running OS thread. The job owns
+        # the slot until it actually finishes, even if its caller goes away.
+        async def execute() -> T:
+            try:
+                return await run_in_threadpool(fn, *args, **kwargs)
+            finally:
+                self.active_heavy_jobs -= 1
                 self._semaphore.release()
+
+        job = asyncio.create_task(execute())
+        try:
+            return await asyncio.shield(job)
+        except asyncio.CancelledError:
+            job.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+            raise
 
 
 def _worker_busy_response() -> JSONResponse:

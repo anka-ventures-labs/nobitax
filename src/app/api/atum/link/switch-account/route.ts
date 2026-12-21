@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signOutBetterAuth } from "@/lib/auth/better-auth";
 import {
   buildClearSessionCookieHeader,
   extractRawSessionToken,
@@ -20,5 +21,8 @@ export async function POST(request: Request) {
     nextAction: "sign_in_other_account",
   });
   response.headers.set("Set-Cookie", buildClearSessionCookieHeader());
+  for (const cookie of await signOutBetterAuth(request)) {
+    response.headers.append("Set-Cookie", cookie);
+  }
   return response;
 }

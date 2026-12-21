@@ -63,6 +63,7 @@ export interface CommerceOperationClaimRecord {
 
 interface CommerceStoreState {
   orderSeq: number;
+  reconcileSequence: Map<string, number>;
   purchasesById: Map<string, PurchaseRecord>;
   purchaseByOrderCode: Map<string, string>;
   purchaseByAccountIdempotencyKey: Map<string, string>;
@@ -81,6 +82,7 @@ function getCommerceStore(): CommerceStoreState {
   if (!globalThis.__nobitaxCommerceStore) {
     globalThis.__nobitaxCommerceStore = {
       orderSeq: 100_000,
+      reconcileSequence: new Map(),
       purchasesById: new Map(),
       purchaseByOrderCode: new Map(),
       purchaseByAccountIdempotencyKey: new Map(),
@@ -97,6 +99,7 @@ function getCommerceStore(): CommerceStoreState {
 export function resetCommerceStore(): void {
   globalThis.__nobitaxCommerceStore = {
     orderSeq: 100_000,
+    reconcileSequence: new Map(),
     purchasesById: new Map(),
     purchaseByOrderCode: new Map(),
     purchaseByAccountIdempotencyKey: new Map(),
@@ -238,8 +241,8 @@ export function listPurchasesForReconciliation(options: {
   const limit = Math.max(1, Math.min(100, options.limit ?? 25));
   const lookbackMs = options.expiredLookbackMs ?? 24 * 60 * 60 * 1000;
   const expiredCutoff = Date.now() - lookbackMs;
-
-  return [...getCommerceStore().purchasesById.values()]
+  const { purchasesById, reconcileSequence } = getCommerceStore();
+  const batch = [...purchasesById.values()]
     .filter((p) => {
       if (p.status === "pending") return true;
       if (p.status === "expired") {
@@ -248,8 +251,13 @@ export function listPurchasesForReconciliation(options: {
       }
       return false;
     })
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .sort((a, b) => (reconcileSequence.get(a.id) ?? 0) - (reconcileSequence.get(b.id) ?? 0)
+      || a.createdAt.localeCompare(b.createdAt))
     .slice(0, limit);
+  let sequence = 0;
+  for (const last of reconcileSequence.values()) sequence = Math.max(sequence, last);
+  for (const purchase of batch) reconcileSequence.set(purchase.id, ++sequence);
+  return batch;
 }
 
 export function saveEntitlement(entitlement: EntitlementRecord): EntitlementRecord {
@@ -437,6 +445,20 @@ export async function listAccountPaidSkusAsync(
   return res.rows.map((r) => r.sku as ProductSku);
 }
 
+// A webhook may settle while a claim or cron is awaiting PayOS.
+export async function expirePendingPurchaseAsync(id: string): Promise<PurchaseRecord | null> {
+  const pg = resolvePgExecutor();
+  if (!pg) {
+    const current = findPurchaseById(id);
+    return current?.status === "pending" ? savePurchase({ ...current, status: "expired" }) : current;
+  }
+  const res = await pg.query(
+    "UPDATE purchases SET status = 'expired' WHERE id = $1 AND status = 'pending' RETURNING *",
+    [id],
+  );
+  return res.rows[0] ? mapPurchaseRow(res.rows[0]) : findPurchaseByIdAsync(id);
+}
+
 export async function listPurchasesForReconciliationAsync(
   options: {
     limit?: number;
@@ -451,11 +473,15 @@ export async function listPurchasesForReconciliationAsync(
 
   const cutoffIso = new Date(Date.now() - lookbackMs).toISOString();
   const res = await pg.query(
-    `SELECT * FROM purchases
-     WHERE status = 'pending'
-        OR (status = 'expired' AND created_at >= $1)
-     ORDER BY created_at ASC
-     LIMIT $2`,
+    `WITH batch AS (
+       SELECT id FROM purchases
+       WHERE status = 'pending'
+          OR (status = 'expired' AND created_at >= $1)
+       ORDER BY last_reconciled_at ASC NULLS FIRST, created_at ASC, id
+       LIMIT $2 FOR UPDATE SKIP LOCKED
+     )
+     UPDATE purchases p SET last_reconciled_at = NOW()
+     FROM batch WHERE p.id = batch.id RETURNING p.*`,
     [cutoffIso, limit],
   );
   return res.rows.map(mapPurchaseRow);

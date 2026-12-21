@@ -16,6 +16,8 @@ import {
   computePayosWebhookSignature,
   createPayosPaymentLink,
   findPurchaseById,
+  expirePendingPurchaseAsync,
+  listPurchasesForReconciliationAsync,
   getAccountPaidBalance,
   isDevPayosMockEnabled,
   isPayosLiveConfigured,
@@ -242,6 +244,16 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
     expect(recovered.checkoutUrl).toBe("https://pay.payos.vn/web/plink_dup_231");
     expect(recovered.qrDataUrl).toMatch(/^data:image\/png;base64,/);
 
+    const pending = await dupClient.paymentRequests.get(100002);
+    for (const invalid of [{ status: "PAID" }, { orderCode: 100004 }, { amountPaid: 1 }]) {
+      const client = { paymentRequests: {
+        create: vi.fn().mockRejectedValue(dupErr),
+        get: vi.fn().mockResolvedValue({ ...pending, ...invalid }),
+      } };
+      await expect(createPayosPaymentLink({ orderCode: 100002, amountVnd: 150_000, client }))
+        .rejects.toMatchObject({ code: "payos_link_creation_failed" });
+    }
+
     // Code 231 with MISMATCHED amount -> fails & logs purchase_link_creation_failed
     const badDupClient: PayosClientLike = {
       paymentRequests: {
@@ -431,6 +443,12 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
       paymentLinkId: chkJson.purchase.payosPaymentLinkId,
       code: "00",
     };
+    for (const data of [{ ...mismatchData, amount: 0 }, { ...mismatchData, paymentLinkId: "unrelated" }]) {
+      await payosWebhookPost(authedRequest("http://localhost/api/commerce/payos-webhook", rawToken, {
+        code: "00", success: true, data, signature: computePayosWebhookSignature(data),
+      }));
+      expect(findPurchaseById(purchaseId)?.status).toBe("pending");
+    }
     const mismatchSig = computePayosWebhookSignature(mismatchData);
     const mismatchRes = await payosWebhookPost(
       new Request("http://localhost:3000/api/commerce/payos-webhook", {
@@ -512,12 +530,17 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
     expect(unreachJson.error).toBe("payos_unreachable");
     expect(getAccountPaidBalance(accountId).totalPaidRemaining).toBe(0);
 
+    const poll = await claimPost(authedRequest("http://localhost/api/commerce/claim", rawToken, {
+      purchaseId, localOnly: true,
+    }));
+    expect((await poll.json()).status).toBe("pending");
+
     // PayOS reports PENDING -> 200 status: "pending"
     setPayosClientForTesting({
       paymentRequests: {
         create: vi.fn(),
         get: vi.fn().mockResolvedValue({
-          id: "plink_claim_1",
+          id: chk.purchase.payosPaymentLinkId,
           orderCode,
           amount: 70_000,
           amountPaid: 0,
@@ -540,12 +563,22 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
     expect(pendingJson.ok).toBe(true);
     expect(pendingJson.status).toBe("pending");
 
+    for (const invalid of [{ id: "wrong_link", amountPaid: 70_000 }, { id: chk.purchase.payosPaymentLinkId, amountPaid: 0 }]) {
+      setPayosClientForTesting({ paymentRequests: {
+        create: vi.fn(),
+        get: vi.fn().mockResolvedValue({ ...invalid, orderCode, amount: 70_000, status: "PAID" }),
+      } });
+      const invalidRes = await claimPost(authedRequest("http://localhost/api/commerce/claim", rawToken, { purchaseId }));
+      expect(invalidRes.status).toBe(503);
+      expect(findPurchaseById(purchaseId)?.status).toBe("pending");
+    }
+
     // PayOS reports PAID -> confirms idempotently & grants +20 messages ONCE
     setPayosClientForTesting({
       paymentRequests: {
         create: vi.fn(),
         get: vi.fn().mockResolvedValue({
-          id: "plink_claim_1",
+          id: chk.purchase.payosPaymentLinkId,
           orderCode,
           amount: 70_000,
           amountPaid: 70_000,
@@ -564,6 +597,7 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
       }),
     );
     expect(paidRes.status).toBe(200);
+    expect((await expirePendingPurchaseAsync(purchaseId))?.status).toBe("paid");
     const paidJson = (await paidRes.json()) as {
       ok: boolean;
       status: string;
@@ -763,6 +797,18 @@ describe("Slice L2 — Real PayOS (@payos/node), Delivery-First Webhook, Claim, 
     expect(findPurchaseById("pur_rec_expired")?.status).toBe("expired");
     // 20 from unlock mini + 40 from msg_pack_s = 60 messages!
     expect(getAccountPaidBalance(accountId).packAndBonusRemaining).toBe(60);
+  });
+
+  it("rotates the reconciliation window past old unpaid links", async () => {
+    const { purchase } = await (await checkoutPost(authedRequest(
+      "http://localhost/api/commerce/checkout", rawToken, { sku: "msg_pack_s" },
+    ))).json();
+    for (let i = 0; i < 25; i++) {
+      savePurchase({ ...purchase, id: "expired_" + i, payosOrderCode: String(i + 200000),
+        status: "expired", createdAt: new Date(Date.now() - 60_000).toISOString() });
+    }
+    expect(await listPurchasesForReconciliationAsync()).toHaveLength(25);
+    expect((await listPurchasesForReconciliationAsync())[0]?.id).toBe(purchase.id);
   });
 
   it("surfaces open payment error_logs into Mission Control attention items", async () => {

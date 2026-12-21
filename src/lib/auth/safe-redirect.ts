@@ -35,7 +35,9 @@ export function sanitizeNextPath(
 
   try {
     const parsed = new URL(trimmed, "https://nobitax.local");
-    if (parsed.origin !== "https://nobitax.local") {
+    // Dot-segment normalization can expose a new leading double slash.
+    if (parsed.origin !== "https://nobitax.local" ||
+        decodeURIComponent(parsed.pathname).startsWith("//")) {
       return fallback;
     }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;

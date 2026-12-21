@@ -36,7 +36,7 @@ function isUniqueViolation(error: unknown): boolean {
  * 2. Otherwise look up by normalized `email`:
  *    - If status === "erased", refuse access (`null`).
  *    - If already bound to a different `authUserId`, fail closed (`null`).
- *    - If active and unlinked (`auth_user_id IS NULL`), bind `authUserId` atomically.
+ *    - If verified, active and unlinked (`auth_user_id IS NULL`), bind `authUserId` atomically.
  * 3. Otherwise create a new Nobitax `accounts` row (`acc_<uuid>`) linked to `authUserId`.
  * 4. Keep `emailVerifiedAt` and `authProviders` metadata synced.
  */
@@ -89,7 +89,8 @@ export async function ensureNobitaxAccountForAuthUser(
     if (byEmail.authUserId && byEmail.authUserId !== authUserId) {
       return null;
     }
-    // Active unlinked account (auth_user_id is null) or verified match -> bind atomically
+    // Only proof of mailbox ownership can authorize a first binding.
+    if (!byEmail.authUserId && !input.emailVerified) return null;
     const bound = await repo.bindAuthUserToAccount({
       accountId: byEmail.id,
       authUserId,
@@ -119,7 +120,7 @@ export async function ensureNobitaxAccountForAuthUser(
       return racedByAuth.status === "active" ? racedByAuth : null;
     }
     const racedByEmail = await repo.findAccountByEmail(email);
-    if (racedByEmail && racedByEmail.status === "active" && !racedByEmail.authUserId) {
+    if (input.emailVerified && racedByEmail && racedByEmail.status === "active" && !racedByEmail.authUserId) {
       return repo.bindAuthUserToAccount({
         accountId: racedByEmail.id,
         authUserId,

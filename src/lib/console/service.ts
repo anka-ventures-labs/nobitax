@@ -45,7 +45,11 @@ export function resolveStaffPrincipal(account: {
   id: string;
   email: string | null;
   displayName: string;
+  authUserId?: string | null;
+  emailVerifiedAt?: string | null;
 }): StaffPrincipal | null {
+  // Public registrations may choose any email until they verify ownership.
+  if (account.authUserId && !account.emailVerifiedAt) return null;
   const email = (account.email ?? "").trim().toLowerCase();
   const configured = (process.env.NOBITAX_ADMIN_EMAILS ?? "")
     .split(",")

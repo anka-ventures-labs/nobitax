@@ -28,7 +28,7 @@ Usage: deploy-prod.sh [options]
 
 Options:
   --host <ssh-host>   SSH target (default: anka-asus-ci)
-  --prebuilt          Build Next.js locally off-box (if needed) and sync .next/ + packages/dist/
+  --prebuilt          Build Next.js locally off-box and sync .next/ + packages/dist/
                       to anka-asus-ci so the 3.2 GiB host skips `next build` (RECOMMENDED).
   --skip-sync         Skip rsync from local repo to remote ~/services/nobitax/app
   --skip-migrations   Skip SQL migration application
@@ -119,12 +119,8 @@ if [[ "$RUN_REMOTE_PHASE" == false ]]; then
   verify_vendor_checksums "$REPO_ROOT"
 
   if [[ "$PREBUILT" == true && "$SKIP_BUILD" == false && "$DRY_RUN" == false ]]; then
-    if [[ ! -f "${REPO_ROOT}/.next/BUILD_ID" ]]; then
-      echo "[deploy-prod] --prebuilt requested and .next/BUILD_ID not found; building locally off-box..."
-      (cd "$REPO_ROOT" && npm run build)
-    else
-      echo "[deploy-prod] Using existing off-box build (${REPO_ROOT}/.next/BUILD_ID)."
-    fi
+    echo "[deploy-prod] Building the current revision locally off-box..."
+    (cd "$REPO_ROOT" && NEXT_PUBLIC_APP_URL=https://nobitax.atumplatform.com npm run build)
   fi
 
   if [[ "$DRY_RUN" == false ]]; then
@@ -135,6 +131,7 @@ if [[ "$RUN_REMOTE_PHASE" == false ]]; then
     RSYNC_ARGS=(
       -az
       --delete
+      --exclude='/.nobitax-vault/'
       --include='/vendor/'
       --include='/vendor/sdk/'
       --include='/vendor/sdk/**'
@@ -145,8 +142,8 @@ if [[ "$RUN_REMOTE_PHASE" == false ]]; then
     if [[ "$PREBUILT" == true ]]; then
       RSYNC_ARGS+=(
         --include='/.next/'
-        --include='/.next/**'
         --exclude='/.next/cache/'
+        --include='/.next/**'
       )
     else
       RSYNC_ARGS+=(
@@ -255,7 +252,7 @@ is_placeholder_secret() {
   lower="$(printf '%s' "$val" | tr '[:upper:]' '[:lower:]')"
   [[ -z "$val" ]] && return 0
   [[ "${#val}" -lt 16 ]] && return 0
-  [[ "$lower" == dev-* || "$lower" == dev_* || "$lower" == *change-me* || "$lower" == *replace-me* || "$lower" == *placeholder* || "$lower" == *example* ]] && return 0
+  [[ "$lower" == dev-* || "$lower" == dev_* || "$lower" == *change-me* || "$lower" == *replace-me* || "$lower" == replace-with-* || "$lower" == *placeholder* || "$lower" == *example* ]] && return 0
   return 1
 }
 
@@ -275,8 +272,11 @@ if [[ "${NOBITAX_DEV_PAYOS_MOCK:-}" != "0" ]]; then
   safety_fail "NOBITAX_DEV_PAYOS_MOCK must be '0' in production (got '${NOBITAX_DEV_PAYOS_MOCK:-<unset>}')."
 fi
 
-if [[ -z "${DATABASE_URL:-}" || "${DATABASE_URL:-}" == "memory" ]]; then
-  safety_fail "DATABASE_URL must point to PostgreSQL in production."
+# Check the actual migration target as well as the separate pg_isready settings.
+if [[ "${PGHOST:-127.0.0.1}" != 127.0.0.1 || "${PGPORT:-55433}" != 55433 ||
+      ! "${DATABASE_URL:-}" =~ ^postgres(ql)?://[^/?#@]+@127\.0\.0\.1:55433/[a-zA-Z0-9_]+$ ||
+      "${DATABASE_URL:-}" != *"/${PGDATABASE:-nobitax}" || "${NOBITAX_DB_DRIVER:-}" == memory ]]; then
+  safety_fail "DATABASE_URL and PG settings must select the same database on 127.0.0.1:55433."
 fi
 
 for secret_var in \
@@ -290,7 +290,7 @@ for secret_var in \
   fi
 done
 
-for optional_secret_var in NOBITAX_AUTH_SECRET PAYOS_CHECKSUM_KEY; do
+for optional_secret_var in NOBITAX_AUTH_SECRET PAYOS_CHECKSUM_KEY NOBITAX_OPERATOR_TOKEN ATUM_SPECIALIST_BEARER_TOKEN ATUM_LIFECYCLE_SIGNING_SECRET; do
   val="${!optional_secret_var:-}"
   if [[ -n "$val" ]] && is_placeholder_secret "$val"; then
     safety_fail "${optional_secret_var} is set to an unsafe dev-*/placeholder value."

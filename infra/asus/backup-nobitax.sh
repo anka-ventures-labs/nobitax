@@ -146,15 +146,16 @@ if [[ ! -x "${PG_BIN}/pg_dump" ]]; then
 fi
 
 umask 077
-if [[ -n "${DATABASE_URL:-}" ]]; then
-  "${PG_BIN}/pg_dump" --format=custom --compress=6 --no-owner --no-privileges \
-    --dbname="$DATABASE_URL" --file="$DB_DUMP_TMP"
-else
-  PGPASSWORD="${PGPASSWORD:-}" "${PG_BIN}/pg_dump" \
-    --format=custom --compress=6 --no-owner --no-privileges \
-    -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
-    --file="$DB_DUMP_TMP"
+# Use libpq's environment for credentials, never put DATABASE_URL in argv.
+if [[ "$PGHOST" != 127.0.0.1 || "$PGPORT" != 55433 || ! "$PGDATABASE" =~ ^[A-Za-z0-9_]+$ ||
+      ( -n "${DATABASE_URL:-}" && "$DATABASE_URL" != *"@127.0.0.1:55433/$PGDATABASE" ) ]]; then
+  echo "ERROR: Expected the configured Nobitax database on 127.0.0.1:55433." >&2
+  exit 1
 fi
+PGPASSWORD="${PGPASSWORD:-}" "${PG_BIN}/pg_dump" -w \
+  --format=custom --compress=6 --no-owner --no-privileges \
+  -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+  --file="$DB_DUMP_TMP"
 chmod 600 "$DB_DUMP_TMP"
 mv "$DB_DUMP_TMP" "$DB_DUMP_FINAL"
 checksum_file "$DB_DUMP_FINAL"

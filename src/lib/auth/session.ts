@@ -14,6 +14,8 @@ const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function isDevAuthEnabled(): boolean {
   if (
+    process.env.NOBITAX_ENV === "production" ||
+    (process.env.NODE_ENV === "production" && process.env.NOBITAX_ENV !== "development") ||
     process.env.NOBITAX_DEV_AUTH === "0" ||
     process.env.NOBITAX_DEV_AUTH_ENABLED === "false"
   ) {

@@ -11,8 +11,7 @@ import {
   claimPurchasePayment,
   createCheckout,
   devConfirmPayment,
-  getCatalog,
-  listDeliverables,
+  pollPurchasePayment,
   type CatalogItemView,
   type PaymentConfirmation,
   type ProductSku,
@@ -58,8 +57,9 @@ export function PayosSheet({
   const [now, setNow] = useState(() => Date.now());
   const [devBusy, setDevBusy] = useState(false);
   const [holdMessage, setHoldMessage] = useState<string | null>(null);
-  const baselineBalance = useRef<number | null>(null);
-  const attempt = useRef(0);
+  const sku = item?.sku;
+  const completed = useRef(false);
+  const attempt = useRef<symbol | null>(null);
   // Keep the parent's callback out of `start`'s deps so a parent re-render never re-runs checkout.
   const onRefusedRef = useRef(onRefused);
   useEffect(() => {
@@ -68,7 +68,10 @@ export function PayosSheet({
 
   const start = useCallback(
     async (sku: ProductSku) => {
-      const myAttempt = ++attempt.current;
+      const myAttempt = Symbol();
+      attempt.current = myAttempt;
+      completed.current = false;
+      setClaimBusy(false);
       setPhase("creating");
       setPurchase(null);
       setRefusal(null);
@@ -76,12 +79,8 @@ export function PayosSheet({
       setClaimNote(null);
       setBankName(null);
       try {
-        const [res, catalog] = await Promise.all([
-          createCheckout({ sku, entityId: activeEntity?.id, idempotencyKey: `${sku}:${newRequestKey()}` }),
-          getCatalog(activeEntity?.id).catch(() => null),
-        ]);
+        const res = await createCheckout({ sku, entityId: activeEntity?.id, idempotencyKey: `${sku}:${newRequestKey()}` });
         if (myAttempt !== attempt.current) return;
-        baselineBalance.current = catalog?.paidBalance.totalPaidRemaining ?? null;
         setPurchase(res.purchase);
         setDevMock(res.devMockEnabled === true);
         setBankName(res.payosBankName ?? null);
@@ -98,9 +97,14 @@ export function PayosSheet({
   );
 
   useEffect(() => {
-    if (item) void start(item.sku as ProductSku);
-    else attempt.current++;
-  }, [item, start]);
+    if (!sku) return;
+    // Coalesce effect replay before initiating a real checkout.
+    const timer = setTimeout(() => void start(sku), 0);
+    return () => {
+      clearTimeout(timer);
+      attempt.current = null;
+    };
+  }, [sku, start]);
 
   // 1 s tick for the 15:00 countdown.
   useEffect(() => {
@@ -116,38 +120,39 @@ export function PayosSheet({
 
   const finish = useCallback(
     (runId: string | null, held: boolean, hold: string | null = null) => {
+      if (completed.current) return;
+      completed.current = true;
       if (held) {
         setHoldMessage(hold);
         setPhase("held");
         return;
       }
       setPhase("paid");
-      if (runId) setTimeout(() => router.push(`/ho-so/${encodeURIComponent(runId)}`), 1200);
+      const current = attempt.current;
+      if (runId) setTimeout(() => {
+        if (current === attempt.current) router.push(`/ho-so/${encodeURIComponent(runId)}`);
+      }, 1200);
     },
     [router],
   );
 
-  // Wait for the signed PayOS webhook: anchors surface an entitlement, packs raise the paid balance.
+  // A balance increase may belong to another purchase. Poll this exact order.
   useEffect(() => {
-    if (phase !== "waiting" || !purchase || !item) return;
-    const isAnchor = item.kind === "anchor";
+    if (phase !== "waiting" || !purchase || !sku) return;
+    const current = attempt.current;
     const timer = setInterval(async () => {
       try {
-        if (isAnchor) {
-          const { entitlements } = await listDeliverables();
-          const ent = entitlements.find((e) => e.purchaseId === purchase.id);
-          if (ent) finish(ent.deliverableRunId, ent.status === "held_for_evidence", ent.holdMessage);
-        } else {
-          const cat = await getCatalog(activeEntity?.id);
-          const base = baselineBalance.current;
-          if (base !== null && cat.paidBalance.totalPaidRemaining > base) finish(null, false);
-        }
+        const res = await pollPurchasePayment(purchase.id);
+        if (current !== attempt.current || completed.current) return;
+        if (res.status === "paid") {
+          finish(res.deliverableRunId, res.heldForEvidence, res.entitlement?.holdMessage);
+        } else if (res.status === "expired") setPhase("expired");
       } catch {
         /* transient — keep waiting */
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [phase, purchase, item, activeEntity?.id, finish]);
+  }, [phase, purchase, sku, finish]);
 
   const devConfirm = async () => {
     if (!purchase) return;
@@ -166,10 +171,12 @@ export function PayosSheet({
 
   const claim = async () => {
     if (!purchase || claimBusy) return;
+    const current = attempt.current;
     setClaimBusy(true);
     setClaimNote(null);
     try {
       const res = await claimPurchasePayment(purchase.id);
+      if (current !== attempt.current || completed.current) return;
       if (res.status === "paid") {
         setConfirmation(res);
         finish(res.deliverableRunId, res.heldForEvidence, res.entitlement?.holdMessage ?? null);
@@ -180,12 +187,13 @@ export function PayosSheet({
       }
     } catch (err) {
       const api = err instanceof ApiError ? err : null;
+      if (current !== attempt.current || completed.current) return;
       const msg = api && api.message !== api.code ? api.message : DRAFT_UI.genericError;
       // `503 payos_unreachable` keeps the sheet waiting (webhook + reconciler still run).
       if (api?.code === "payos_unreachable") setClaimNote(msg);
       else toast(msg);
     } finally {
-      setClaimBusy(false);
+      if (current === attempt.current) setClaimBusy(false);
     }
   };
 

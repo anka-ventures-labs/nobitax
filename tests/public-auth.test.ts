@@ -178,6 +178,7 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     );
     expect(shortPwRes.status).toBe(400);
 
+    setEnv("NOBITAX_ADMIN_EMAILS", "lan@nobitax.test");
     // Sign up with valid password
     const signUpRes = await authAllPost(
       new Request("http://localhost:3000/api/auth/sign-up/email", {
@@ -218,6 +219,7 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     expect(sessionBody1.account.displayName).toBe("Lan Nguyen");
     expect(sessionBody1.account.authMethod).toBe("better_auth");
     expect(sessionBody1.account.emailVerified).toBe(false);
+    expect(sessionBody1.account.isAdmin).toBe(false);
     expect(sessionBody1.account.providers).toContain("credential");
     expect(sessionBody1.session.id).toMatch(/^ba_/);
 
@@ -240,6 +242,7 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     const sessionBody2 = await sessionRes2.json();
     expect(sessionBody2.authenticated).toBe(true);
     expect(sessionBody2.account.emailVerified).toBe(true);
+    expect(sessionBody2.account.isAdmin).toBe(true);
 
     const persistedAccount = await repo.findAccountByEmail("lan@nobitax.test");
     expect(persistedAccount?.authUserId).toBeTruthy();
@@ -300,6 +303,7 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
       }),
     );
     expect(resetRes.status).toBe(200);
+    expect(__getBetterAuthMemoryCountsForTest().sessions).toBe(0);
 
     // Reusing reset token must fail
     const replayResetRes = await authAllPost(
@@ -398,6 +402,15 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     expect(nativeSessionBody.authenticated).toBe(true);
     expect(nativeSessionBody.account.id).toBe(nativeLogin.account.id);
     expect(nativeSessionBody.account.authMethod).toBe("session");
+
+    const unverified = await ensureNobitaxAccountForAuthUser({
+      authUserId: "unverified",
+      email: "EXISTING@nobitax.test",
+      emailVerified: false,
+      providers: ["credential"],
+    }, repo);
+    expect(unverified).toBeNull();
+    expect((await repo.findAccountById(nativeLogin.account.id))?.authUserId).toBeNull();
 
     // 2. Better Auth user with same email binds to existing Nobitax account (no duplicate)
     const bridged = await ensureNobitaxAccountForAuthUser(
@@ -532,8 +545,9 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     expect(devOrigins).toContain("http://100.70.91.72:3100");
     expect(devOrigins).toContain("http://192.168.1.21:3100");
 
-    // dev-login fails closed in production without NOBITAX_DEV_AUTH=1
-    setEnv("NOBITAX_DEV_AUTH", undefined);
+    // Production cannot opt in by accidentally retaining the development flag.
+    setEnv("NOBITAX_ENV", "production");
+    setEnv("NOBITAX_DEV_AUTH", "1");
     const blockedDevLogin = await devLoginPost(
       new Request("http://localhost:3000/api/auth/dev-login", {
         method: "POST",
@@ -580,6 +594,7 @@ describe("Slice L1 — Self-Hosted Public Auth Backend (better-auth) + Locked Au
     expect(sanitizeNextPath(null)).toBe("/chat");
     expect(sanitizeNextPath("")).toBe("/chat");
     expect(sanitizeNextPath("//evil.com")).toBe("/chat");
+    expect(sanitizeNextPath("/a/..//example.org")).toBe("/chat");
     expect(sanitizeNextPath("/\\evil.com")).toBe("/chat");
     expect(sanitizeNextPath("/%2f/evil.com")).toBe("/chat");
     expect(sanitizeNextPath("https://evil.com/phish")).toBe("/chat");

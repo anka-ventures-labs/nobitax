@@ -80,6 +80,6 @@ export async function POST(request: Request) {
     payosMode:
       isPayosLiveConfigured() && !isDevPayosMockEnabled() ? "live" : "mock",
     payosBankName: bankNameFromBin(result.purchase.payosBin),
-    devMockEnabled: process.env.NOBITAX_DEV_PAYOS_MOCK === "1",
+    devMockEnabled: isDevPayosMockEnabled() && process.env.NOBITAX_DEV_PAYOS_MOCK === "1",
   });
 }

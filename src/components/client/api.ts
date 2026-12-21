@@ -870,6 +870,12 @@ export type ClaimPaymentResult =
 export const claimPurchasePayment = (purchaseId: string) =>
   request<ClaimPaymentResult>("POST", "/api/commerce/claim", { purchaseId });
 
+/** Poll the owned purchase in our ledger without calling PayOS. */
+export const pollPurchasePayment = (purchaseId: string) =>
+  request<({ status: "paid" } & PaymentConfirmation) | { status: "pending" | "expired" | "refunded" }>(
+    "POST", "/api/commerce/claim", { purchaseId, localOnly: true },
+  );
+
 /* ── deliverables ── */
 export const listDeliverables = (entityId?: string) =>
   request<{ ok: true; runs: DeliverableRunRecord[]; entitlements: EntitlementRecord[] }>(
