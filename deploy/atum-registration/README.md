@@ -41,7 +41,9 @@ All Atum integration lanes ship **dormant by default** (`enabled: false`):
    - `ATUM_BOT_API_BASE_URL=https://api.atumplatform.com`
    - `ATUM_BOT_FILE_BASE_URL=https://api.atumplatform.com`
    - `NOBITAX_APP_URL=https://nobitax.atumplatform.com`
-   - Claim / Lifecycle / Launch keys as declared in `deploy/atum-*.json`
+   - Set `ATUM_PLATFORM_APP_ID` and `ATUM_APP_VERSION_ID` to the registered UUIDs. Keep `ATUM_APP_ID=nobitax` for existing standalone consent receipts.
+   - Configure `ATUM_LIFECYCLE_AUDIENCE` and `ATUM_LAUNCH_AUDIENCE` with the registered HTTPS origin. Use separate key rings.
+   - Provision the independent `NOBITAX_ATUM_CONSENT_SECRET` (32+ random characters) and the claim, lifecycle and launch credentials in `deploy/atum-*.json`. Enable each lane only via the corresponding manifest flag.
 3. **Register Nobitax App Version on Atum:**
    - Apply `surface.json` with `web_origin: "https://nobitax.atumplatform.com"`.
    - Register claim return URI `https://nobitax.atumplatform.com/atum/lien-ket/hoan-tat`,
@@ -56,7 +58,7 @@ All Atum integration lanes ship **dormant by default** (`enabled: false`):
    - Enable the periodic cron calling `POST /api/cron/atum-bot-worker` with `Authorization: Bearer $CRON_SECRET`
      to recover interrupted sends and prune 30-day completed rows.
 5. **Canary Verification (Desktop + iOS):**
-   - Unlinked DM → receives throttled welcome with `Đăng nhập Nobitax` URL button (never pasted raw URL) → completes `/api/atum-bot/link` via `/login` → redirects to `/chat?atumLinked=1`.
+   - Unlinked DM → receives throttled welcome with `Đăng nhập Nobitax` URL button (never pasted raw URL) → completes `/api/atum-bot/link` via `/login` → confirms the DM identity by same-origin POST → redirects to `/chat?atumLinked=1`.
    - Linked DM (text + photo <= 4 MB JPG/PNG/WebP) → commerce-free private-verified turn → chunked reply with deterministic `X-Atum-Idempotency-Key`.
    - Panel & iOS reader navigation (`chat-reader`, `vault-reader`, `risk-reader`) with zero commerce chrome.
    - Submit and publish `docs/atum-look-pack/nobitax.submission.json` via Atum's look-pack flow.

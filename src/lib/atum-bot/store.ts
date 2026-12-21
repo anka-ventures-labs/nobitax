@@ -38,6 +38,8 @@ export type AtumBotFrozenReply =
   | {
       kind: "reply";
       chunks: string[];
+      accountId?: string;
+      bindingRevision?: number;
       turnId?: string;
       messageId?: string;
       buttonLabel?: string;
@@ -87,7 +89,10 @@ interface InMemoryAtumBotState {
   nonces: Map<string, AtumBotLoginNonceRow>;
 }
 
-const memoryStoreByRepo = new WeakMap<object, InMemoryAtumBotState>();
+declare global {
+  var __nobitaxAtumBotStores: WeakMap<object, InMemoryAtumBotState> | undefined;
+}
+const memoryStoreByRepo = globalThis.__nobitaxAtumBotStores ??= new WeakMap<object, InMemoryAtumBotState>();
 
 function getMemoryState(repo: NobitaxRepository): InMemoryAtumBotState {
   let state = memoryStoreByRepo.get(repo);
@@ -154,6 +159,8 @@ function parseFrozenReply(value: unknown): AtumBotFrozenReply | null {
     return {
       kind: "reply",
       chunks: [...obj.chunks],
+      accountId: typeof obj.accountId === "string" ? obj.accountId : undefined,
+      bindingRevision: typeof obj.bindingRevision === "number" ? obj.bindingRevision : undefined,
       ...(typeof obj.turnId === "string" ? { turnId: obj.turnId } : {}),
       ...(typeof obj.messageId === "string" ? { messageId: obj.messageId } : {}),
       ...(typeof obj.buttonLabel === "string"

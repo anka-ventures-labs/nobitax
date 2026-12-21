@@ -20,7 +20,7 @@ import {
   processAtumBotQueue,
   verifyAtumWebhookSecret,
 } from "@/lib/atum-bot";
-import { getRepository } from "@/lib/db";
+import { getRepository, resolvePgExecutor } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -83,28 +83,40 @@ export async function POST(request: Request) {
   if (dismiss) {
     try {
       const repo = getRepository();
-      const existing = await repo.findBotBinding(dismiss.chatId);
-      if (
-        existing &&
-        existing.status === "active" &&
-        dismiss.revision > existing.chipRevision
-      ) {
-        await repo.upsertBotBinding({
-          ...existing,
-          chipRevision: dismiss.revision,
-          updatedAt: new Date().toISOString(),
+      const pg = resolvePgExecutor(repo);
+      // Only advance chip state. Rewriting a stale binding can undo an unlink.
+      let accountId: string | undefined;
+      if (pg) {
+        const result = await pg.query(
+          `UPDATE atum_bot_bindings SET chip_revision = $2, updated_at = NOW()
+           WHERE bot_person_id = $1 AND status = 'active' AND chip_revision < $2
+           RETURNING account_id`,
+          [dismiss.chatId, dismiss.revision],
+        );
+        accountId = result.rows[0]?.account_id;
+      } else {
+        const existing = await repo.findBotBinding(dismiss.chatId);
+        if (existing?.status === "active" && dismiss.revision > existing.chipRevision) {
+          await repo.upsertBotBinding({
+            ...existing,
+            chipRevision: dismiss.revision,
+            updatedAt: new Date().toISOString(),
+          });
+          accountId = existing.accountId;
+        }
+      }
+      if (accountId) {
+        await repo.appendAuditLog({
+          accountId,
+          eventType: "atum_bot_chip_dismissed",
+          detail: {
+            chatId: dismiss.chatId,
+            chipId: dismiss.chipId,
+            instanceId: dismiss.instanceId,
+            revision: dismiss.revision,
+          },
         });
       }
-      await repo.appendAuditLog({
-        accountId: existing?.accountId ?? null,
-        eventType: "atum_bot_chip_dismissed",
-        detail: {
-          chatId: dismiss.chatId,
-          chipId: dismiss.chipId,
-          instanceId: dismiss.instanceId,
-          revision: dismiss.revision,
-        },
-      });
       return NextResponse.json(
         { ok: true },
         { status: 200, headers: { "Cache-Control": "no-store" } },

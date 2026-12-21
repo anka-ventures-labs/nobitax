@@ -20,6 +20,7 @@ import {
   createAtumBotClient,
   type AtumBotMessage,
 } from "@anka-ventures/expert-atum/bot-api";
+import { requireBaselineConsent } from "@/lib/consent/service";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
   executePrivateVerifiedTurn,
@@ -133,7 +134,7 @@ function createBotClientForConfig(
       if (url.origin !== DEFAULT_ATUM_BOT_API_BASE_URL) {
         throw new Error("unexpected_sdk_origin");
       }
-      return fetchImpl(`${config.apiBaseUrl}${url.pathname}`, init);
+      return fetchImpl(`${config.apiBaseUrl}${url.pathname}`, { ...init, redirect: "error" });
     },
   });
 }
@@ -309,20 +310,33 @@ async function deliverFrozenReply(input: {
   bot: ReturnType<typeof createAtumBotClient>;
   row: AtumBotQueueRow;
   frozen: AtumBotFrozenReply;
-  expectedBinding?: { accountId: string; bindingRevision: number } | null;
   repo: NobitaxRepository;
   chunkRefillDelayMs: number;
 }): Promise<void> {
-  const { bot, row, frozen, expectedBinding, repo, chunkRefillDelayMs } = input;
+  const { bot, row, frozen, repo, chunkRefillDelayMs } = input;
 
   const verifyBindingStillValid = async () => {
-    if (frozen.kind !== "reply" || !expectedBinding) return;
+    if (frozen.kind !== "reply") return;
+    if (!frozen.accountId || !frozen.bindingRevision) throw new BindingChangedError();
+    if (frozen.turnId) {
+      const [turn, core, adult] = await Promise.all([
+        repo.findTurnById(frozen.turnId),
+        repo.getConsentEpoch(frozen.accountId, "core"),
+        repo.getConsentEpoch(frozen.accountId, "adult"),
+      ]);
+      if (!turn?.receiptCompleted || turn.accountId !== frozen.accountId ||
+          core?.currentAction !== "grant" || adult?.currentAction !== "grant" ||
+          core.epoch !== turn.consentEpoch || adult.epoch !== turn.adultConsentEpoch) {
+        throw new BindingChangedError();
+      }
+      await requireBaselineConsent(frozen.accountId, () => true, undefined, repo);
+    }
     const current = await repo.findBotBinding(row.pairwiseUserId);
     if (
       !current ||
       current.status !== "active" ||
-      current.accountId !== expectedBinding.accountId ||
-      current.bindingRevision !== expectedBinding.bindingRevision
+      current.accountId !== frozen.accountId ||
+      current.bindingRevision !== frozen.bindingRevision
     ) {
       throw new BindingChangedError();
     }
@@ -420,30 +434,10 @@ export async function processAtumBotQueue(
     try {
       // 1. If reply was already frozen on a prior attempt, deliver directly without re-running LLM/nonce!
       if (row.frozenReplyJson) {
-        let expectedBinding: { accountId: string; bindingRevision: number } | null =
-          null;
-        if (row.frozenReplyJson.kind === "reply") {
-          const currentBinding = await repo.findBotBinding(row.pairwiseUserId);
-          if (!currentBinding || currentBinding.status !== "active") {
-            await completeAtumBotQueueItem(
-              { botId: row.botId, updateId: row.updateId, status: "skipped", nowMs },
-              repo,
-            );
-            processed += 1;
-            skipped += 1;
-            continue;
-          }
-          expectedBinding = {
-            accountId: currentBinding.accountId,
-            bindingRevision: currentBinding.bindingRevision,
-          };
-        }
-
         await deliverFrozenReply({
           bot,
           row,
           frozen: row.frozenReplyJson,
-          expectedBinding,
           repo,
           chunkRefillDelayMs,
         });
@@ -464,9 +458,12 @@ export async function processAtumBotQueue(
 
       // 2a. Unlinked pairwise user: throttled welcome + native URL button (NEVER synthetic account or LLM!)
       if (!binding || binding.status !== "active") {
-        const welcomeReservation = await reserveAtumBotWelcome(
-          { botId: row.botId, pairwiseUserId: row.pairwiseUserId, nowMs },
-          repo,
+        const welcomeReservation = await repo.withAccountLock(
+          `atum:welcome:${row.botId}:${row.pairwiseUserId}`,
+          () => reserveAtumBotWelcome(
+            { botId: row.botId, pairwiseUserId: row.pairwiseUserId, nowMs },
+            repo,
+          ),
         );
         if (!welcomeReservation.allowed) {
           await completeAtumBotQueueItem(
@@ -525,7 +522,6 @@ export async function processAtumBotQueue(
           bot,
           row,
           frozen: frozenWelcome,
-          expectedBinding: null,
           repo,
           chunkRefillDelayMs,
         });
@@ -540,6 +536,7 @@ export async function processAtumBotQueue(
       }
 
       // 2b. Linked pairwise user: validate optional photo, run private-verified turn (commerceFree: true)
+      const recipient = { accountId: binding.accountId, bindingRevision: binding.bindingRevision };
       const typing = bot.startTyping(row.chatId);
       let frozenReply: AtumBotFrozenReply | null = null;
       let shouldSkip = false;
@@ -568,6 +565,7 @@ export async function processAtumBotQueue(
                   updateId: row.updateId,
                   frozenReply: {
                     kind: "reply",
+                    ...recipient,
                     chunks: [refusalText],
                   },
                   nowMs,
@@ -591,11 +589,12 @@ export async function processAtumBotQueue(
               userText: userText || "Xin chào Nobi",
               surface: "atum_bot",
               commerceFree: true,
+              botDelivery: "dm_queue",
               targetChatId: row.chatId,
               ...(activeLink
                 ? {
                     atumLinkEpoch: activeLink.linkEpoch,
-                    atumBindingRevision: binding.bindingRevision,
+                    atumBindingRevision: activeLink.bindingRevision,
                   }
                 : {}),
               hooks: options?.hooks,
@@ -620,6 +619,7 @@ export async function processAtumBotQueue(
                     updateId: row.updateId,
                     frozenReply: {
                       kind: "reply",
+                      ...recipient,
                       chunks,
                     },
                     nowMs,
@@ -644,6 +644,7 @@ export async function processAtumBotQueue(
                 updateId: row.updateId,
                 frozenReply: {
                   kind: "reply",
+                  ...recipient,
                   chunks,
                   turnId: turnResult.turnId,
                   messageId: turnResult.messageId,
@@ -672,10 +673,6 @@ export async function processAtumBotQueue(
         bot,
         row,
         frozen: frozenReply,
-        expectedBinding: {
-          accountId: binding.accountId,
-          bindingRevision: binding.bindingRevision,
-        },
         repo,
         chunkRefillDelayMs,
       });

@@ -14,6 +14,9 @@ export const dynamic = "force-dynamic";
 const PRIVATE_HEADERS = { "cache-control": "private, no-store" };
 
 export async function GET(request: Request): Promise<Response> {
+  if (!isAtumClaimsEnabled()) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: PRIVATE_HEADERS });
+  }
   const auth = await resolveAuthenticatedSession(request);
   if (!auth) {
     return NextResponse.json(

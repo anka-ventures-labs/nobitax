@@ -100,6 +100,7 @@ export interface Lc2PipelineInput {
   locale: CopyLocale;
   repo: NobitaxRepository;
   commerceFree?: boolean;
+  sharedRoom?: boolean;
   ownedSkus?: readonly string[];
   signal?: AbortSignal;
   checkConsentStillCurrent?: () => Promise<boolean>;
@@ -813,6 +814,7 @@ export async function runLc2WriterPipeline(
   const offlineForced = process.env.NOBITAX_OFFLINE_MODE === "1";
 
   if (!apiKey || offlineForced) {
+    if (input.sharedRoom) throw new Error("room_writer_offline");
     return runDeterministicOfflineLc2(input, jevHint);
   }
 
@@ -842,7 +844,7 @@ export async function runLc2WriterPipeline(
     ...input.history.map((m) => ({ role: m.role, content: m.content })),
     {
       role: "user",
-      content: `[Active entity type: ${input.entity.entityType}; tax year: ${input.entity.taxYear}; as of: ${input.asOfDate}]\n${input.userText}`,
+      content: input.sharedRoom ? input.userText : `[Active entity type: ${input.entity.entityType}; tax year: ${input.entity.taxYear}; as of: ${input.asOfDate}]\n${input.userText}`,
     },
   ];
 
@@ -871,7 +873,7 @@ export async function runLc2WriterPipeline(
     const reqPayload = buildOpenRouterRequestConfig({
       model: writerModel,
       messages,
-      includeTools: true,
+      includeTools: !input.sharedRoom,
       // Keep interactive chat responsive (<12s): use low effort on reasoning models.
       effort: writerModel.startsWith("openai/") ? "low" : jevHint.effort,
     });
@@ -896,7 +898,7 @@ export async function runLc2WriterPipeline(
     const msg = resp.choices?.[0]?.message;
     if (!msg) break;
 
-    const toolCalls = msg.tool_calls ?? [];
+    const toolCalls = input.sharedRoom ? [] : (msg.tool_calls ?? []);
     if (toolCalls.length === 0) {
       finalDraft = (msg.content ?? "").trim();
       break;

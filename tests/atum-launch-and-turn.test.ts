@@ -274,6 +274,7 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     resetAtumLaunchStores();
     if (savedCronSecret === undefined) {
@@ -457,6 +458,14 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
         routeId: "chat-reader",
         linkEpoch: 3,
       });
+
+      const shadow = signAppLaunchV1Envelope({ keypair: currentKey, linkState: "shadow" });
+      const refused = await handleAppLaunchRequest(
+        new Request(`${AUDIENCE}/atum/launch?code=${makeOpaqueLaunchCode()}`),
+        { repo, env: baseLaunchEnv(), fetchImpl: async () => Response.json(shadow.wire) },
+      );
+      expect(refused.headers.get("atum-launch-error")).toBe("not_linked");
+      expect(refused.headers.getSetCookie()).toHaveLength(0);
 
       const seenKeys: string[] = [];
       let attempts = 0;
@@ -797,6 +806,7 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
       );
       expect(unauth.status).toBe(401);
 
+      vi.stubEnv("NOBITAX_ATUM_LAUNCH_ENABLED", "true");
       const account = await seedAccountWithConsentAndEntity("acc_cron_rec");
       const now = Date.now();
 
@@ -1074,6 +1084,8 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
         },
       });
 
+      const history = vi.spyOn(repo, "listTurnMessagesByScope");
+      const append = vi.spyOn(repo, "appendTurnMessage");
       const firstGroupRes = await enabledHandler(
         new Request("https://nobitax.atumplatform.com/api/atum/turn", {
           method: "POST",
@@ -1089,6 +1101,9 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
       const firstSse = await firstGroupRes.text();
       expect(firstSse).toContain("message.complete");
       expect(firstSse).toContain(safeGroupReply);
+      expect(history).not.toHaveBeenCalled();
+      expect(append).not.toHaveBeenCalled();
+      expect((await repo.findTurnByRequestKey(account.id, "atum_specialist", `atum_grp:${groupTurnId}`))?.canonicalReplyText).toBeNull();
       expect(writerCalls).toBe(1);
 
       // Replay hits 24h atum_group_reply_cache without invoking writer again

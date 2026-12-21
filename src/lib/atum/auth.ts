@@ -110,6 +110,12 @@ export function exactOrigin(
   }
 }
 
+/** Next's request URL may be the loopback listener behind the production tunnel. */
+export function browserOrigin(request: Request): string {
+  return exactOrigin(process.env.NOBITAX_APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim(),
+    process.env.NODE_ENV !== "production") ?? new URL(request.url).origin;
+}
+
 export function requestIsSameOrigin(
   input: { url: string; headers: Pick<Headers, "get"> },
   env: Partial<NodeJS.ProcessEnv> = process.env,

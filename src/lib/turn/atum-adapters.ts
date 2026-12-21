@@ -45,7 +45,7 @@ export function buildAtumSpecialistTurnHandler(options?: {
 
   return createAtumPrivateTurnRoute({
     deadlineMs: options?.deadlineMs ?? TURN_DEADLINE_MS,
-    isEnabled: options?.isEnabled ?? (() => isAtumProviderV18Enabled()),
+    isEnabled: options?.isEnabled ?? (() => process.env.ATUM_SPECIALIST_ENABLED !== "false"),
     authenticate:
       options?.authenticate ??
       ((request) => authenticateAtumTurnRequest(request) !== null),
@@ -86,6 +86,7 @@ export function buildAtumSpecialistTurnHandler(options?: {
           accountId,
           requestKey,
           userText: turnReq.message.text,
+          commerceFree: true,
           surface: "atum_specialist",
           locale,
           atumLinkEpoch: executorLinkEpoch,

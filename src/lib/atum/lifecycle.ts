@@ -192,7 +192,10 @@ export function lifecyclePublicKeys(
     if (id && key) {
       if (
         !KEY_ID_PATTERN.test(id) ||
-        !RAW_ED25519_PUBLIC_KEY_PATTERN.test(key)
+        !RAW_ED25519_PUBLIC_KEY_PATTERN.test(key) ||
+        Buffer.from(key, "base64url").toString("base64url") !== key ||
+        [env.ATUM_LAUNCH_PUBLIC_KEY_CURRENT, env.ATUM_LAUNCH_PUBLIC_KEY_PREVIOUS]
+          .some((launch) => launch?.trim() === key)
       ) {
         throw new Error(`invalid lifecycle key slot ${slot}`);
       }
@@ -215,7 +218,8 @@ export function verifyEd25519Signature(
   if (
     !raw ||
     !RAW_ED25519_PUBLIC_KEY_PATTERN.test(raw) ||
-    !SIGNATURE_PATTERN.test(signature)
+    !SIGNATURE_PATTERN.test(signature) ||
+    Buffer.from(signature, "base64url").toString("base64url") !== signature
   ) {
     return false;
   }

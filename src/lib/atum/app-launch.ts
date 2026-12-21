@@ -48,7 +48,6 @@ export const ATUM_LAUNCH_ROUTES: Readonly<Record<string, string>> =
     chat: "/chat",
     vault: "/kho-ho-so",
     risk: "/rui-ro",
-    offers: "/goi-ho-so",
     "chat-reader": "/chat?embedded=1&commerceFree=1",
     "vault-reader": "/kho-ho-so?embedded=1&commerceFree=1",
     "risk-reader": "/rui-ro?embedded=1&commerceFree=1",
@@ -328,7 +327,7 @@ export function launchVerificationConfig(
     env.ATUM_PLATFORM_ISSUER ?? env.ATUM_LAUNCH_ISSUER,
   );
   const audience = normalizeCanonicalOrigin(env.ATUM_LAUNCH_AUDIENCE);
-  const appId = env.ATUM_APP_ID?.trim() ?? "";
+  const appId = env.ATUM_PLATFORM_APP_ID?.trim() || env.ATUM_APP_ID?.trim() || "";
   const appVersionId = env.ATUM_APP_VERSION_ID?.trim() ?? "";
 
   const otpRaw = env.ATUM_LAUNCH_OTP_LIFETIME_SECONDS?.trim();
@@ -580,7 +579,8 @@ async function resolveLinkedLaunchAccount(
   subject: AppLaunchEnvelopePayload["subject"],
   repo: NobitaxRepository,
 ): Promise<ResolvedLaunchAccount> {
-  // 1. Primary authority: `atum_identity_links` matching (subject_id, installation_id)
+  if (subject.link_state !== "linked") return { ok: false, failureClass: "not_linked" };
+  // Primary authority: `atum_identity_links` matching (subject_id, installation_id)
   const identityLink = await findAtumIdentityLink(
     subject.pairwise_subject,
     subject.installation_id,
@@ -590,10 +590,7 @@ async function resolveLinkedLaunchAccount(
     if (identityLink.status !== "active") {
       return { ok: false, failureClass: "unlinked" };
     }
-    if (
-      subject.link_state === "linked" &&
-      identityLink.linkEpoch !== subject.link_epoch
-    ) {
+    if (identityLink.linkEpoch !== subject.link_epoch) {
       return { ok: false, failureClass: "unlinked" };
     }
     const account = await repo.findAccountById(identityLink.accountId);
@@ -607,34 +604,8 @@ async function resolveLinkedLaunchAccount(
     };
   }
 
-  // Shadow subjects without an active link are refused (Nobitax requires explicit linking).
-  if (subject.link_state !== "linked") {
-    return { ok: false, failureClass: "not_linked" };
-  }
-
-  // 2. Fallback authority: `atum_specialist_subjects` matching `subject_id`
-  const specialistBinding = await repo.findSpecialistSubject(
-    subject.pairwise_subject,
-  );
-  if (!specialistBinding) {
-    return { ok: false, failureClass: "not_linked" };
-  }
-  if (specialistBinding.status !== "active") {
-    return { ok: false, failureClass: "unlinked" };
-  }
-  if (specialistBinding.linkEpoch !== subject.link_epoch) {
-    return { ok: false, failureClass: "unlinked" };
-  }
-  const account = await repo.findAccountById(specialistBinding.accountId);
-  if (!account || account.status !== "active") {
-    return { ok: false, failureClass: "unlinked" };
-  }
-
-  return {
-    ok: true,
-    accountId: specialistBinding.accountId,
-    linkEpoch: specialistBinding.linkEpoch,
-  };
+  // The legacy subject mirror has no installation binding.
+  return { ok: false, failureClass: "not_linked" };
 }
 
 export interface HandleAppLaunchDeps {
@@ -768,36 +739,24 @@ export async function handleAppLaunchRequest(
     return buildLaunchFailureResponse("temporarily_unavailable");
   }
 
-  if (deps.onBeforeActivate) {
-    await deps.onBeforeActivate({
+  let activated = false;
+  try {
+    const activation = {
       launchId: launch.launch_id,
       accountId: resolved.accountId,
       sessionId: minted.sessionId,
-    });
-  }
-
-  // Re-verify active link immediately before activating so a concurrent unlink cannot slip through.
-  const rechecked = await resolveLinkedLaunchAccount(subject, repo);
-  let activated = false;
-  if (rechecked.ok && rechecked.accountId === resolved.accountId) {
-    try {
-      activated = deps.activateLaunchFn
-        ? await deps.activateLaunchFn({
-            launchId: launch.launch_id,
-            accountId: resolved.accountId,
-            sessionId: minted.sessionId,
-          })
-        : await activateLaunchRedemption(
-            {
-              launchId: launch.launch_id,
-              accountId: resolved.accountId,
-              sessionId: minted.sessionId,
-            },
-            repo,
-          );
-    } catch {
-      activated = false;
+    };
+    await deps.onBeforeActivate?.(activation);
+    const rechecked = await resolveLinkedLaunchAccount(subject, repo);
+    if (rechecked.ok && rechecked.accountId === resolved.accountId &&
+        rechecked.linkEpoch === resolved.linkEpoch) {
+      activated = await (deps.activateLaunchFn
+        ? deps.activateLaunchFn(activation)
+        : activateLaunchRedemption(activation, repo));
     }
+  } catch {
+    // A failed link lookup must take the same cleanup path as a refused activation.
+    activated = false;
   }
 
   if (!activated) {

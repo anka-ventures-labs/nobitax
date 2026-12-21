@@ -17,6 +17,8 @@ import {
   unauthorizedAtumResponse,
   unsupportedAtumProtocolResponse,
 } from "@atum/protocol/adapter";
+import { requireBaselineConsent } from "@/lib/consent/service";
+import { findLatestIdentityLinkForAccount } from "./store";
 import type { CopyLocale } from "@/lib/copy/nobi-copy";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
@@ -68,7 +70,7 @@ export function authenticateAtumTurnRequest(
 export function isAtumProviderV18Enabled(
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): boolean {
-  if (env.NOBITAX_ATUM_PROVIDER_ENABLED === "false") return false;
+  if (env.NOBITAX_ATUM_PROVIDER_ENABLED !== "true") return false;
   if (env.ATUM_SPECIALIST_ENABLED === "false") return false;
   return true;
 }
@@ -134,7 +136,10 @@ export async function resolveAtumTurnSubject(input: {
   }
 
   const specialistBinding = await repo.findSpecialistSubject(input.subjectId);
-  if (!specialistBinding || specialistBinding.status !== "active") {
+  // A v2 subject is mirrored into the legacy table, which has no installation
+  // column. Never use that mirror to authenticate a different installation.
+  if (!specialistBinding || specialistBinding.status !== "active" ||
+      await findLatestIdentityLinkForAccount(specialistBinding.accountId, repo)) {
     return { ok: false, code: "atum_link_required" };
   }
   if (
@@ -399,6 +404,7 @@ function createSharedGroupTurnSseResponse(args: {
         return;
       }
 
+      const requestKey = `atum_grp:${roomReq.turn_id}`;
       const requestSha256 = sha256Canonical(roomReq);
       const cached = await getAtumGroupReplyCache(roomReq.turn_id, nowMs, repo);
       if (cached) {
@@ -412,6 +418,19 @@ function createSharedGroupTurnSseResponse(args: {
             retryable: false,
             message: "Yêu cầu phát lại không khớp với lượt ban đầu.",
           });
+          return;
+        }
+        await requireBaselineConsent(subject.accountId, () => true, undefined, repo);
+        const [turn, core, adult] = await Promise.all([
+          repo.findTurnByRequestKey(subject.accountId, "atum_specialist", requestKey),
+          repo.getConsentEpoch(subject.accountId, "core"),
+          repo.getConsentEpoch(subject.accountId, "adult"),
+        ]);
+        if (!turn?.receiptCompleted || turn.canonicalMessageId !== cached.replyJson.messageId ||
+            core?.currentAction !== "grant" || adult?.currentAction !== "grant" ||
+            core.epoch !== turn.consentEpoch || adult.epoch !== turn.adultConsentEpoch) {
+          writer.error({ code: "stale_consent_epoch", retryable: false,
+            message: "Phản hồi nhóm bị chặn do trạng thái liên kết đã thay đổi." });
           return;
         }
         writer.delta({ text: cached.replyJson.text });
@@ -430,7 +449,8 @@ function createSharedGroupTurnSseResponse(args: {
       const result = await executePrivateVerifiedTurn(
         {
           accountId: subject.accountId,
-          requestKey: `atum_grp:${roomReq.turn_id}`,
+          requestKey,
+          sharedRoom: true,
           userText: buildGroupPromptText(roomReq),
           surface: "atum_specialist",
           commerceFree: true,

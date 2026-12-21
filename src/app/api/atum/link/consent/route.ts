@@ -22,6 +22,9 @@ const PRIVATE_HEADERS = { "cache-control": "private, no-store" };
  * HMAC-SHA256 native consent token for `atum.claims/2` confirmation forms.
  */
 export async function GET(request: Request): Promise<Response> {
+  if (!isAtumClaimsEnabled()) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: PRIVATE_HEADERS });
+  }
   const auth = await resolveAuthenticatedSession(request);
   if (!auth) {
     return NextResponse.json(
@@ -43,9 +46,7 @@ export async function GET(request: Request): Promise<Response> {
   let idempotencyKey: string | null = null;
   let error: string | undefined;
 
-  if (!claimsEnabled) {
-    error = "claims_disabled";
-  } else if (issuancePaused) {
+  if (issuancePaused) {
     error = "claim_issuance_paused";
   } else if (!parsedAttempt.value) {
     error = "invalid_attempt";

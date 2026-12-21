@@ -11,6 +11,12 @@ async function handleReconcile(request: Request): Promise<Response> {
     return auth.response;
   }
 
+  if (process.env.NOBITAX_ATUM_LAUNCH_ENABLED !== "true" &&
+      process.env.NOBITAX_ATUM_PANEL_ENABLED !== "true" &&
+      process.env.NOBITAX_ATUM_GROUP_ENABLED !== "true") {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
   const { expiredReserved, purgedGroupCache } =
     await reconcileAtumLaunchLedger();
 

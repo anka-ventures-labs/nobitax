@@ -4,6 +4,8 @@ import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { cancelAtumLinkClaim } from "@/lib/atum/account-link";
 import {
   buildClearInFlightCookieHeader,
+  browserOrigin,
+  isAtumClaimsEnabled,
   isFormSubmissionRequest,
   parseBrowserAttempt,
   requestIsSameOrigin,
@@ -33,7 +35,7 @@ async function handleNativeFormCancel(request: Request): Promise<Response> {
     );
   }
 
-  const target = new URL("/chat", request.url).toString();
+  const target = new URL("/chat", browserOrigin(request)).toString();
   const response = new NextResponse(null, {
     status: 303,
     headers: {
@@ -47,6 +49,9 @@ async function handleNativeFormCancel(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request) {
+  if (!isAtumClaimsEnabled()) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  }
   if (isFormSubmissionRequest(request)) {
     return handleNativeFormCancel(request);
   }

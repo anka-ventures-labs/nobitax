@@ -140,7 +140,7 @@ export function panelLaunchConfig(
   const base = launchVerificationConfig(env, now);
   const botToken = env.ATUM_BOT_TOKEN?.trim() ?? "";
   const botRegistrationId = env.ATUM_BOT_REGISTRATION_ID?.trim() ?? "";
-  const rawApiBase = env.ATUM_BOT_API_BASE?.trim();
+  const rawApiBase = env.ATUM_BOT_API_BASE_URL?.trim() || env.ATUM_BOT_API_BASE?.trim();
 
   if (
     !base ||
@@ -154,7 +154,7 @@ export function panelLaunchConfig(
   if (rawApiBase) {
     try {
       const parsed = new URL(rawApiBase);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      if (parsed.protocol !== "https:" || parsed.origin !== rawApiBase.replace(/\/$/u, "")) {
         return null;
       }
       apiBase = rawApiBase.replace(/\/+$/u, "");
@@ -351,7 +351,6 @@ async function resolveBotPanelAccount(
     return { ok: false, failureClass: "unlinked" };
   }
   if (
-    subject.binding_revision > 0 &&
     binding.bindingRevision !== subject.binding_revision
   ) {
     return { ok: false, failureClass: "unlinked" };
@@ -492,35 +491,24 @@ export async function handlePanelLaunchRequest(
     return buildLaunchFailureResponse("temporarily_unavailable");
   }
 
-  if (deps.onBeforeActivate) {
-    await deps.onBeforeActivate({
+  let activated = false;
+  try {
+    const activation = {
       launchId: launch.launch_id,
       accountId: resolved.accountId,
       sessionId: minted.sessionId,
-    });
-  }
-
-  const rechecked = await resolveBotPanelAccount(subject, repo);
-  let activated = false;
-  if (rechecked.ok && rechecked.accountId === resolved.accountId) {
-    try {
-      activated = deps.activateLaunchFn
-        ? await deps.activateLaunchFn({
-            launchId: launch.launch_id,
-            accountId: resolved.accountId,
-            sessionId: minted.sessionId,
-          })
-        : await activateLaunchRedemption(
-            {
-              launchId: launch.launch_id,
-              accountId: resolved.accountId,
-              sessionId: minted.sessionId,
-            },
-            repo,
-          );
-    } catch {
-      activated = false;
+    };
+    await deps.onBeforeActivate?.(activation);
+    const rechecked = await resolveBotPanelAccount(subject, repo);
+    if (rechecked.ok && rechecked.accountId === resolved.accountId &&
+        rechecked.bindingRevision === resolved.bindingRevision) {
+      activated = await (deps.activateLaunchFn
+        ? deps.activateLaunchFn(activation)
+        : activateLaunchRedemption(activation, repo));
     }
+  } catch {
+    // A failed link lookup must take the same cleanup path as a refused activation.
+    activated = false;
   }
 
   if (!activated) {

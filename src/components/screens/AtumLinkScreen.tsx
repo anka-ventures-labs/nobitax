@@ -18,8 +18,8 @@ type LinkParams =
   | { mode: "native"; attempt: string | null; claimProfile: string | null; loi: string | null; oauthError: string | null }
   | { mode: "legacy"; claim: string | null; oauthError: string | null };
 
-const ATTEMPT_RE = /^[A-Za-z0-9._~-]{1,256}$/;
-const CLAIM_PROFILE_RE = /^atum\.claims\/[0-9]{1,3}$/;
+const ATTEMPT_RE = /^[A-Za-z0-9_-]{43}$/;
+const CLAIM_PROFILE_RE = /^atum\.claims\/2$/;
 
 function readLinkParams(): LinkParams {
   const q = new URLSearchParams(window.location.search);
@@ -34,7 +34,7 @@ function readLinkParams(): LinkParams {
   const claim = q.get("claim") ?? q.get("claimToken") ?? q.get("claim_token");
   const attemptRaw = q.get("attempt");
   const profileRaw = q.get("claim_profile");
-  if (!claim && (attemptRaw !== null || profileRaw !== null)) {
+  if (!claim && (attemptRaw !== null || profileRaw !== null || q.has("loi"))) {
     return {
       mode: "native",
       attempt: attemptRaw && ATTEMPT_RE.test(attemptRaw) ? attemptRaw : null,
@@ -157,6 +157,7 @@ const AUTHORIZE_ERRORS: Record<string, string> = {
   "chua-mo": "Tính năng liên kết Atum chưa mở cho tài khoản này.",
   "cau-hinh": "Nobitax chưa được cấu hình xong cho bước này. Bạn thử lại sau ít phút nhé.",
   "dang-xu-ly": "Một lời mời liên kết đang được xử lý. Bạn đợi một chút rồi thử lại nhé.",
+  "tam-dung": "Liên kết Atum đang tạm dừng",
   "thu-lai": "Lời mời trước đã được dùng. Bạn bấm lại để Nobitax tạo lời mời mới nhé.",
   "that-bai": "Nobitax chưa tạo được lời mời liên kết. Bạn thử lại sau ít phút nhé.",
 };
@@ -209,6 +210,11 @@ function NativeAtumLink({ params }: { params: Extract<LinkParams, { mode: "nativ
         cache: "no-store",
         headers: { accept: "application/json" },
       });
+      if (res.status === 404) {
+        setState({ kind: "ready", view: { ok: true, claimsEnabled: false, issuancePaused: false,
+          alreadyLinked: false, consent: null, attemptValid: false } });
+        return;
+      }
       const body: unknown = res.ok ? await res.json().catch(() => null) : null;
       setState(isConsentView(body) ? { kind: "ready", view: body } : { kind: "error" });
     } catch {

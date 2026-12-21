@@ -20,6 +20,7 @@ import {
   enqueueAtumBotUpdate,
   failAtumBotQueueItem,
   getAtumBotQueueRow,
+  freezeAtumBotQueueReply,
   listAtumBotQueueRows,
   listAtumBotWelcomes,
   MAX_ATUM_BOT_CHUNK_CHARS,
@@ -544,13 +545,25 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
         { email: "linked-bot@nobitax.test" },
         repo,
       );
-      const authRes = await botLinkGet(
+      const confirmRes = await botLinkGet(
         new Request("https://nobitax.atumplatform.com/api/atum-bot/link", {
           headers: {
             cookie: `${cookiePair}; ${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
           },
         }),
       );
+      expect(confirmRes.status).toBe(200);
+      expect(await confirmRes.text()).toContain(nonce.nonceId);
+      expect(await repo.findBotBinding(pairwiseUserId)).toBeNull();
+      const confirm = (origin: string) => botLinkPost(
+        new Request("https://nobitax.atumplatform.com/api/atum-bot/link", {
+          method: "POST",
+          headers: { origin, cookie: `${cookiePair}; ${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}` },
+          body: new URLSearchParams({ nonce: nonce.nonceId }),
+        }),
+      );
+      expect((await confirm("https://other.example")).status).toBe(403);
+      const authRes = await confirm("https://nobitax.atumplatform.com");
       expect(authRes.status).toBe(303);
       expect(authRes.headers.get("location")).toBe(
         "https://nobitax.atumplatform.com/chat?atumLinked=1",
@@ -565,16 +578,7 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
       expect(binding!.chipRevision).toBe(0);
 
       // Step 3: Replay of the exact same token via POST is rejected with 409
-      const replayRes = await botLinkPost(
-        new Request("https://nobitax.atumplatform.com/api/atum-bot/link", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
-          },
-          body: JSON.stringify({ token }),
-        }),
-      );
+      const replayRes = await confirm("https://nobitax.atumplatform.com");
       expect(replayRes.status).toBe(409);
       expect(await replayRes.json()).toMatchObject({
         ok: false,
@@ -634,6 +638,28 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
       });
       return account;
     }
+
+    it("discards frozen replies after a bot binding changes", async () => {
+      const userId = 810009;
+      const original = await setupLinkedAccount(userId);
+      await enqueueAtumBotUpdate({
+        botId: TEST_BOT_ID, updateId: 6111, pairwiseUserId: userId,
+        chatId: userId, messageId: 71, messageText: "test",
+      }, repo);
+      await freezeAtumBotQueueReply({
+        botId: TEST_BOT_ID, updateId: 6111,
+        frozenReply: { kind: "reply", chunks: ["private"], accountId: original.id, bindingRevision: 1 },
+      }, repo);
+      const other = await setupLinkedAccount(userId + 1);
+      await repo.upsertBotBinding({
+        botPersonId: userId, accountId: other.id, bindingRevision: 2, chipRevision: 0,
+        status: "active", updatedAt: new Date().toISOString(),
+      });
+      const mock = createMockAtumFetch();
+      const result = await processAtumBotQueue({ repo, fetchImpl: mock.fetchImpl });
+      expect(result.skipped).toBe(1);
+      expect(mock.calls).toHaveLength(0);
+    });
 
     it("executes commerceFree turn, chunks replies <= 3800 chars, handles 429 retry_after without re-running LLM", async () => {
       const userId = 810001;
@@ -697,6 +723,9 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
       expect(failedRow?.attempts).toBe(1);
       expect(Date.parse(failedRow!.nextAttemptAt)).toBe(baseNow + 15_000);
       expect(failedRow?.frozenReplyJson?.kind).toBe("reply");
+      if (failedRow?.frozenReplyJson?.kind === "reply") {
+        expect(await repo.findOutboxDeliveryByTurnId(failedRow.frozenReplyJson.turnId!)).toBeNull();
+      }
 
       // Tick too early (t+5s): nothing runnable yet
       const earlyMock = createMockAtumFetch();

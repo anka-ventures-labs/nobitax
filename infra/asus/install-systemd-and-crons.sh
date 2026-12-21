@@ -134,6 +134,13 @@ source "$ENV_FILE"
 set +a
 
 APP_PORT="${APP_PORT:-3100}"
+if [[ "$ROUTE" == atum-bot-worker && "${NOBITAX_ATUM_BOT_ENABLED:-}" != true ]]; then
+  exit 0
+fi
+if [[ "$ROUTE" == atum-launch-reconcile && "${NOBITAX_ATUM_LAUNCH_ENABLED:-}" != true &&
+      "${NOBITAX_ATUM_PANEL_ENABLED:-}" != true && "${NOBITAX_ATUM_GROUP_ENABLED:-}" != true ]]; then
+  exit 0
+fi
 if [[ -z "${CRON_SECRET:-}" ]]; then
   printf '[%s] [cron:%s] ERROR CRON_SECRET unset in %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$ROUTE" "$ENV_FILE" >> "$LOG_FILE"
   exit 1

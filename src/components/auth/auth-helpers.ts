@@ -97,6 +97,12 @@ export function buildLoginHref(input: {
   return s ? `/login?${s}` : "/login";
 }
 
+/** The bot link handler consumes an HttpOnly cookie and returns HTTP redirects. */
+export function replaceAfterLogin(target: string, router: { replace(path: string): void }) {
+  if (target === "/api/atum-bot/link") window.location.replace(target);
+  else router.replace(target);
+}
+
 /** Sanitised `?next=` or `null` when absent/unsafe (callers decide their own default). */
 export function readNext(raw: string | null | undefined): string | null {
   if (!raw) return null;

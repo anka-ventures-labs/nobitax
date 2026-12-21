@@ -8,6 +8,7 @@ import {
   atumLinkPath,
   buildInFlightCookieHeader,
   isAtumClaimIssuancePaused,
+  browserOrigin,
   isAtumClaimsEnabled,
   isFormSubmissionRequest,
   parseBrowserAttempt,
@@ -46,7 +47,7 @@ function redirectBackWithError(
   path: string,
   params: Record<string, string>,
 ): NextResponse {
-  const url = new URL(path, request.url);
+  const url = new URL(path, browserOrigin(request));
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
@@ -87,14 +88,11 @@ async function handleNativeFormAuthorize(request: Request): Promise<Response> {
   const confirmPath = atumLinkPath(parsedAttempt.value, profile);
   const auth = await resolveAuthenticatedSession(request);
   if (!auth) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/login", browserOrigin(request));
     loginUrl.searchParams.set("next", confirmPath);
     return redirect303(loginUrl.toString());
   }
 
-  if (!isAtumClaimsEnabled()) {
-    return redirectBackWithError(request, confirmPath, { loi: "chua-mo" });
-  }
   if (isAtumClaimIssuancePaused()) {
     return redirectBackWithError(request, confirmPath, { loi: "tam-dung" });
   }
@@ -156,6 +154,9 @@ async function handleNativeFormAuthorize(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request) {
+  if (!isAtumClaimsEnabled()) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  }
   if (isFormSubmissionRequest(request)) {
     return handleNativeFormAuthorize(request);
   }

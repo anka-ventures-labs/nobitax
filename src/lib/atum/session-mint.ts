@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { getMemoryStore, pairKey } from "./store";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import {
   getRepository,
@@ -22,37 +23,8 @@ export type AtumLaunchRedemptionStatus =
   | "failed"
   | "revoked";
 
-export interface AtumLaunchRedemptionRecord {
-  launchId: string;
-  launchMode: AtumLaunchMode;
-  accountId: string;
-  subjectId: string;
-  installationId: string | null;
-  botRegistrationId: string | null;
-  routeId: string;
-  linkEpoch: number;
-  status: AtumLaunchRedemptionStatus;
-  failureClass: string | null;
-  sessionId: string | null;
-  reservedAt: string;
-  activatedAt: string | null;
-  revokedAt: string | null;
-  expiresAt: string;
-}
-
-export interface AtumIdentityLinkRow {
-  id: string;
-  accountId: string;
-  subjectId: string;
-  installationId: string;
-  externalAccountRefHash: string;
-  status: "active" | "unlinked";
-  linkEpoch: number;
-  platformClaimId: string | null;
-  createdAt: string;
-  updatedAt: string;
-  unlinkedAt: string | null;
-}
+export type AtumLaunchRedemptionRecord = import("./store").AtumLaunchRedemptionRecord;
+export type AtumIdentityLinkRow = import("./store").AtumIdentityLinkRecord;
 
 export interface AtumGroupReplyCacheRow {
   turnId: string;
@@ -71,50 +43,12 @@ interface MemorySessionRepoView {
   readonly sessions?: Map<string, SessionRecord>;
 }
 
-declare global {
-  var __nobitaxAtumLaunchRedemptions:
-    | Map<string, AtumLaunchRedemptionRecord>
-    | undefined;
-  var __nobitaxAtumLaunchSessionTokenHashes: Map<string, string> | undefined;
-  var __nobitaxAtumGroupReplyCache:
-    | Map<string, AtumGroupReplyCacheRow>
-    | undefined;
-  var __nobitaxAtumIdentityLinks: Map<string, AtumIdentityLinkRow> | undefined;
-}
-
-function getMemRedemptions(): Map<string, AtumLaunchRedemptionRecord> {
-  if (!globalThis.__nobitaxAtumLaunchRedemptions) {
-    globalThis.__nobitaxAtumLaunchRedemptions = new Map();
-  }
-  return globalThis.__nobitaxAtumLaunchRedemptions;
-}
-
-function getMemSessionTokenHashes(): Map<string, string> {
-  if (!globalThis.__nobitaxAtumLaunchSessionTokenHashes) {
-    globalThis.__nobitaxAtumLaunchSessionTokenHashes = new Map();
-  }
-  return globalThis.__nobitaxAtumLaunchSessionTokenHashes;
-}
-
-function getMemGroupReplyCache(): Map<string, AtumGroupReplyCacheRow> {
-  if (!globalThis.__nobitaxAtumGroupReplyCache) {
-    globalThis.__nobitaxAtumGroupReplyCache = new Map();
-  }
-  return globalThis.__nobitaxAtumGroupReplyCache;
-}
-
-function getMemIdentityLinks(): Map<string, AtumIdentityLinkRow> {
-  if (!globalThis.__nobitaxAtumIdentityLinks) {
-    globalThis.__nobitaxAtumIdentityLinks = new Map();
-  }
-  return globalThis.__nobitaxAtumIdentityLinks;
-}
-
-export function resetAtumLaunchStores(): void {
-  globalThis.__nobitaxAtumLaunchRedemptions = new Map();
-  globalThis.__nobitaxAtumLaunchSessionTokenHashes = new Map();
-  globalThis.__nobitaxAtumGroupReplyCache = new Map();
-  globalThis.__nobitaxAtumIdentityLinks = new Map();
+export function resetAtumLaunchStores(repo = getRepository()): void {
+  const mem = getMemoryStore(repo);
+  mem.launchRedemptionsById.clear();
+  mem.sessionTokenHashes.clear();
+  mem.groupReplyCache.clear();
+  mem.identityLinksByPair.clear();
 }
 
 function toIso(value: unknown): string {
@@ -180,10 +114,6 @@ function mapIdentityLinkRow(r: Record<string, unknown>): AtumIdentityLinkRow {
   };
 }
 
-function identityLinkKey(subjectId: string, installationId: string): string {
-  return `${subjectId}::${installationId}`;
-}
-
 export function resolveLaunchTtlSeconds(
   overrideSeconds?: number,
   env: Partial<NodeJS.ProcessEnv> = process.env,
@@ -237,8 +167,8 @@ export async function findAtumIdentityLink(
     return row ? mapIdentityLinkRow(row) : null;
   }
 
-  const found = getMemIdentityLinks().get(
-    identityLinkKey(subjectId, installationId),
+  const found = getMemoryStore(repo).identityLinksByPair.get(
+    pairKey(subjectId, installationId),
   );
   return found ? { ...found } : null;
 }
@@ -295,8 +225,8 @@ export async function upsertAtumIdentityLink(
     return mapIdentityLinkRow(res.rows[0]);
   }
 
-  const key = identityLinkKey(input.subjectId, input.installationId);
-  const existing = getMemIdentityLinks().get(key);
+  const key = pairKey(input.subjectId, input.installationId);
+  const existing = getMemoryStore(repo).identityLinksByPair.get(key);
   const row: AtumIdentityLinkRow = {
     id: existing?.id ?? id,
     accountId: input.accountId,
@@ -310,7 +240,7 @@ export async function upsertAtumIdentityLink(
     updatedAt: now,
     unlinkedAt,
   };
-  getMemIdentityLinks().set(key, row);
+  getMemoryStore(repo).identityLinksByPair.set(key, row);
   return { ...row };
 }
 
@@ -336,7 +266,7 @@ export async function findLaunchRedemption(
     return row ? mapRedemptionRow(row) : null;
   }
 
-  const found = getMemRedemptions().get(launchId);
+  const found = getMemoryStore(repo).launchRedemptionsById.get(launchId);
   return found ? { ...found } : null;
 }
 
@@ -414,7 +344,7 @@ export async function reserveLaunchRedemption(
     };
   }
 
-  const mem = getMemRedemptions();
+  const mem = getMemoryStore(repo).launchRedemptionsById;
   const existing = mem.get(input.launchId);
   if (existing) {
     return { outcome: "replayed", existing: { ...existing } };
@@ -459,16 +389,16 @@ export async function activateLaunchRedemption(
            activated_at = $4
        WHERE launch_id = $1
          AND account_id = $2
-         AND status = 'reserved'
+         AND status = 'reserved' AND session_id = $3
        RETURNING launch_id`,
       [input.launchId, input.accountId, input.sessionId, now],
     );
     return (res.rowCount ?? res.rows.length) > 0;
   }
 
-  const mem = getMemRedemptions();
+  const mem = getMemoryStore(repo).launchRedemptionsById;
   const row = mem.get(input.launchId);
-  if (!row || row.accountId !== input.accountId || row.status !== "reserved") {
+  if (!row || row.accountId !== input.accountId || row.status !== "reserved" || row.sessionId !== input.sessionId) {
     return false;
   }
   row.status = "active";
@@ -497,7 +427,7 @@ export async function failLaunchRedemption(
     return (res.rowCount ?? res.rows.length) > 0;
   }
 
-  const mem = getMemRedemptions();
+  const mem = getMemoryStore(repo).launchRedemptionsById;
   const row = mem.get(launchId);
   if (!row || row.status !== "reserved") {
     return false;
@@ -537,19 +467,45 @@ export async function mintAtumLaunchSession(input: {
   const sessionId = `ses_atum_${randomUUID()}`;
   const expiresAt = new Date(now + ttlSeconds * 1000).toISOString();
 
-  const session = await repo.createSession({
-    id: sessionId,
-    tokenHash,
-    accountId: input.accountId,
-    surface: input.surface,
-    commerceFree: true,
-    expiresAt,
-    revokedAt: null,
-    createdAt: new Date(now).toISOString(),
+  // Persist the session and attach it to the reservation in one transaction.
+  // An interruption before activation is then recoverable by the reconcile cron.
+  const session = await repo.withAccountLock(input.accountId, async () => {
+    const pg = resolvePgExecutor(repo);
+    const reservation = await findLaunchRedemption(input.launchId, repo);
+    if (!reservation || reservation.accountId !== input.accountId ||
+        reservation.status !== "reserved" || reservation.sessionId) {
+      throw new Error("launch_reservation_unavailable");
+    }
+    const created = await repo.createSession({
+      id: sessionId,
+      tokenHash,
+      accountId: input.accountId,
+      surface: input.surface,
+      commerceFree: true,
+      expiresAt,
+      revokedAt: null,
+      createdAt: new Date(now).toISOString(),
+    });
+    if (pg) {
+      const attached = await pg.query(
+        `UPDATE atum_launch_redemptions SET session_id = $3
+         WHERE launch_id = $1 AND account_id = $2 AND status = 'reserved'
+           AND session_id IS NULL RETURNING launch_id`,
+        [input.launchId, input.accountId, sessionId],
+      );
+      if (!attached.rows.length) throw new Error("launch_reservation_lost");
+    } else {
+      const mem = getMemoryStore(repo);
+      const row = mem.launchRedemptionsById.get(input.launchId);
+      if (!row || row.status !== "reserved" || row.sessionId) {
+        await repo.revokeSession(tokenHash);
+        throw new Error("launch_reservation_lost");
+      }
+      row.sessionId = sessionId;
+      mem.sessionTokenHashes.set(sessionId, tokenHash);
+    }
+    return created;
   });
-
-  // Track sessionId -> tokenHash so immediate revocation works cleanly in memory repo too.
-  getMemSessionTokenHashes().set(sessionId, tokenHash);
 
   const secure = isCookieSecure(env) ? "; Secure" : "";
   const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${ttlSeconds}${secure}`;
@@ -579,25 +535,24 @@ export async function revokeAtumLaunchSession(
     const res = await pg.query(
       `UPDATE sessions
        SET revoked_at = COALESCE(revoked_at, NOW())
-       WHERE id = $1
+       WHERE id = $1 AND surface IN ('atum_panel', 'atum_reader')
        RETURNING id`,
       [sessionId],
     );
-    getMemSessionTokenHashes().delete(sessionId);
     return (res.rowCount ?? res.rows.length) > 0;
   }
 
-  const mappedHash = getMemSessionTokenHashes().get(sessionId);
+  const mappedHash = getMemoryStore(repo).sessionTokenHashes.get(sessionId);
   if (mappedHash) {
     await repo.revokeSession(mappedHash);
-    getMemSessionTokenHashes().delete(sessionId);
+    getMemoryStore(repo).sessionTokenHashes.delete(sessionId);
     return true;
   }
 
   const memRepo = repo as unknown as MemorySessionRepoView;
   if (memRepo.sessions) {
     for (const session of memRepo.sessions.values()) {
-      if (session.id === sessionId) {
+      if (session.id === sessionId && (session.surface === "atum_panel" || session.surface === "atum_reader")) {
         await repo.revokeSession(session.tokenHash);
         return true;
       }
@@ -657,7 +612,7 @@ export async function revokeLaunchRedemptions(
     };
   }
 
-  const mem = getMemRedemptions();
+  const mem = getMemoryStore(repo).launchRedemptionsById;
   let revokedRedemptions = 0;
   let revokedSessions = 0;
   for (const row of mem.values()) {
@@ -718,7 +673,7 @@ export async function getAtumGroupReplyCache(
     };
   }
 
-  const found = getMemGroupReplyCache().get(turnId);
+  const found = getMemoryStore(repo).groupReplyCache.get(turnId);
   if (!found) return null;
   if (Date.parse(found.expiresAt) <= nowMs) {
     return null;
@@ -772,7 +727,7 @@ export async function putAtumGroupReplyCache(
       ],
     );
   } else {
-    const mem = getMemGroupReplyCache();
+    const mem = getMemoryStore(repo).groupReplyCache;
     if (!mem.has(input.turnId)) {
       mem.set(input.turnId, {
         turnId: input.turnId,
@@ -844,7 +799,7 @@ export async function reconcileAtumLaunchLedger(
   }
 
   let expiredReserved = 0;
-  for (const row of getMemRedemptions().values()) {
+  for (const row of getMemoryStore(repo).launchRedemptionsById.values()) {
     if (
       row.status === "reserved" &&
       Date.parse(row.reservedAt) < nowMs - staleReservedMs
@@ -859,7 +814,7 @@ export async function reconcileAtumLaunchLedger(
   }
 
   let purgedGroupCache = 0;
-  const cache = getMemGroupReplyCache();
+  const cache = getMemoryStore(repo).groupReplyCache;
   for (const [turnId, entry] of cache.entries()) {
     if (Date.parse(entry.expiresAt) <= nowMs) {
       cache.delete(turnId);

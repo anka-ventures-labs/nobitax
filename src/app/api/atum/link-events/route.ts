@@ -80,7 +80,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const issuer = exactHttpsOrigin(process.env.ATUM_PLATFORM_ISSUER?.trim());
   const audience = exactHttpsOrigin(process.env.ATUM_LIFECYCLE_AUDIENCE?.trim());
-  const appId = process.env.ATUM_APP_ID?.trim() ?? "";
+  const appId = process.env.ATUM_PLATFORM_APP_ID?.trim() || process.env.ATUM_APP_ID?.trim() || "";
   const appVersionId = process.env.ATUM_APP_VERSION_ID?.trim() ?? "";
   let publicKeys: ReadonlyMap<string, string>;
   try {

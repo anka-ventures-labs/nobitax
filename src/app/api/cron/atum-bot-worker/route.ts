@@ -9,7 +9,6 @@ import { NextResponse } from "next/server";
 import {
   isAtumBotEnabled,
   processAtumBotQueue,
-  pruneAtumBotData,
 } from "@/lib/atum-bot";
 import { verifyCronRequest } from "@/lib/cron/auth";
 
@@ -23,20 +22,7 @@ async function handleAtumBotWorkerCron(request: Request) {
   }
 
   if (!isAtumBotEnabled()) {
-    const pruned = await pruneAtumBotData();
-    return NextResponse.json(
-      {
-        ok: true,
-        enabled: false,
-        processed: 0,
-        sent: 0,
-        welded: 0,
-        welcomed: 0,
-        pruned: pruned.totalPruned,
-        failed: 0,
-      },
-      { status: 200, headers: { "Cache-Control": "no-store" } },
-    );
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
   try {

@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { SignInCard } from "../SignInCard";
 import { useShell } from "../ShellContext";
 import { DRAFT_UI } from "../copy/ui-copy";
-import { atumClaimHref, cleanRef, readNext, rememberPendingRef } from "../auth/auth-helpers";
+import { atumClaimHref, cleanRef, readNext, rememberPendingRef, replaceAfterLogin } from "../auth/auth-helpers";
 
 /**
  * `/login` — dedicated public sign-in route (Moon parity). Supports `?mode=signup`, `?view=forgot`,
@@ -47,7 +47,7 @@ export function LoginScreen() {
   const target = claimHref ?? (setupDone ? (next ?? "/chat") : next ? `/?next=${encodeURIComponent(next)}` : "/");
 
   useEffect(() => {
-    if (authed) router.replace(target);
+    if (authed) replaceAfterLogin(target, router);
   }, [authed, target, router]);
 
   if (status === "loading" || authed) {

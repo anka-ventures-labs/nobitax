@@ -1,6 +1,7 @@
 {
   "schema": "nobitax.atum-turn-provider/1",
   "enabled": false,
+  "enabled_by": "NOBITAX_ATUM_PROVIDER_ENABLED",
   "wire_profile": "atum.turn-memory/1",
   "protocol_header": "0",
   "protocol_package": {

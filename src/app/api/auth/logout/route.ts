@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ATUM_EMBEDDED_COOKIE_NAME } from "@/lib/atum/session-mint";
 import { signOutBetterAuth } from "@/lib/auth/better-auth";
 import {
   buildClearSessionCookieHeader,
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
 
   const response = NextResponse.json({ ok: true });
   response.headers.append("Set-Cookie", buildClearSessionCookieHeader());
+  response.headers.append("Set-Cookie", `${ATUM_EMBEDDED_COOKIE_NAME}=; Path=/; SameSite=Lax; Max-Age=0`);
   for (const cookie of baClearCookies) {
     response.headers.append("Set-Cookie", cookie);
   }

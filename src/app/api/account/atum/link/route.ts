@@ -124,6 +124,9 @@ export async function POST(request: Request): Promise<Response> {
 }
 
 export async function DELETE(request: Request): Promise<Response> {
+  if (!isAtumClaimsEnabled()) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: PRIVATE_HEADERS });
+  }
   const auth = await resolveAuthenticatedSession(request);
   if (!auth) {
     return NextResponse.json(

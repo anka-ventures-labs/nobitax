@@ -1,16 +1,17 @@
 /**
  * Atum Bot DM Account-Link Redemption Route (`GET` & `POST /api/atum-bot/link`).
  *
- * - Validates HMAC-SHA256 signed 10-minute one-use token (from query/body or
+ * - Validates HMAC-SHA256 signed 10-minute one-use token (from query or
  *   HttpOnly path-scoped cookie `nobitax_atum_bot_link` after `/login`).
  * - If visitor is NOT signed in to Nobitax: stores token in
  *   `HttpOnly; SameSite=Lax; Path=/api/atum-bot/link; Max-Age=600` cookie (`Secure` in prod)
  *   and `303` redirects to `/login?next=%2Fapi%2Fatum-bot%2Flink`.
- * - If visitor IS signed in: atomically redeems the one-use `atum_bot_login_nonces` row,
+ * - After explicit same-origin confirmation: atomically redeems the one-use `atum_bot_login_nonces` row,
  *   binds `repo.upsertBotBinding(...)`, clears the cookie, and `303` redirects to
  *   `/chat?atumLinked=1`.
  */
 
+import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { NextResponse } from "next/server";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
@@ -79,24 +80,6 @@ async function extractTokenFromRequest(
     return { token: queryToken, fromCookie: false };
   }
 
-  if (request.method === "POST") {
-    const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
-    if (contentType.includes("application/json")) {
-      const body = (await request.json().catch(() => null)) as {
-        token?: unknown;
-      } | null;
-      if (typeof body?.token === "string" && body.token.trim()) {
-        return { token: body.token.trim(), fromCookie: false };
-      }
-    } else if (contentType.includes("application/x-www-form-urlencoded")) {
-      const rawText = await request.text().catch(() => "");
-      const formToken = new URLSearchParams(rawText).get("token")?.trim() ?? "";
-      if (formToken) {
-        return { token: formToken, fromCookie: false };
-      }
-    }
-  }
-
   const cookieToken = readCookieValue(request, ATUM_BOT_LINK_COOKIE_NAME).trim();
   if (cookieToken) {
     return { token: cookieToken, fromCookie: true };
@@ -113,9 +96,10 @@ async function handleAtumBotLink(request: Request) {
     );
   }
 
+  let appOrigin: string;
   let expectedBotId: string;
   try {
-    expectedBotId = getAtumBotConfig().botId;
+    ({ botId: expectedBotId, appOrigin } = getAtumBotConfig());
   } catch {
     return NextResponse.json(
       { ok: false, error: "atum_bot_unconfigured" },
@@ -125,7 +109,6 @@ async function handleAtumBotLink(request: Request) {
 
   const { token, fromCookie } = await extractTokenFromRequest(request);
   const nowMs = Date.now();
-  const requestUrl = new URL(request.url);
 
   let claim: AtumBotLoginTokenClaim;
   try {
@@ -157,16 +140,42 @@ async function handleAtumBotLink(request: Request) {
       LINK_COOKIE_MAX_AGE_SECONDS,
       Math.max(1, Math.ceil((claim.expiresAt - nowMs) / 1000)),
     );
-    const loginUrl = new URL("/login", requestUrl.origin);
+    const loginUrl = new URL("/login", appOrigin);
     loginUrl.searchParams.set("next", ATUM_BOT_LINK_PATH);
 
     const response = NextResponse.redirect(loginUrl, 303);
     response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set(
       "Set-Cookie",
       buildLinkCookieHeader(token, remainingSeconds),
     );
     return response;
+  }
+
+  // A valid DM URL can be forwarded. Navigation alone must never give the
+  // sender access to the browser owner's account through bot or panel sessions.
+  if (request.method === "GET") {
+    const remaining = Math.max(1, Math.ceil((claim.expiresAt - nowMs) / 1000));
+    return new Response(`<!doctype html><html lang="vi"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Liên kết Atum · Nobitax</title><main><h1>Liên kết Atum</h1>
+      <p>Chỉ xác nhận nếu bạn đã yêu cầu liên kết trong cuộc trò chuyện Atum của mình (ID ${claim.pairwiseUserId}).</p>
+      <form method="post" action="${ATUM_BOT_LINK_PATH}">
+      <input type="hidden" name="nonce" value="${claim.nonceId}">
+      <button type="submit">Kết nối với Atum</button></form><a href="/chat">Để sau</a></main></html>`, {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "private, no-store",
+        "referrer-policy": "origin",
+        "content-security-policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "set-cookie": buildLinkCookieHeader(token, remaining),
+      },
+    });
+  }
+  if (!requestIsSameOrigin(request) || !fromCookie ||
+      (await request.formData().catch(() => null))?.get("nonce") !== claim.nonceId) {
+    return NextResponse.json({ error: "invalid_confirmation" }, { status: 403 });
   }
 
   const outcome = await repo.withAccountLock(auth.account.id, async () => {
@@ -189,6 +198,9 @@ async function handleAtumBotLink(request: Request) {
       repo.findBotBinding(claim.pairwiseUserId),
       repo.getLatestAtumLinkEpoch(auth.account.id),
     ]);
+    if (prevBot?.status === "active" && prevBot.accountId !== auth.account.id) {
+      return { ok: false as const, reason: "already_bound" };
+    }
     const nextBindingRevision =
       Math.max(prevBot?.bindingRevision ?? 0, prevEpochs.bindingRevision, 0) + 1;
     const nowIso = new Date(nowMs).toISOString();
@@ -233,7 +245,7 @@ async function handleAtumBotLink(request: Request) {
     );
   }
 
-  const chatUrl = new URL("/chat?atumLinked=1", requestUrl.origin);
+  const chatUrl = new URL("/chat?atumLinked=1", appOrigin);
   const response = NextResponse.redirect(chatUrl, 303);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Set-Cookie", buildClearLinkCookieHeader());

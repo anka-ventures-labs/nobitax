@@ -6,13 +6,13 @@ import {
 } from "@/lib/turn/atum-adapters";
 
 /**
- * P0.2 + P1.6: Fail closed (401) unless ATUM_BOT_WEBHOOK_SECRET (or ATUM_BOT_TOKEN) is configured
+ * P0.2 + P1.6: Fail closed (401) unless ATUM_BOT_WEBHOOK_SECRET is configured
  * AND matches `x-atum-bot-api-secret-token` header via timing-safe comparison.
  * Production webhook sends replies via Atum Bot API using global fetch (unless explicitly opted out).
  */
 export async function POST(request: Request) {
   const expectedSecret =
-    process.env.ATUM_BOT_WEBHOOK_SECRET || process.env.ATUM_BOT_TOKEN;
+    process.env.ATUM_BOT_WEBHOOK_SECRET;
   if (
     !verifyHeaderSecret(
       request,

@@ -1,6 +1,7 @@
 {
   "schema": "nobitax.atum-account-claims/1",
   "enabled": false,
+  "enabled_by": "NOBITAX_ATUM_CLAIMS_ENABLED",
   "claim_profile": "atum.claims/2",
   "lifecycle_profile": "atum.app-lifecycle/2",
   "protocol_header": "0",
@@ -11,6 +12,7 @@
   "external_account_reference": "stable_random_per_nobitax_account",
   "unlink_data_disposition": "app_retains",
   "credentials": {
+    "native_consent": "NOBITAX_ATUM_CONSENT_SECRET",
     "claim_create": "ATUM_CLAIM_CREATE_CREDENTIAL",
     "lifecycle_channel": [
       "ATUM_LIFECYCLE_TOKEN_CURRENT",

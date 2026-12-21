@@ -103,6 +103,8 @@ export type ApplyLifecycleEventResult =
   | { outcome: "conflict"; error: string };
 
 interface AtumMemoryStore {
+  groupReplyCache: Map<string, import("./session-mint").AtumGroupReplyCacheRow>;
+  sessionTokenHashes: Map<string, string>;
   externalRefByAccount: Map<string, string>;
   accountByExternalRef: Map<string, string>;
   claimRequestsById: Map<string, AtumClaimRequestRecord>;
@@ -112,12 +114,18 @@ interface AtumMemoryStore {
   launchRedemptionsById: Map<string, AtumLaunchRedemptionRecord>;
 }
 
-const memoryStores = new WeakMap<NobitaxRepository, AtumMemoryStore>();
+// Next may bundle route handlers separately. Share the same state per repository.
+declare global {
+  var __nobitaxAtumStores: WeakMap<NobitaxRepository, AtumMemoryStore> | undefined;
+}
+const memoryStores = globalThis.__nobitaxAtumStores ??= new WeakMap<NobitaxRepository, AtumMemoryStore>();
 
-function getMemoryStore(repo: NobitaxRepository): AtumMemoryStore {
+export function getMemoryStore(repo: NobitaxRepository): AtumMemoryStore {
   let store = memoryStores.get(repo);
   if (!store) {
     store = {
+      groupReplyCache: new Map(),
+      sessionTokenHashes: new Map(),
       externalRefByAccount: new Map(),
       accountByExternalRef: new Map(),
       claimRequestsById: new Map(),
@@ -137,7 +145,7 @@ export function resetAtumStoreForTest(
   memoryStores.delete(repo);
 }
 
-function pairKey(subjectId: string, installationId: string): string {
+export function pairKey(subjectId: string, installationId: string): string {
   return `${subjectId}\0${installationId}`;
 }
 
@@ -569,7 +577,7 @@ export async function markAtumClaimRequestFailed(
       const res = await pg.query(
         `UPDATE atum_claim_requests
          SET status = 'failed', updated_at = $2
-         WHERE id = $1 AND account_id = $3 AND status IN ('pending', 'issued')
+         WHERE id = $1 AND account_id = $3 AND status = 'pending'
          RETURNING id`,
         [input.requestId, nowIso, input.accountId],
       );
@@ -581,7 +589,7 @@ export async function markAtumClaimRequestFailed(
     if (
       !existing ||
       existing.accountId !== input.accountId ||
-      (existing.status !== "pending" && existing.status !== "issued")
+      existing.status !== "pending"
     ) {
       return false;
     }
@@ -690,29 +698,26 @@ export async function revokeLaunchSessionsForAccount(
 ): Promise<number> {
   const pg = resolvePgExecutor(repo);
   if (pg) {
-    await pg.query(
-      `UPDATE sessions
-       SET revoked_at = NOW()
-       WHERE revoked_at IS NULL
-         AND id IN (
-           SELECT session_id
-           FROM atum_launch_redemptions
-           WHERE account_id = $1
-             AND ($2::text IS NULL OR installation_id = $2 OR installation_id IS NULL)
-             AND session_id IS NOT NULL
-             AND status IN ('reserved', 'active')
-         )`,
-      [input.accountId, input.installationId ?? null],
-    );
+    // Lock the ledger first. A concurrent activation either loses its reservation
+    // or supplies the session id to RETURNING, even if it committed mid-update.
     const updated = await pg.query(
       `UPDATE atum_launch_redemptions
        SET status = 'revoked', revoked_at = NOW()
        WHERE account_id = $1
          AND ($2::text IS NULL OR installation_id = $2 OR installation_id IS NULL)
          AND status IN ('reserved', 'active')
-       RETURNING launch_id`,
+       RETURNING session_id`,
       [input.accountId, input.installationId ?? null],
     );
+    const ids = updated.rows.map((r) => r.session_id).filter(Boolean);
+    if (ids.length) {
+      await pg.query(
+        `UPDATE sessions SET revoked_at = NOW()
+         WHERE account_id = $1 AND id = ANY($2::text[])
+           AND surface IN ('atum_panel', 'atum_reader') AND revoked_at IS NULL`,
+        [input.accountId, ids],
+      );
+    }
     return updated.rowCount ?? updated.rows.length;
   }
 
@@ -731,8 +736,14 @@ export async function revokeLaunchSessionsForAccount(
     ) {
       rec.status = "revoked";
       rec.revokedAt = nowIso;
-      if (rec.sessionTokenHash) {
-        await repo.revokeSession(rec.sessionTokenHash);
+      const hash = rec.sessionTokenHash ?? (rec.sessionId && mem.sessionTokenHashes.get(rec.sessionId));
+      if (hash) {
+        const session = await repo.findSessionByTokenHash(hash);
+        if (session && session.id === rec.sessionId && session.accountId === rec.accountId &&
+            (session.surface === "atum_panel" || session.surface === "atum_reader")) {
+          await repo.revokeSession(hash);
+          mem.sessionTokenHashes.delete(session.id);
+        }
       }
       revokedCount += 1;
     }
@@ -753,7 +764,7 @@ async function syncLegacyLinkActive(
   const prev = await repo.getLatestAtumLinkEpoch(input.accountId);
   const nextBindingRevision = Math.max(prev.bindingRevision + 1, input.linkEpoch);
   await repo.upsertAtumLink({
-    id: `lnk_v2_${input.linkId}`,
+    id: `lnk_v2_${input.linkId}_${input.accountId}`,
     accountId: input.accountId,
     atumMemberId: input.subjectId,
     status: "active",
@@ -773,6 +784,12 @@ async function syncLegacyLinkActive(
   });
 }
 
+function isStaleLifecycleEvent(input: ApplyLifecycleEventInput, link: AtumIdentityLinkRecord) {
+  // An unlink for the current epoch wins. A duplicate claim cannot reopen it.
+  if (input.linkEpoch !== link.linkEpoch) return input.linkEpoch < link.linkEpoch;
+  return input.eventType !== "link.unlinked" || link.status === "unlinked";
+}
+
 /**
  * Atomically applies a verified `atum.app-lifecycle/2` event (`claim.redeemed`
  * or `link.unlinked`) with:
@@ -785,7 +802,9 @@ export async function applyAtumLifecycleEvent(
   input: ApplyLifecycleEventInput,
   repo: NobitaxRepository = getRepository(),
 ): Promise<ApplyLifecycleEventResult> {
-  const lockScope = `atum:lifecycle:${input.subjectId}`;
+  // Serialize claim, launch revocation and local disconnect on the same account.
+  const lockScope = await findAccountIdByExternalRefHash(input.externalAccountRefHash, repo)
+    ?? `atum:lifecycle:${input.subjectId}`;
 
   return repo.withAccountLock(lockScope, async () => {
     const nowIso = new Date().toISOString();
@@ -813,6 +832,10 @@ export async function applyAtumLifecycleEvent(
         };
       }
 
+      // Also serialize first-time inserts for a pair claimed by different accounts.
+      await pg.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+        advisoryLockKey(`atum:subject:${input.subjectId}`),
+      ]);
       const existingLinkRes = await pg.query(
         `SELECT * FROM atum_identity_links
          WHERE subject_id = $1 AND installation_id = $2 FOR UPDATE`,
@@ -822,7 +845,7 @@ export async function applyAtumLifecycleEvent(
         ? mapIdentityLinkRow(existingLinkRes.rows[0])
         : null;
 
-      if (existingLink && input.linkEpoch <= existingLink.linkEpoch) {
+      if (existingLink && isStaleLifecycleEvent(input, existingLink)) {
         await pg.query(
           `INSERT INTO atum_lifecycle_events
             (event_id, event_type, payload_sha256, subject_id, installation_id, external_account_ref_hash, link_epoch, platform_claim_id, account_id, outcome, created_at)
@@ -1028,7 +1051,7 @@ export async function applyAtumLifecycleEvent(
     const key = pairKey(input.subjectId, input.installationId);
     const existingLink = mem.identityLinksByPair.get(key) ?? null;
 
-    if (existingLink && input.linkEpoch <= existingLink.linkEpoch) {
+    if (existingLink && isStaleLifecycleEvent(input, existingLink)) {
       mem.lifecycleEventsById.set(input.eventId, {
         eventId: input.eventId,
         eventType: input.eventType,
