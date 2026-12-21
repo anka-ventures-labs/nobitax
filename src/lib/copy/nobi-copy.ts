@@ -9,8 +9,8 @@ export const NOBI_COPY_PACK_SHA256 =
   "8a54d4579b90faffffd8edd13459437da465ef4600542b453856cf41a62f0b79" as const;
 
 export const CONSENT_NOTICE_VERSION = "2026-12-v4" as const;
-export const TERMS_VERSION = "2026-12-v4" as const;
-export const PRIVACY_POLICY_VERSION = "2026-12-v4" as const;
+export const TERMS_VERSION = "2026-12-v5" as const;
+export const PRIVACY_POLICY_VERSION = "2026-12-v5" as const;
 export const RISK_CATALOG_VERSION = "2026-12-v4" as const;
 
 export type CopyLocale = "vi" | "en";

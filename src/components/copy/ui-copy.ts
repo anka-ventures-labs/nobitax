@@ -408,10 +408,8 @@ export const DRAFT_UI = {
   atumNoClaim: "Thiếu mã lời mời liên kết từ Atum. Bạn mở lại liên kết từ ứng dụng Atum nhé.",
   atumCancelled: "Đã hủy lời mời liên kết. Không có gì được liên kết với Atum.",
   atumBackToChat: "Về trò chuyện với Nobi",
-  policyDraftNote:
-    "Bản cấu trúc tham khảo — văn bản pháp lý chính thức đang được hoàn thiện và sẽ thay thế nội dung này.",
   policyUpdated: "Phiên bản {version}",
-  policyOperator: "Đơn vị vận hành: CTY ANKA",
+  policyOperator: "Đơn vị vận hành: CÔNG TY TNHH ANKA VENTURES VIETNAM",
   policyIndexTitle: "Chính sách của Nobitax",
   // ── B3.2 / B4.3 live flows (non-legal microcopy, not yet locked) ──
   offersNav: "Gói dịch vụ",

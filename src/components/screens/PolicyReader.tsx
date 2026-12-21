@@ -71,9 +71,6 @@ export function PolicyReader({ page }: { page: PolicyPage }) {
           {fill(DRAFT_UI.policyUpdated, { version: page.version })} · {DRAFT_UI.policyOperator}
         </div>
         <h1>{page.title}</h1>
-        <div className="nx-banner info" style={{ background: "#f6f2e7" }}>
-          <span style={{ fontSize: 14 }}>{DRAFT_UI.policyDraftNote}</span>
-        </div>
         {page.sections.map((s) => (
           <section key={s.heading}>
             <h2>{s.heading}</h2>
