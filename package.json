@@ -26,10 +26,12 @@
     "@atum-platform/specialist-protocol": "^0.1.0",
     "@nobitax/legal-core": "file:./packages/legal-core",
     "@nobitax/tax-engine": "file:./packages/tax-engine",
+    "better-auth": "^1.7.31",
     "next": "^15.5.0",
     "pg": "^8.14.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "resend": "^6.50.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

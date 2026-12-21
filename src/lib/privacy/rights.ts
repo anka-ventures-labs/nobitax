@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { purgeBetterAuthUserForErasedAccount } from "@/lib/auth/better-auth";
 import {
   getRepository,
   type NobitaxRepository,
@@ -366,6 +367,14 @@ export async function executeFullErasureSweep(
       )
       .digest("hex");
 
+    const accountBeforeErase = await repo.findAccountById(accountId);
+    await purgeBetterAuthUserForErasedAccount(
+      {
+        authUserId: accountBeforeErase?.authUserId,
+        email: accountBeforeErase?.email,
+      },
+      repo,
+    );
     const { purgedStorageKeys } = await repo.eraseAccountData(accountId);
     let vaultRemaining = 0;
     let artifactsRemaining = 0;

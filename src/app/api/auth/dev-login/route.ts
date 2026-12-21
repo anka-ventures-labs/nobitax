@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   buildSessionCookieHeader,
   devLoginWithEmail,
+  isDevAuthEnabled,
   isSyntheticDevEmail,
 } from "@/lib/auth/session";
 import { verifyHeaderSecret } from "@/lib/auth/verify";
@@ -14,19 +15,6 @@ const DevLoginSchema = z.object({
   surface: z.enum(["web", "atum_panel", "atum_reader"]).optional(),
   commerceFree: z.boolean().optional(),
 });
-
-function isDevAuthEnabled(): boolean {
-  if (
-    process.env.NOBITAX_DEV_AUTH === "0" ||
-    process.env.NOBITAX_DEV_AUTH_ENABLED === "false"
-  ) {
-    return false;
-  }
-  if (process.env.NOBITAX_DEV_AUTH === "1") {
-    return true;
-  }
-  return process.env.NODE_ENV === "test";
-}
 
 export async function POST(request: Request) {
   // P0.2: Fail closed unless explicitly opted in via NOBITAX_DEV_AUTH=1 (or NODE_ENV=test)
