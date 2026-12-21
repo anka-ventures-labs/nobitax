@@ -32,7 +32,10 @@ export const metadata: Metadata = {
  */
 export default async function HomePage() {
   const jar = await cookies();
-  const hasSessionCookie = jar.has(SESSION_COOKIE_NAME);
+  const hasSessionCookie =
+    jar.has(SESSION_COOKIE_NAME) ||
+    jar.has("better-auth.session_token") ||
+    jar.has("__Secure-better-auth.session_token");
   return (
     <AppShell guard="none">
       <Suspense fallback={null}>

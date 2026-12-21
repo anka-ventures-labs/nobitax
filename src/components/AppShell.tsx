@@ -104,17 +104,24 @@ export function AppShell({
     void refresh();
   }, [refresh]);
 
-  // Guard redirects → "/" runs the progressive entry flow (sign-in → consent → onboarding).
+  // Guard redirects: anonymous deep links go to `/login?next=...`; signed-in users
+  // without consent or an entity go to `/` for progressive onboarding.
   useEffect(() => {
     if (guard === "none" || status === "loading") return;
     if (status === "anonymous") {
-      router.replace("/");
+      if (pathname && pathname !== "/" && pathname.startsWith("/") && !pathname.startsWith("//")) {
+        const search = typeof window !== "undefined" ? window.location.search : "";
+        const nextTarget = `${pathname}${search}`;
+        router.replace(`/login?next=${encodeURIComponent(nextTarget)}`);
+      } else {
+        router.replace("/login");
+      }
       return;
     }
     if (guard === "full" && session && (!session.consent.baselineGranted || !activeEntity)) {
       router.replace("/");
     }
-  }, [guard, status, session, activeEntity, router]);
+  }, [guard, status, session, activeEntity, pathname, router]);
 
   useEffect(() => {
     if (variant !== "chat") return;
