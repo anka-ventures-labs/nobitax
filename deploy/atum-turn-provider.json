@@ -1,0 +1,39 @@
+{
+  "schema": "nobitax.atum-turn-provider/1",
+  "enabled": false,
+  "wire_profile": "atum.turn-memory/1",
+  "protocol_header": "0",
+  "protocol_package": {
+    "name": "@atum/protocol",
+    "version": "0.7.18",
+    "sha256": "2202a5352044f41e518a328854f4b00099ed74d81d4d6962f7788c546cb3bdf2"
+  },
+  "memory": {
+    "categories": [
+      "taxpayer_type",
+      "tax_years",
+      "software_stack"
+    ],
+    "maximum_entries": 8,
+    "maximum_canonical_entry_bytes": 16384,
+    "retention": "current_turn_only"
+  },
+  "identity": "pairwise_subject_plus_installation",
+  "entitlement": "pre_provisioned_chat_entitlement_only",
+  "tokens": [
+    "ATUM_PLATFORM_TOKEN_CURRENT",
+    "ATUM_PLATFORM_TOKEN_PREVIOUS"
+  ],
+  "supported_profiles": [
+    "atum.turn-memory/1",
+    "atum.turn-advisory/1",
+    "atum.turn-room/1",
+    "atum.turn-room/2"
+  ],
+  "shared_group": {
+    "enabled_by": "NOBITAX_ATUM_GROUP_ENABLED",
+    "history_retention": "current_turn_only",
+    "reply_cache_max_hours": 24,
+    "reply_purge_schedule": "existing_atum_launch_reconcile_every_5_minutes"
+  }
+}

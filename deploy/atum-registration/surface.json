@@ -1,0 +1,94 @@
+{
+  "web_origin": "https://nobitax.atumplatform.com",
+  "panel_menu": [
+    {
+      "id": "chat",
+      "label_vi": "Chat",
+      "label_en": "Chat",
+      "icon": "chat-circle",
+      "path": "/chat",
+      "ios_route": {
+        "id": "chat-reader",
+        "path": "/chat?embedded=1&commerceFree=1"
+      }
+    },
+    {
+      "id": "vault",
+      "label_vi": "Kho hồ sơ",
+      "label_en": "Document Vault",
+      "icon": "folder-open",
+      "path": "/kho-ho-so",
+      "ios_route": {
+        "id": "vault-reader",
+        "path": "/kho-ho-so?embedded=1&commerceFree=1"
+      }
+    },
+    {
+      "id": "risk",
+      "label_vi": "Rủi ro",
+      "label_en": "Risk Check",
+      "icon": "shield-check",
+      "path": "/rui-ro",
+      "ios_route": {
+        "id": "risk-reader",
+        "path": "/rui-ro?embedded=1&commerceFree=1"
+      }
+    }
+  ],
+  "composer_actions": [
+    {
+      "id": "vault",
+      "label_vi": "Kho hồ sơ",
+      "label_en": "Document Vault",
+      "icon": "folder-open",
+      "path": "/kho-ho-so",
+      "ios_route": {
+        "id": "vault-reader",
+        "path": "/kho-ho-so?embedded=1&commerceFree=1"
+      }
+    },
+    {
+      "id": "risk",
+      "label_vi": "Rủi ro",
+      "label_en": "Risk Check",
+      "icon": "shield-check",
+      "path": "/rui-ro",
+      "ios_route": {
+        "id": "risk-reader",
+        "path": "/rui-ro?embedded=1&commerceFree=1"
+      }
+    }
+  ],
+  "ios_non_commerce_route_ids": [
+    "chat-reader",
+    "vault-reader",
+    "risk-reader"
+  ],
+  "chat_chips": true,
+  "starter_chips": [
+    {
+      "id": "starter_vault",
+      "label": {
+        "vi": "Kho hồ sơ",
+        "en": "Document Vault"
+      },
+      "tone": "neutral",
+      "action": {
+        "kind": "route",
+        "route_id": "vault-reader"
+      }
+    },
+    {
+      "id": "starter_risk",
+      "label": {
+        "vi": "Kiểm tra nhanh",
+        "en": "Quick Check"
+      },
+      "tone": "neutral",
+      "action": {
+        "kind": "route",
+        "route_id": "risk-reader"
+      }
+    }
+  ]
+}
