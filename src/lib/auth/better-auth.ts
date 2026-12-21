@@ -42,7 +42,10 @@ function createEmptyMemoryStore(): BetterAuthMemoryStore {
 }
 
 export function resolveAppBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  // Prefer non-NEXT_PUBLIC runtime var so Next.js build-time inlining cannot pin a stale LAN URL.
+  const configured =
+    process.env.NOBITAX_APP_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured) {
     return configured.replace(/\/+$/, "");
   }

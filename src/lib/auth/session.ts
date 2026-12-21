@@ -205,7 +205,13 @@ export async function logoutSession(
 
 export function buildSessionCookieHeader(rawToken: string): string {
   const maxAge = Math.floor(DEFAULT_SESSION_TTL_MS / 1000);
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().toLowerCase();
+  const appUrl = (
+    process.env.NOBITAX_APP_URL ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
   const isHttpDev =
     process.env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
   const secure =

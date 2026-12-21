@@ -137,6 +137,7 @@ export function getPayosClient(): PayosClientLike {
 
 export function appBaseUrl(): string {
   return (
+    cleanEnv("NOBITAX_APP_URL") ||
     cleanEnv("NEXT_PUBLIC_APP_URL") ||
     cleanEnv("APP_URL") ||
     "https://nobitax.atumplatform.com"
