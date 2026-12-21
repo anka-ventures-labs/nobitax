@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageColumn } from "../AppShell";
 import { Icon } from "../Icon";
+import { ProfileAtumCard } from "../ProfileAtumCard";
 import { ProfileSecurityCard } from "../ProfileSecurityCard";
 import { ReferralModal } from "../ReferralModal";
 import { UnverifiedEmailBanner } from "../UnverifiedEmailBanner";
@@ -183,21 +184,8 @@ export function ProfileScreen() {
         </section>
       ) : null}
 
-      {/* Connected channel */}
-      <section className="nx-card">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="nx-h3">Kết nối Atum</h2>
-            <p className="nx-cap mt-0.5">Đồng bộ trò chuyện giữa web và ứng dụng Atum</p>
-          </div>
-          <Link
-            href="/atum/lien-ket"
-            className="nx-btn nx-btn-o sm shrink-0 whitespace-nowrap"
-          >
-            Quản lý
-          </Link>
-        </div>
-      </section>
+      {/* Atum connection — invisible while Atum claims are dormant */}
+      <ProfileAtumCard />
 
       {/* Sign-in & security (Better Auth email / Google / password) */}
       <ProfileSecurityCard account={session.account} />
