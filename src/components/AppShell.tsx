@@ -31,6 +31,8 @@ import { initials } from "./format";
 import { POLICY_PAGES } from "./policies";
 
 const THEME_KEY = "nobitax.chat-theme";
+/** Moon's `lg` breakpoint: at and above it the sidebar is docked open; below it is a drawer. */
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 /**
  * Guards:
@@ -63,6 +65,9 @@ export function AppShell({
   const [referralOpen, setReferralOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [dark, setDark] = useState(false);
+  // Same contract as Moon's Sidebar: false on the server and first paint (CSS already docks the
+  // panel from 1024px, so there is no flash); only drawer mode gets aria-hidden/inert/Escape.
+  const [isDesktop, setIsDesktop] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -158,14 +163,28 @@ export function AppShell({
   useDismiss(helpRef, helpOpen, closeHelp);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    const update = () => {
+      setIsDesktop(mq.matches);
+      // A drawer left open while widening the window must not come back as a modal on resize.
+      if (mq.matches) setDrawerOpen(false);
+    };
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const drawerMode = !isDesktop;
+  const drawerHidden = drawerMode && !drawerOpen;
+
+  useEffect(() => {
+    if (!drawerOpen || !drawerMode) return;
     drawerRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setDrawerOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+  }, [drawerOpen, drawerMode]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -205,7 +224,7 @@ export function AppShell({
   return (
     <ShellContext.Provider value={ctx}>
       <div
-        className={`nx-surface${variant === "chat" ? " nx-lattice" : ""}`}
+        className={`nx-surface${variant === "chat" ? " nx-lattice" : ""}${showChrome ? " nx-has-side" : ""}`}
         data-theme={variant === "chat" && dark ? "dark" : "light"}
       >
         <div className="nx-scrim" aria-hidden />
@@ -214,7 +233,7 @@ export function AppShell({
             {showChrome ? (
               <button
                 type="button"
-                className="nx-round nx-glass"
+                className="nx-round nx-glass nx-burger"
                 aria-label={DRAFT_UI.menuOpen}
                 aria-expanded={drawerOpen}
                 aria-controls="nx-drawer"
@@ -293,21 +312,19 @@ export function AppShell({
               tabIndex={-1}
               className={`nx-drawer${drawerOpen ? " open" : ""}`}
               aria-label={DRAFT_UI.brand}
-              aria-hidden={!drawerOpen}
+              aria-hidden={drawerHidden ? true : undefined}
+              inert={drawerHidden}
             >
               <div className="nx-md-h">
                 <span className="nx-md-mark">
                   <GlassesMark size={34} />
                 </span>
-                <span className="font-display" style={{ font: "600 19px/1 var(--font-literata)", color: "var(--nobitax-navy)" }}>
-                  {DRAFT_UI.brand}
-                </span>
+                <span className="nx-md-brand font-display">{DRAFT_UI.brand}</span>
                 <Link
                   href="/profile"
                   className="nx-md-av"
                   title={`${session.account.displayName} · Tài khoản`}
                   aria-label="Tài khoản"
-                  style={{ textDecoration: "none", marginLeft: "auto" }}
                 >
                   {initials(session.account.displayName)}
                 </Link>
@@ -375,14 +392,14 @@ export function AppShell({
               </div>
               <div className="nx-md-f">
                 {!session.session.commerceFree ? (
-                  <Link href="/nap-tin-nhan" className="nx-btn nx-btn-p block sm">
+                  <Link href="/nap-tin-nhan" className="nx-btn nx-btn-p nx-md-cta block sm">
                     <Icon name="chat" size="sm" />
                     Nạp tin nhắn
                   </Link>
                 ) : null}
                 <button
                   type="button"
-                  className="nx-btn nx-btn-o block sm mt-2"
+                  className="nx-btn nx-btn-o nx-md-soft block sm mt-2"
                   onClick={() => {
                     setDrawerOpen(false);
                     setReferralOpen(true);
@@ -391,7 +408,7 @@ export function AppShell({
                   <Icon name="users" size="sm" />
                   Mời bạn bè
                 </button>
-                <p className="nx-cap mt-3 text-center" style={{ color: "var(--tx3)" }}>
+                <p className="nx-cap nx-md-cap mt-3 text-center">
                   Nobitax · Atum Platform
                 </p>
               </div>

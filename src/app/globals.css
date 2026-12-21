@@ -435,8 +435,13 @@ dd {
   width: 100%;
   height: 100%;
 }
+.nx-md-brand {
+  font: 600 19px/1 var(--font-literata), Georgia, serif;
+  color: var(--nobitax-navy);
+}
 .nx-md-av {
   margin-left: auto;
+  text-decoration: none;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -519,6 +524,22 @@ dd {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* The drawer is light paper even inside dark chat, so its footer pins light tokens instead of
+   inheriting the dark scope's --brand/--tx3 (which read as near-white on the white card). */
+.nx-drawer .nx-md-cta {
+  background: var(--nobitax-sun);
+  color: var(--nobitax-navy-deep);
+}
+.nx-drawer .nx-md-soft {
+  color: var(--nobitax-navy);
+  border-color: var(--nobitax-navy);
+}
+.nx-drawer .nx-md-soft:hover:not(:disabled) {
+  background: #f6f2e7;
+}
+.nx-drawer .nx-md-cap {
+  color: var(--nobitax-ink-3);
 }
 
 /* ═══ 5 · Components ═══ */
@@ -1424,7 +1445,9 @@ dd {
   position: fixed;
   left: 50%;
   bottom: 24px;
-  transform: translateX(-50%);
+  /* `translate`, not `transform`: the nx-up entrance animates transform and would otherwise
+     drop the centring offset for its 0.2s. */
+  translate: -50% 0;
   z-index: 90;
   background: var(--nobitax-navy-deep);
   color: var(--nobitax-cream);
@@ -1480,6 +1503,144 @@ dd {
   .nx-ovl,
   .nx-toast {
     animation: none;
+  }
+}
+
+/* ═══ 6b · Desktop docked sidebar (Moon `lg` parity) ═══
+ * From 1024px a signed-in shell (`.nx-has-side`, set when the chrome renders) docks the 264px
+ * drawer open as a navy rail, like Moon's `lg:relative lg:translate-x-0 lg:bg-moon-navy`
+ * Sidebar: no burger, no scrim, square corners. The floating top bar, top scrim, composer dock
+ * and toast re-centre on the main column via --nx-side. The full-bleed landing (`.nxl`) opts
+ * out even for a signed-in visitor on `/?landing=1`. AppShell tracks the same query in JS so
+ * aria-hidden / inert / Escape only apply in drawer mode. */
+@media (min-width: 1024px) {
+  .nx-has-side {
+    --nx-side: 264px;
+    padding-left: var(--nx-side);
+  }
+  .nx-has-side:has(> .nxl) {
+    --nx-side: 0px;
+    padding-left: 0;
+  }
+  .nx-has-side:has(> .nxl) > .nx-drawer,
+  .nx-has-side > .nx-dscrim {
+    display: none;
+  }
+  .nx-has-side > .nx-top,
+  .nx-has-side > .nx-scrim,
+  .nx-has-side .nx-dock {
+    left: var(--nx-side);
+  }
+  .nx-has-side .nx-toast {
+    left: calc(50% + var(--nx-side) / 2);
+  }
+  /* Top bar: the burger goes; a matching 52px inset (help button 44 + gap 8) keeps the
+     entity / brand pill optically centred in the main column. */
+  .nx-has-side .nx-burger {
+    display: none;
+  }
+  .nx-has-side .nx-top-inner {
+    padding-left: 52px;
+  }
+  .nx-has-side .nx-top-inner > .nx-ent,
+  .nx-has-side .nx-top-inner > .nx-brand {
+    flex: 0 1 560px;
+    margin: 0 auto;
+  }
+  /* The mobile switcher bleeds 52px past the pill; docked, it aligns to the pill so it can
+     never slide under the rail at 1024px. */
+  .nx-has-side .nx-ent > .nx-menu {
+    left: 0;
+    right: 0;
+  }
+
+  .nx-has-side > .nx-drawer {
+    z-index: 35;
+    transform: none;
+    visibility: visible;
+    transition: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--nobitax-navy);
+    color: #fff;
+    color-scheme: dark;
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  /* Moon's desktop-only lattice (.moon-sidebar::before), in Nobitax round glasses, kept faint
+     so 12px captions stay crisp. */
+  .nx-has-side > .nx-drawer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='27' cy='17' r='6.5'/%3E%3Ccircle cx='45' cy='17' r='6.5'/%3E%3Cpath d='M33.5 15.6q2.5-2.6 5 0M20.6 15.4l-3.2-2.6M51.4 15.4l3.2-2.6'/%3E%3C/g%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='48' viewBox='0 0 72 48'%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='27' cy='17' r='6.5'/%3E%3Ccircle cx='45' cy='17' r='6.5'/%3E%3Cpath d='M33.5 15.6q2.5-2.6 5 0M20.6 15.4l-3.2-2.6M51.4 15.4l3.2-2.6'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 72px 48px;
+    background-position: 0 0, 36px 24px;
+    opacity: 0.07;
+  }
+  .nx-has-side > .nx-drawer > * {
+    position: relative;
+  }
+  .nx-has-side > .nx-drawer :focus-visible {
+    outline-color: var(--nobitax-sun);
+  }
+  .nx-has-side > .nx-drawer .nx-md-brand {
+    color: #fff;
+  }
+  .nx-has-side > .nx-drawer .nx-md-av {
+    background: #fff;
+    color: var(--nobitax-navy);
+  }
+  .nx-has-side > .nx-drawer .nx-md-sec {
+    color: rgba(255, 255, 255, 0.62);
+  }
+  .nx-has-side > .nx-drawer .nx-md-it {
+    color: rgba(255, 255, 255, 0.86);
+  }
+  .nx-has-side > .nx-drawer .nx-md-it small {
+    color: rgba(255, 255, 255, 0.68);
+  }
+  .nx-has-side > .nx-drawer .nx-md-it:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+  .nx-has-side > .nx-drawer .nx-md-it.on {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+  /* Moon's single orange active bar, in Sunflower. */
+  .nx-has-side > .nx-drawer .nx-md-it.on::before {
+    width: 2.5px;
+    left: -1px;
+    background: var(--nobitax-sun);
+  }
+  .nx-has-side > .nx-drawer .nx-md-ic {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: transparent;
+    color: rgba(255, 255, 255, 0.76);
+  }
+  .nx-has-side > .nx-drawer .nx-md-it.on .nx-md-ic {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+  .nx-has-side > .nx-drawer .nx-md-f {
+    border-top-color: rgba(255, 255, 255, 0.1);
+  }
+  .nx-has-side > .nx-drawer .nx-md-cta:hover {
+    filter: none;
+    background: var(--nobitax-sun-dark);
+  }
+  .nx-has-side > .nx-drawer .nx-md-soft {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .nx-has-side > .nx-drawer .nx-md-soft:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .nx-has-side > .nx-drawer .nx-md-cap {
+    color: rgba(255, 255, 255, 0.65);
   }
 }
 
