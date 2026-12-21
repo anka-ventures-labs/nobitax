@@ -157,7 +157,7 @@ const AUTHORIZE_ERRORS: Record<string, string> = {
   "chua-mo": "Tính năng liên kết Atum chưa mở cho tài khoản này.",
   "cau-hinh": "Nobitax chưa được cấu hình xong cho bước này. Bạn thử lại sau ít phút nhé.",
   "dang-xu-ly": "Một lời mời liên kết đang được xử lý. Bạn đợi một chút rồi thử lại nhé.",
-  "tam-dung": "Liên kết Atum đang tạm dừng",
+  "tam-dung": "Liên kết Atum đang tạm dừng. Bạn thử lại sau ít phút nhé.",
   "thu-lai": "Lời mời trước đã được dùng. Bạn bấm lại để Nobitax tạo lời mời mới nhé.",
   "that-bai": "Nobitax chưa tạo được lời mời liên kết. Bạn thử lại sau ít phút nhé.",
 };
@@ -325,7 +325,7 @@ function InvalidAttemptNotice() {
   return (
     <Notice
       title="Phiên liên kết không còn hợp lệ"
-      body="Nobitax chưa thay đổi hay liên kết tài khoản nào. Bạn hãy quay lại Atum và bắt đầu kết nối lại."
+      body="Nobitax chưa thay đổi hay liên kết tài khoản nào. Bạn quay lại Atum và mở lại bước kết nối nhé."
     />
   );
 }

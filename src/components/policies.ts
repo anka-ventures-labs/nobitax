@@ -58,7 +58,7 @@ export const POLICY_PAGES: readonly PolicyPage[] = [
         paragraphs: [
           vi.checkpoints[2],
           vi.controls.sensitive_doc_processing,
-          "Mọi con số thuế, mức giảm trừ, ngưỡng doanh thu và khung phạt được tính bằng bộ máy tính thuế quy tắc của Nobitax. Mô hình AI chỉ soạn câu giải thích, đối chiếu trích dẫn luật và tóm tắt hồ sơ từ kết quả đã tính; các số tài khoản nhạy cảm trong sao kê được che trước khi phân tích.",
+          "Mọi con số thuế, mức giảm trừ, ngưỡng doanh thu và khung phạt được tính bằng bảng quy tắc thuế chuẩn của Nobitax. Mô hình AI chỉ soạn câu giải thích, đối chiếu trích dẫn luật và tóm tắt hồ sơ từ kết quả đã tính; các số tài khoản nhạy cảm trong sao kê được che trước khi phân tích.",
         ],
       },
       {
@@ -184,7 +184,7 @@ export const POLICY_PAGES: readonly PolicyPage[] = [
       {
         heading: "4. Bảo lưu lượt tạo hồ sơ khi chứng từ gián đoạn",
         paragraphs: [
-          "Nếu chứng từ của bạn bị gián đoạn, thay đổi hoặc chưa đọc được đầy đủ sau khi đã thanh toán, lượt tạo hồ sơ vẫn được bảo lưu nguyên vẹn (chưa tính hoàn tất) để bạn bổ sung hoặc xác nhận lại và tiếp tục tạo hồ sơ mà không mất thêm phí; trường hợp này áp dụng cơ chế bảo lưu lượt sử dụng thay vì hoàn tiền.",
+          "Nếu quá trình xử lý chứng từ bị gián đoạn, chứng từ thay đổi hoặc chưa đọc rõ số liệu sau khi bạn đã thanh toán, lượt tạo hồ sơ vẫn được bảo lưu nguyên vẹn (chưa tính hoàn tất) để bạn bổ sung hoặc xác nhận lại và tiếp tục tạo hồ sơ mà không mất thêm phí; trường hợp này áp dụng cơ chế bảo lưu lượt sử dụng thay vì hoàn tiền.",
         ],
       },
       {

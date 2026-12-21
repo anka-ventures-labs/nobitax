@@ -159,11 +159,11 @@ async function handleAtumBotLink(request: Request) {
     const remaining = Math.max(1, Math.ceil((claim.expiresAt - nowMs) / 1000));
     return new Response(`<!doctype html><html lang="vi"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>Liên kết Atum · Nobitax</title><main><h1>Liên kết Atum</h1>
-      <p>Chỉ xác nhận nếu bạn đã yêu cầu liên kết trong cuộc trò chuyện Atum của mình (ID ${claim.pairwiseUserId}).</p>
+      <title>Xác nhận liên kết Atum · Nobitax</title><main><h1>Xác nhận liên kết Atum</h1>
+      <p>Chỉ bấm xác nhận nếu chính bạn vừa mở nút liên kết từ cuộc trò chuyện với Nobi trong Atum (mã phiên ${claim.pairwiseUserId}).</p>
       <form method="post" action="${ATUM_BOT_LINK_PATH}">
       <input type="hidden" name="nonce" value="${claim.nonceId}">
-      <button type="submit">Kết nối với Atum</button></form><a href="/chat">Để sau</a></main></html>`, {
+      <button type="submit">Xác nhận kết nối với Atum</button></form><a href="/chat">Để sau</a></main></html>`, {
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "private, no-store",

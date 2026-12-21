@@ -73,7 +73,7 @@ const SAMPLE_QA: readonly SampleQa[] = [
           Doanh thu cho thuê cả năm là <strong>180 triệu</strong>, dưới ngưỡng 1 tỷ đồng/năm, nên bạn không phải nộp
           thuế GTGT và thuế TNCN cho khoản này.
         </p>
-        <p>Hãy lưu hợp đồng thuê và chứng từ nhận tiền để đối chiếu khi cần.</p>
+        <p>Bạn nhớ lưu hợp đồng thuê và chứng từ nhận tiền để đối chiếu khi cần nhé.</p>
       </>
     ),
     cites: ["Luật 109/2025/QH15 · Điều 7.4", "Luật 48/2024/QH15 · Điều 12.2"],
@@ -116,11 +116,11 @@ const STEPS = [
   },
   {
     title: "Hỏi hoặc tải chứng từ",
-    body: "Gõ câu hỏi, hoặc tải hóa đơn, sao kê. Ảnh được OCR cục bộ và ẩn thông tin cá nhân trước khi phân tích.",
+    body: "Gõ câu hỏi hoặc gửi hóa đơn, sao kê. Ảnh chụp được đọc chữ ngay trên hệ thống và che thông tin cá nhân trước khi phân tích.",
   },
   {
     title: "Nhận câu trả lời có căn cứ",
-    body: "Mỗi kết luận kèm Điều, Khoản đã đối chiếu — hoặc nhận bộ báo cáo sẵn sàng để bạn tự nộp.",
+    body: "Mỗi kết luận đều kèm Điều, Khoản đã đối chiếu — hoặc tải bộ hồ sơ mẫu để bạn kiểm tra và tự nộp.",
   },
 ] as const;
 
@@ -166,18 +166,18 @@ const DELIVERABLES = [
 const TRUST = [
   {
     icon: "table",
-    title: "Tính thuế không dùng AI",
-    body: "Mọi con số đi qua bộ tính thuế tất định (@nobitax/tax-engine) theo bảng quy tắc có phiên bản — không để mô hình ngôn ngữ tự “nhẩm”.",
+    title: "Tính thuế bằng công thức, không để AI nhẩm",
+    body: "Mọi con số được tính bằng bảng quy tắc thuế chuẩn theo từng năm — không để mô hình AI tự ước lượng hay cộng nhẩm.",
   },
   {
     icon: "book-open",
-    title: "Trích dẫn được kiểm chứng",
-    body: "Bộ kiểm tra trích dẫn (@nobitax/legal-core) đối chiếu từng Điều, Khoản với văn bản gốc và hiệu lực trước khi hiển thị.",
+    title: "Trích dẫn có đối chiếu nguồn luật",
+    body: "Từng Điều, Khoản đều được kiểm tra khớp với văn bản gốc và tình trạng còn hiệu lực trước khi gửi tới bạn.",
   },
   {
     icon: "lock",
-    title: "OCR cục bộ, ẩn danh trước",
-    body: "Ảnh chứng từ không gửi cho mô hình AI. CCCD, số tài khoản, số điện thoại được che trước khi phân tích; truy vấn đi qua kênh không lưu giữ dữ liệu.",
+    title: "Đọc chứng từ nội bộ, che thông tin trước",
+    body: "Ảnh chứng từ không gửi ra ngoài cho mô hình AI. Số CCCD, tài khoản ngân hàng và số điện thoại được che trước khi phân tích.",
   },
   {
     icon: "shield-check",
@@ -207,11 +207,11 @@ const FAQ = [
   },
   {
     q: "Câu trả lời của Nobi dựa trên đâu?",
-    a: "Trên văn bản pháp luật thuế còn hiệu lực năm 2026 — Luật Thuế TNCN 109/2025/QH15, Luật Thuế GTGT 48/2024/QH15 và các nghị định, thông tư hướng dẫn. Mỗi kết luận kèm Điều, Khoản để bạn tự đối chiếu.",
+    a: "Dựa trên văn bản pháp luật thuế còn hiệu lực năm 2026 — Luật Thuế TNCN 109/2025/QH15, Luật Thuế GTGT 48/2024/QH15 và các nghị định, thông tư hướng dẫn. Mỗi kết luận đều kèm Điều, Khoản để bạn tự đối chiếu.",
   },
   {
     q: "Chứng từ của mình được xử lý thế nào?",
-    a: "Ảnh được nhận dạng chữ ngay trên hệ thống Nobitax; thông tin định danh được che trước khi phân tích. File gốc mặc định tự xóa sau 30 ngày, và bạn có thể xóa ngay bất cứ lúc nào.",
+    a: "Ảnh chụp được đọc chữ ngay trên hệ thống Nobitax; thông tin định danh được che trước khi phân tích. File gốc mặc định tự xóa sau 30 ngày, và bạn có thể xóa ngay bất cứ lúc nào.",
   },
   {
     q: "Nobi có đảm bảo mình không bị phạt?",

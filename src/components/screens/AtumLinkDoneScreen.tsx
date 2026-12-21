@@ -29,7 +29,7 @@ const COPY: Record<Outcome, { title: string; body: string }> = {
   },
   expired: {
     title: "Phiên liên kết đã hết hạn",
-    body: "Nobitax chưa xác nhận liên kết mới. Bạn hãy quay lại Atum và bắt đầu kết nối lại.",
+    body: "Nobitax chưa xác nhận liên kết mới. Bạn quay lại Atum và thử kết nối lại nhé.",
   },
 };
 
