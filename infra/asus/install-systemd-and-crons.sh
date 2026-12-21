@@ -353,6 +353,8 @@ printf '* * * * * %s/ensure-services.sh %s >> %s/watchdog.log 2>&1\n' "$BIN_DIR"
 fi)
 * * * * * ${BIN_DIR}/run-cron-endpoint.sh purchase-reconcile ${ENV_FILE}
 * * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-outbox ${ENV_FILE}
+* * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-bot-worker ${ENV_FILE}
+*/5 * * * * ${BIN_DIR}/run-cron-endpoint.sh atum-launch-reconcile ${ENV_FILE}
 */15 * * * * ${BIN_DIR}/run-cron-endpoint.sh llm-spend-watchdog ${ENV_FILE}
 15 2 * * * ${BIN_DIR}/run-cron-endpoint.sh privacy-retention ${ENV_FILE}
 30 2 * * * ${BIN_DIR}/backup-nobitax.sh --local --env-file ${ENV_FILE} >> ${LOG_DIR}/backup.log 2>&1

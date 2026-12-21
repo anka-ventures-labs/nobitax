@@ -5,8 +5,13 @@ import {
   type AtumBotMessage,
 } from "@anka-ventures/expert-atum/bot-api";
 import type { OrdinaryPrivateScope } from "@anka-ventures/expert-runtime";
-import { verifyBearerToken } from "@/lib/auth/verify";
 import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
+import {
+  authenticateAtumTurnRequest,
+  createAtumTurnV18Route,
+  isAtumProviderV18Enabled,
+  resolveAtumTurnSubject,
+} from "@/lib/atum/turn-v18";
 import {
   NOBITAX_APP_ID,
   requireBaselineConsent,
@@ -24,7 +29,9 @@ import {
 /**
  * Build the Atum Specialist Private Turn POST handler using `@anka-ventures/expert-atum`
  * `createAtumPrivateTurnRoute` with completion-only execution (zero early SSE deltas — I1.2-1).
- * P0.2: Default authenticator fails closed (401) unless ATUM_SPECIALIST_BEARER_TOKEN or ATUM_PLATFORM_TOKEN is set and matches.
+ * P0.2: Default authenticator fails closed (401) unless `ATUM_PLATFORM_TOKEN_CURRENT`,
+ * `ATUM_PLATFORM_TOKEN_PREVIOUS`, `ATUM_SPECIALIST_BEARER_TOKEN`, or `ATUM_PLATFORM_TOKEN`
+ * is set and matches in constant time.
  * P1.9: Propagates SDK `signal` and single 55-second deadline cleanly into `executePrivateVerifiedTurn`.
  */
 export function buildAtumSpecialistTurnHandler(options?: {
@@ -38,34 +45,37 @@ export function buildAtumSpecialistTurnHandler(options?: {
 
   return createAtumPrivateTurnRoute({
     deadlineMs: options?.deadlineMs ?? TURN_DEADLINE_MS,
-    isEnabled:
-      options?.isEnabled ??
-      (() => process.env.ATUM_SPECIALIST_ENABLED !== "false"),
+    isEnabled: options?.isEnabled ?? (() => isAtumProviderV18Enabled()),
     authenticate:
       options?.authenticate ??
-      ((request) => {
-        const expected =
-          process.env.ATUM_SPECIALIST_BEARER_TOKEN ||
-          process.env.ATUM_PLATFORM_TOKEN;
-        return verifyBearerToken(request, expected);
-      }),
+      ((request) => authenticateAtumTurnRequest(request) !== null),
     retain(settlement) {
       // Keep settlement alive without throwing unhandled rejections
       void settlement.catch(() => undefined);
     },
     async open(turnReq, signal) {
-      // Resolve specialist subject through its own distinct binding table (I1.1-3)
-      const subjectBinding = await repo.findSpecialistSubject(
-        turnReq.subject.subject_id,
-      );
-      if (!subjectBinding || subjectBinding.status !== "active") {
+      // Resolve specialist subject from BOTH `atum_identity_links` and `atum_specialist_subjects`
+      const resolvedSubject = await resolveAtumTurnSubject({
+        subjectId: turnReq.subject.subject_id,
+        installationId: turnReq.subject.installation_id,
+        repo,
+      });
+      if (!resolvedSubject.ok) {
         return {
           kind: "error",
           error: { code: "atum_link_required", retryable: false },
         };
       }
 
-      const accountId = subjectBinding.accountId;
+      const accountId = resolvedSubject.accountId;
+      let executorLinkEpoch: number | undefined;
+      if (resolvedSubject.source === "specialist_subjects") {
+        executorLinkEpoch = resolvedSubject.linkEpoch;
+      } else {
+        const legacyLink = await repo.findActiveAtumLinkByAccount(accountId);
+        executorLinkEpoch = legacyLink ? legacyLink.linkEpoch : undefined;
+      }
+
       const requestKey = `atum_spec:${turnReq.turn_id}`;
       const locale: CopyLocale = turnReq.subject.locale?.startsWith("en")
         ? "en"
@@ -78,7 +88,7 @@ export function buildAtumSpecialistTurnHandler(options?: {
           userText: turnReq.message.text,
           surface: "atum_specialist",
           locale,
-          atumLinkEpoch: subjectBinding.linkEpoch,
+          atumLinkEpoch: executorLinkEpoch,
           signal,
           hooks: options?.hooks,
         },
@@ -100,6 +110,21 @@ export function buildAtumSpecialistTurnHandler(options?: {
             retryable: false,
           },
         };
+      }
+
+      if (resolvedSubject.source === "identity_links") {
+        const recheck = await resolveAtumTurnSubject({
+          subjectId: turnReq.subject.subject_id,
+          installationId: turnReq.subject.installation_id,
+          expectedLinkEpoch: resolvedSubject.linkEpoch,
+          repo,
+        });
+        if (!recheck.ok || recheck.accountId !== accountId) {
+          return {
+            kind: "error",
+            error: { code: "stale_link_epoch", retryable: false },
+          };
+        }
       }
 
       if (result.kind === "replay") {
@@ -131,6 +156,43 @@ export function buildAtumSpecialistTurnHandler(options?: {
         fail: () => ({ code: "turn_failed", retryable: true }),
       };
     },
+  });
+}
+
+/**
+ * Full `@atum/protocol@0.7.18` Specialist Turn handler for `POST /api/atum/turn`:
+ * - Delegates `atum.turn-memory/1` to `buildAtumSpecialistTurnHandler`
+ * - Handles `atum.turn-advisory/1`, `atum.turn-room/1`, and `atum.turn-room/2`
+ */
+export function buildAtumProtocolV18TurnHandler(options?: {
+  repo?: NobitaxRepository;
+  hooks?: TurnPipelineHooks;
+  env?: Partial<NodeJS.ProcessEnv>;
+  authenticate?: (request: Request) => boolean | Promise<boolean>;
+  isEnabled?: () => boolean | Promise<boolean>;
+  deadlineMs?: number;
+  nowMs?: () => number;
+}) {
+  const memoryTurnHandler = buildAtumSpecialistTurnHandler({
+    repo: options?.repo,
+    hooks: options?.hooks,
+    authenticate:
+      options?.authenticate ??
+      ((request) => authenticateAtumTurnRequest(request, options?.env) !== null),
+    isEnabled:
+      options?.isEnabled ?? (() => isAtumProviderV18Enabled(options?.env)),
+    deadlineMs: options?.deadlineMs,
+  });
+
+  return createAtumTurnV18Route({
+    repo: options?.repo,
+    hooks: options?.hooks,
+    env: options?.env,
+    authenticate: options?.authenticate,
+    isEnabled: options?.isEnabled,
+    deadlineMs: options?.deadlineMs,
+    nowMs: options?.nowMs,
+    memoryTurnHandler,
   });
 }
 
