@@ -1,9 +1,9 @@
 # Nobitax (`notax`) — Programme Backlog & Owner Requests Ledger
 
-**Last updated:** 2026-12-13 19:53 Asia/Ho_Chi_Minh (`2026-12-13T12:53:00Z`)
-**Authoritative specs:** `docs/ARCHITECTURE_PLAN.md` (v0.2, Astra R2 `SHIP`), `docs/PRODUCT_AND_TOOLS.md` (v0.2, Astra R2 `SHIP`), `docs/design/nobi-copy-pack.md` (v0.5), `docs/design/nobitax-mockups.html` (Opus R2).
-**Dev environment (zero cloud spend):** Asus Ubuntu box on LAN (`anka-asus-ci` / `192.168.1.21` / Tailscale `http://100.70.91.72:3100`) — **LIVE** (PG17 `:55433` + Next.js `:3100` + Python worker `:3101`, `$0.00` cloud spend).
-**Sweep schedule ID:** `scheduled-task:command:mcp:e8dcf823-495c-4aa7-b9d1-eae3954b912e:schedule-task:nobitax-90m-advancing-sweep-v1` (paused — OR-03, OR-04, OR-05 verified LIVE)
+**Last updated:** 2026-12-21 12:18 Asia/Ho_Chi_Minh (`2026-12-21T05:18:00Z`)
+**Authoritative specs:** `docs/ARCHITECTURE_PLAN.md` (v0.2, Astra R2 `SHIP`), `docs/PRODUCT_AND_TOOLS.md` (v0.2, Astra R2 `SHIP`), `docs/design/nobi-copy-pack.md` (v0.6), `docs/design/nobitax-mockups.html` (Opus R2).
+**Dev/Launch environment (zero cloud spend):** Asus Ubuntu box on LAN (`anka-asus-ci` / `192.168.1.21` / Tailscale `http://100.70.91.72:3100`) — **LIVE** (PG17 `:55433` + Next.js `:3100` + Python worker `:3101`, `$0.00` cloud spend); public launch target: `https://nobitax.atumplatform.com` via Cloudflare Tunnel.
+**Sweep schedule ID:** `scheduled-task:command:mcp:12a94fe2-159b-4f7f-af1e-447555084590:schedule-task:nobitax-90m-launch-sweep-20261221` (active — 90m advancing sweep for OR-07)
 
 ---
 
@@ -19,6 +19,7 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | OR-04 | 2026-12-13 | "Target is an actual run through without me (you or a subagent can drive) as if a real user." | **live** (autonomous Playwright real-user E2E walkthrough passed **14/14 steps**, 0 page errors, 0 server 5xx, 10 full-page screenshots, live Python worker 3-sheet 55-formula `.xlsx` verified) | — |
 | OR-05 | 2026-12-13 | "To save cost, see if we can use the asus ubuntu box on local network as dev server instead of vercel and supabase first" | **live** (`anka-asus-ci`: PG17 `:55433` + Next.js `:3100` + Python worker `:3101` + vault `mode 700` live & strict healthcheck green, `$0.00` cloud spend, `moonvn` `:55432` untouched) | — |
 | OR-06 | 2026-12-13 | "i think we should take a look at deliverable templates when we have them" | **live** (4 static samples in `docs/samples/` rendered earlier + live worker-generated `risk_audit` & `filing_pack` HTML/XLSX/ICS verified on `http://100.70.91.72:3100`) | Owner feedback on deliverable templates |
+| OR-07 | 2026-12-21 | Public launch on Asus box + Cloudflare Tunnel (`nobitax.atumplatform.com`) with Moon-parity Google OAuth + Email/Password signup/signin/reset/verify, consent, real PayOS payments + reconciler, and Asus prod hardening | **not started** (building Slices L1–L4 on `feat/public-launch-asus-auth-payos`) | Engineering L1–L4 + Astra single-pass review + owner Google OAuth/PayOS/Resend/Cloudflare credentials & legal gates AG-1..AG-6 |
 
 ---
 
@@ -68,7 +69,17 @@ Every owner request is recorded the same turn it is made, in the owner's words, 
 | B5.1 | Deploy full Nobitax app + Postgres + `nobitax-jobs` worker on `anka-asus-ci` (`http://100.70.91.72:3100`) and verify health + zero cloud spend | Coordinator (Neon) | `done` (`ff59638`, live PG17 `:55433` migrations 001–006 + web `:3100` + worker `:3101` + second-redeploy PID stop/restart verified + `healthcheck.sh --strict` green, `$0.00` spend) | — |
 | B5.2 | Autonomous Real-User E2E Walkthrough (Playwright driving the live Asus server as a real HKD + Multi-Income user: signup → `2026-12-v4` consent → 3-step self-only Entity Vault onboarding → starter msgs + law citation + MST lookup → guided upload + 4/4 live checklist → 4-rule snapshot → pre-pay 422 gate → `risk_audit` + `filing_pack` purchase & live Python worker `.xlsx` download + Pre-Export Modal + PKZIP/55-formula inspection → Moon pricing-v2 → 2nd entity isolation → privacy rights & 4 policy pages) | Coordinator + Playwright E2E | `done` (**14/14 steps passed**, 0 page errors, 0 server 5xx, 10 screenshots; caught & fixed 3 real integration bugs: HTTP LAN `Secure` cookie, TS↔Python worker snapshot schema, RFC 5987 Vietnamese filename download 500) | — |
 
+### Phase 6 — Public Launch on Asus + Cloudflare Tunnel (`nobitax.atumplatform.com`, OR-07)
+| ID | Outcome | Owner | State | Waits on |
+| --- | --- | --- | --- | --- |
+| L1 | Self-hosted Public Auth backend (`better-auth` on Asus PG17 `:55433`, migration `009`, Google OAuth PKCE + Email/Password + Reset + Email Verification via Resend + Account Linking + Rate Limits + `accounts` bridge + Atum session coexistence + privacy erasure purge + locked VI/EN auth copy) | Neon (engineering & copy) | `in_progress` | Lane A worktree |
+| L2 | Real PayOS SDK integration (`@payos/node` + `qrcode`, migration `010` + `error_logs`, real VietQR + `checkoutUrl` + bank info, code `231` recovery, webhook `GET` liveness + delivery-first incident logging, `POST /api/commerce/claim`, `/api/cron/purchase-reconcile`, `/admin` incident surfacing) | Neon (engineering) | `in_progress` | Lane B worktree |
+| L3 | Asus Production Hardening + Worker `concurrency=1` + Crons + Cloudflare Tunnel (`worker/server.py` single-slot heavy-job lock, `/api/cron/{privacy-retention,atum-outbox,llm-spend-watchdog}`, `infra/asus/deploy-prod.sh`, systemd/cron installer, nightly backup, `cloudflared` ingress & cache docs, `.env.example`) | Neon (engineering) | `in_progress` | Lane C worktree |
+| L4 | Moon-Parity Public Auth & Live PayOS UI (`/login`, `/reset-password`, `/xac-nhan-email`, upgraded `SignInCard`/`EntryFlow`/`ProfileScreen` Google link & password change, upgraded `PayosSheet` with real QR + bank copy + "Tôi đã chuyển khoản" claim button, using locked Neon copy verbatim) | Opus (UI/UX) | `pending` | L1 + L2 copy & API contracts |
+| L5 | Assembly, full local CI-parity checks, single-pass Codex Astra 6.3 review-and-fix (`SHIP`), Asus deploy & E2E verification | Coordinator + Astra | `pending` | L1–L4 complete |
+
 ### Parked / Activation-Gated (Do Not Activate Publicly Without Owner)
 | ID | Gate | Status |
 | --- | --- | --- |
 | AG-1..AG-6 | Real-user production data, signed statutory manifest promotion, VN legal counsel Art. 40(5), `tax_rescue` `sellable=true`, trademark clearance | `parked` (internal dev & synthetic/real-user-like E2E on Asus LAN proceeds unblocked) |
+| EXT-1..3 | Owner credentials for live cutover: Google Cloud OAuth Client ID/Secret, PayOS live merchant keys + webhook URL, Resend API key + Cloudflare Tunnel DNS (`nobitax.atumplatform.com`) | `parked` (code ships env-configured & fail-closed until populated) |
