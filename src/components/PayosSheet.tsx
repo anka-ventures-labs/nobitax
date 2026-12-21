@@ -8,10 +8,10 @@ import { Icon } from "./Icon";
 import { useShell } from "./ShellContext";
 import {
   ApiError,
+  claimPurchasePayment,
   createCheckout,
   devConfirmPayment,
-  getCatalog,
-  listDeliverables,
+  pollPurchasePayment,
   type CatalogItemView,
   type PaymentConfirmation,
   type ProductSku,
@@ -27,9 +27,12 @@ const POLL_MS = 4000;
 
 /**
  * PayOS VietQR payment sheet (M18). Creates the checkout server-side (prices are resolved by the
- * server; the pre-pay intake gate can still refuse with `422 evidence_incomplete`), then waits for
- * the signed webhook. Only when the server reports `devMockEnabled` does a dev-only confirmation
- * button appear, which runs the same confirmation + deliverable admission path as the webhook.
+ * server; the pre-pay intake gate can still refuse with `422 evidence_incomplete`), renders the
+ * real PayOS QR (PNG data URL) plus manual bank-transfer rows with one-tap copy, an optional
+ * "Mở trang thanh toán PayOS" link, and a "Tôi đã chuyển khoản" claim that asks the server to check
+ * PayOS live (`POST /api/commerce/claim`) — while still polling for the signed webhook. Only when
+ * the server reports `devMockEnabled` does a dev-only confirmation button appear, which runs the
+ * same confirmation + deliverable admission path as the webhook.
  */
 export function PayosSheet({
   item,
@@ -46,13 +49,17 @@ export function PayosSheet({
   const [phase, setPhase] = useState<Phase>("creating");
   const [purchase, setPurchase] = useState<PurchaseRecord | null>(null);
   const [devMock, setDevMock] = useState(false);
+  const [bankName, setBankName] = useState<string | null>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<PaymentConfirmation | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [devBusy, setDevBusy] = useState(false);
   const [holdMessage, setHoldMessage] = useState<string | null>(null);
-  const baselineBalance = useRef<number | null>(null);
-  const attempt = useRef(0);
+  const sku = item?.sku;
+  const completed = useRef(false);
+  const attempt = useRef<symbol | null>(null);
   // Keep the parent's callback out of `start`'s deps so a parent re-render never re-runs checkout.
   const onRefusedRef = useRef(onRefused);
   useEffect(() => {
@@ -61,20 +68,22 @@ export function PayosSheet({
 
   const start = useCallback(
     async (sku: ProductSku) => {
-      const myAttempt = ++attempt.current;
+      const myAttempt = Symbol();
+      attempt.current = myAttempt;
+      completed.current = false;
+      setClaimBusy(false);
       setPhase("creating");
       setPurchase(null);
       setRefusal(null);
       setConfirmation(null);
+      setClaimNote(null);
+      setBankName(null);
       try {
-        const [res, catalog] = await Promise.all([
-          createCheckout({ sku, entityId: activeEntity?.id, idempotencyKey: `${sku}:${newRequestKey()}` }),
-          getCatalog(activeEntity?.id).catch(() => null),
-        ]);
+        const res = await createCheckout({ sku, entityId: activeEntity?.id, idempotencyKey: `${sku}:${newRequestKey()}` });
         if (myAttempt !== attempt.current) return;
-        baselineBalance.current = catalog?.paidBalance.totalPaidRemaining ?? null;
         setPurchase(res.purchase);
-        setDevMock(res.devMockEnabled);
+        setDevMock(res.devMockEnabled === true);
+        setBankName(res.payosBankName ?? null);
         setPhase(res.purchase.status === "paid" ? "paid" : "waiting");
       } catch (err) {
         if (myAttempt !== attempt.current) return;
@@ -88,9 +97,14 @@ export function PayosSheet({
   );
 
   useEffect(() => {
-    if (item) void start(item.sku as ProductSku);
-    else attempt.current++;
-  }, [item, start]);
+    if (!sku) return;
+    // Coalesce effect replay before initiating a real checkout.
+    const timer = setTimeout(() => void start(sku), 0);
+    return () => {
+      clearTimeout(timer);
+      attempt.current = null;
+    };
+  }, [sku, start]);
 
   // 1 s tick for the 15:00 countdown.
   useEffect(() => {
@@ -106,38 +120,39 @@ export function PayosSheet({
 
   const finish = useCallback(
     (runId: string | null, held: boolean, hold: string | null = null) => {
+      if (completed.current) return;
+      completed.current = true;
       if (held) {
         setHoldMessage(hold);
         setPhase("held");
         return;
       }
       setPhase("paid");
-      if (runId) setTimeout(() => router.push(`/ho-so/${encodeURIComponent(runId)}`), 1200);
+      const current = attempt.current;
+      if (runId) setTimeout(() => {
+        if (current === attempt.current) router.push(`/ho-so/${encodeURIComponent(runId)}`);
+      }, 1200);
     },
     [router],
   );
 
-  // Wait for the signed PayOS webhook: anchors surface an entitlement, packs raise the paid balance.
+  // A balance increase may belong to another purchase. Poll this exact order.
   useEffect(() => {
-    if (phase !== "waiting" || !purchase || !item) return;
-    const isAnchor = item.kind === "anchor";
+    if (phase !== "waiting" || !purchase || !sku) return;
+    const current = attempt.current;
     const timer = setInterval(async () => {
       try {
-        if (isAnchor) {
-          const { entitlements } = await listDeliverables();
-          const ent = entitlements.find((e) => e.purchaseId === purchase.id);
-          if (ent) finish(ent.deliverableRunId, ent.status === "held_for_evidence", ent.holdMessage);
-        } else {
-          const cat = await getCatalog(activeEntity?.id);
-          const base = baselineBalance.current;
-          if (base !== null && cat.paidBalance.totalPaidRemaining > base) finish(null, false);
-        }
+        const res = await pollPurchasePayment(purchase.id);
+        if (current !== attempt.current || completed.current) return;
+        if (res.status === "paid") {
+          finish(res.deliverableRunId, res.heldForEvidence, res.entitlement?.holdMessage);
+        } else if (res.status === "expired") setPhase("expired");
       } catch {
         /* transient — keep waiting */
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [phase, purchase, item, activeEntity?.id, finish]);
+  }, [phase, purchase, sku, finish]);
 
   const devConfirm = async () => {
     if (!purchase) return;
@@ -151,6 +166,34 @@ export function PayosSheet({
       toast(api && api.message !== api.code ? api.message : DRAFT_UI.genericError);
     } finally {
       setDevBusy(false);
+    }
+  };
+
+  const claim = async () => {
+    if (!purchase || claimBusy) return;
+    const current = attempt.current;
+    setClaimBusy(true);
+    setClaimNote(null);
+    try {
+      const res = await claimPurchasePayment(purchase.id);
+      if (current !== attempt.current || completed.current) return;
+      if (res.status === "paid") {
+        setConfirmation(res);
+        finish(res.deliverableRunId, res.heldForEvidence, res.entitlement?.holdMessage ?? null);
+      } else if (res.status === "expired") {
+        setPhase("expired");
+      } else {
+        setClaimNote(res.message);
+      }
+    } catch (err) {
+      const api = err instanceof ApiError ? err : null;
+      if (current !== attempt.current || completed.current) return;
+      const msg = api && api.message !== api.code ? api.message : DRAFT_UI.genericError;
+      // `503 payos_unreachable` keeps the sheet waiting (webhook + reconciler still run).
+      if (api?.code === "payos_unreachable") setClaimNote(msg);
+      else toast(msg);
+    } finally {
+      if (current === attempt.current) setClaimBusy(false);
     }
   };
 
@@ -200,7 +243,7 @@ export function PayosSheet({
                   border: "1px solid var(--line)",
                 }}
               >
-                {/* External PayOS/VietQR image — not routed through next/image on purpose. */}
+                {/* PayOS QR is a server-rendered PNG data URL (`qrcode`) — not routed through next/image. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={purchase.payosQrUrl}
@@ -221,58 +264,93 @@ export function PayosSheet({
                 ) : null}
               </div>
 
-              <dl className="mx-auto mt-3 grid gap-2 text-left" style={{ maxWidth: 360 }}>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="nx-cap">{DRAFT_UI.payAmount}</dt>
-                  <dd className="flex items-center gap-1.5">
-                    <b className="tabular-nums" style={{ fontSize: 18 }}>
-                      {formatVnd(purchase.amountVnd)}
-                    </b>
-                    <button
-                      type="button"
-                      className="nx-round"
-                      style={{ width: 36, height: 36 }}
-                      aria-label={DRAFT_UI.payCopyAmount}
-                      onClick={() => void copy(String(purchase.amountVnd))}
-                    >
-                      <Icon name="copy" size="sm" />
-                    </button>
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="nx-cap">{DRAFT_UI.payNote}</dt>
-                  <dd className="flex items-center gap-1.5">
-                    <span className="tabular-nums" style={{ fontFamily: "ui-monospace, monospace", fontSize: 14 }}>
-                      {purchase.payosTransferNote}
-                    </span>
-                    <button
-                      type="button"
-                      className="nx-round"
-                      style={{ width: 36, height: 36 }}
-                      aria-label={DRAFT_UI.payCopyNote}
-                      onClick={() => void copy(purchase.payosTransferNote)}
-                    >
-                      <Icon name="copy" size="sm" />
-                    </button>
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="nx-cap">{DRAFT_UI.payOrder}</dt>
-                  <dd className="tabular-nums nx-cap" style={{ color: "var(--tx)" }}>
-                    {purchase.payosOrderCode}
-                  </dd>
-                </div>
-              </dl>
+              {phase === "waiting" ? (
+                <p className="nx-cap mt-2 tabular-nums">
+                  {DRAFT_UI.payExpiresIn} <b style={{ color: "var(--tx)" }}>{formatCountdown(expiresAt - now)}</b>
+                </p>
+              ) : null}
 
               {phase === "waiting" ? (
-                <div className="mt-3">
-                  <div className="nx-banner info text-left">
+                <div className="mx-auto mt-3 text-left" style={{ maxWidth: 380 }}>
+                  {purchase.payosAccountNumber ? (
+                    <p className="nx-eyebrow mb-1.5 px-1">{DRAFT_UI.payManualTitle}</p>
+                  ) : null}
+                  <dl
+                    className="rounded-2xl px-3.5"
+                    style={{ background: "var(--surf2)", border: "1px solid var(--line)" }}
+                    data-testid="payos-transfer-details"
+                  >
+                    {bankName ? <DetailRow label={DRAFT_UI.payBank} value={bankName} /> : null}
+                    {purchase.payosAccountNumber ? (
+                      <DetailRow
+                        label={DRAFT_UI.payAccountNumber}
+                        value={purchase.payosAccountNumber}
+                        mono
+                        copyLabel={DRAFT_UI.payCopyAccount}
+                        onCopy={() => void copy(purchase.payosAccountNumber ?? "")}
+                      />
+                    ) : null}
+                    {purchase.payosAccountName ? (
+                      <DetailRow label={DRAFT_UI.payAccountName} value={purchase.payosAccountName} wrap />
+                    ) : null}
+                    <DetailRow
+                      label={DRAFT_UI.payAmount}
+                      value={formatVnd(purchase.amountVnd)}
+                      strong
+                      copyLabel={DRAFT_UI.payCopyAmount}
+                      onCopy={() => void copy(String(purchase.amountVnd))}
+                    />
+                    <DetailRow
+                      label={DRAFT_UI.payNote}
+                      value={purchase.payosTransferNote}
+                      mono
+                      copyLabel={DRAFT_UI.payCopyNote}
+                      onCopy={() => void copy(purchase.payosTransferNote)}
+                    />
+                    <DetailRow label={DRAFT_UI.payOrder} value={purchase.payosOrderCode} mono muted />
+                  </dl>
+                </div>
+              ) : null}
+
+              {phase === "waiting" ? (
+                <div className="mx-auto mt-3 text-left" style={{ maxWidth: 380 }}>
+                  <div className="nx-banner info">
                     <span className="nx-spin" aria-hidden />
                     <span>{LOCKED_PAYOS.waiting}</span>
                   </div>
-                  <p className="nx-cap mt-2 tabular-nums">
-                    {DRAFT_UI.payExpiresIn} <b>{formatCountdown(expiresAt - now)}</b>
-                  </p>
+
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn-s block mt-3"
+                    style={{ minHeight: 48 }}
+                    disabled={claimBusy}
+                    onClick={() => void claim()}
+                    data-testid="payos-claim"
+                  >
+                    {claimBusy ? <span className="nx-spin" aria-hidden /> : <Icon name="check-circle" size="sm" />}
+                    {claimBusy ? DRAFT_UI.payClaiming : DRAFT_UI.payClaim}
+                  </button>
+
+                  {claimNote ? (
+                    <div className="nx-banner warn mt-2" role="status" data-testid="payos-claim-note">
+                      <Icon name="clock" />
+                      <span>{claimNote}</span>
+                    </div>
+                  ) : null}
+
+                  {purchase.payosCheckoutUrl ? (
+                    <a
+                      href={purchase.payosCheckoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="nx-btn nx-btn-o block mt-2"
+                      data-testid="payos-checkout-link"
+                    >
+                      <Icon name="globe" size="sm" />
+                      {DRAFT_UI.payOpenCheckout}
+                    </a>
+                  ) : null}
+
                   {devMock ? (
                     <div className="mt-3 rounded-2xl p-3 text-left" style={{ border: "1.5px dashed var(--ctl)" }}>
                       <p className="nx-cap">{DRAFT_UI.payDevNote}</p>
@@ -352,5 +430,61 @@ export function PayosSheet({
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+/** One transfer-detail row: label left, value right (truncating), optional 44px copy button. */
+function DetailRow({
+  label,
+  value,
+  copyLabel,
+  onCopy,
+  mono = false,
+  strong = false,
+  muted = false,
+  wrap = false,
+}: {
+  label: string;
+  value: string;
+  copyLabel?: string;
+  onCopy?: () => void;
+  mono?: boolean;
+  strong?: boolean;
+  muted?: boolean;
+  wrap?: boolean;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between gap-3"
+      style={{ minHeight: 48, borderTop: "1px solid var(--line)", marginTop: -1 }}
+    >
+      <dt className="nx-cap shrink-0">{label}</dt>
+      <dd className="flex min-w-0 items-center justify-end gap-0.5">
+        <span
+          className={`min-w-0 text-right tabular-nums ${wrap ? "break-words py-2" : "truncate"}`}
+          style={{
+            fontFamily: mono ? "ui-monospace, SFMono-Regular, Menlo, monospace" : undefined,
+            fontSize: strong ? 17 : mono ? 14 : 14.5,
+            fontWeight: strong ? 700 : 600,
+            color: muted ? "var(--tx2)" : "var(--tx)",
+            letterSpacing: mono ? "0.01em" : undefined,
+          }}
+        >
+          {value}
+        </span>
+        {onCopy && copyLabel ? (
+          <button
+            type="button"
+            className="nx-round shrink-0"
+            style={{ width: 44, height: 44, marginRight: -10, color: "var(--brand)" }}
+            aria-label={copyLabel}
+            title={copyLabel}
+            onClick={onCopy}
+          >
+            <Icon name="copy" size="sm" />
+          </button>
+        ) : null}
+      </dd>
+    </div>
   );
 }

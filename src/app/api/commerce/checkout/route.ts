@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
-import { createCheckout, type ProductSku } from "@/lib/commerce";
+import {
+  bankNameFromBin,
+  createCheckout,
+  isDevPayosMockEnabled,
+  isPayosLiveConfigured,
+  type ProductSku,
+} from "@/lib/commerce";
 
 const CheckoutRequestSchema = z.object({
   sku: z.enum([
@@ -71,6 +77,9 @@ export async function POST(request: Request) {
     ok: true,
     replayed: result.replayed,
     purchase: result.purchase,
-    devMockEnabled: process.env.NOBITAX_DEV_PAYOS_MOCK === "1",
+    payosMode:
+      isPayosLiveConfigured() && !isDevPayosMockEnabled() ? "live" : "mock",
+    payosBankName: bankNameFromBin(result.purchase.payosBin),
+    devMockEnabled: isDevPayosMockEnabled() && process.env.NOBITAX_DEV_PAYOS_MOCK === "1",
   });
 }

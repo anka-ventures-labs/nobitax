@@ -66,7 +66,17 @@ export interface ConsentSnapshotView {
 
 export interface SessionView {
   authenticated: true;
-  account: { id: string; email: string | null; displayName: string; isAdmin?: boolean };
+  account: {
+    id: string;
+    email: string | null;
+    displayName: string;
+    isAdmin?: boolean;
+    /** Better Auth email verification state (native dev sessions report the stored flag). */
+    emailVerified?: boolean;
+    /** Linked sign-in providers, e.g. `["credential", "google"]`. */
+    providers?: string[];
+    authMethod?: "better_auth" | "session";
+  };
   session: { id: string; surface: string; commerceFree: boolean; expiresAt: string };
   atumLink: { status: string; linkEpoch: number; bindingRevision: number } | null;
   consent: Pick<
@@ -129,6 +139,130 @@ export const devLogin = (input: { email: string; displayName?: string }) =>
     surface: "web",
   });
 export const logout = () => request<{ ok: true }>("POST", "/api/auth/logout", {});
+
+/* ── public auth (Better Auth 1.7.x under `/api/auth/*`) ── */
+export interface AuthProvidersView {
+  googleEnabled: boolean;
+  emailPasswordEnabled: boolean;
+  devAuthEnabled: boolean;
+  appUrl: string;
+}
+
+export const getAuthProviders = () => request<AuthProvidersView>("GET", "/api/auth/providers");
+
+/**
+ * Better Auth replies with `{ code, message }` on failure (not `{ error }`), and `429` for its
+ * rate limiter. Normalise both into `ApiError.code` so `resolveAuthErrorMessage` can map them.
+ */
+async function authRequest<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    throw new ApiError(0, "network_error", error instanceof Error ? error.message : "Network error");
+  }
+  let json: Record<string, unknown> = {};
+  try {
+    json = (await response.json()) as Record<string, unknown>;
+  } catch {
+    json = {};
+  }
+  if (!response.ok) {
+    const raw =
+      typeof json.code === "string"
+        ? json.code
+        : typeof json.error === "string"
+          ? json.error
+          : `http_${response.status}`;
+    const code = response.status === 429 ? "rate_limited" : raw.toLowerCase();
+    const message = typeof json.message === "string" ? json.message : code;
+    throw new ApiError(response.status, code, message, json);
+  }
+  return json as T;
+}
+
+export interface AuthUserView {
+  id: string;
+  email: string;
+  name: string;
+  emailVerified: boolean;
+}
+
+/** `token` is null when the server requires email verification before the first session. */
+export const signUpWithEmail = (input: {
+  email: string;
+  password: string;
+  name: string;
+  callbackURL?: string;
+}) => authRequest<{ token: string | null; user: AuthUserView }>("POST", "/api/auth/sign-up/email", input);
+
+export const signInWithEmail = (input: { email: string; password: string; callbackURL?: string }) =>
+  authRequest<{ token: string | null; redirect?: boolean; url?: string; user: AuthUserView }>(
+    "POST",
+    "/api/auth/sign-in/email",
+    input,
+  );
+
+/** Leave the page for Google; resolves only if the server answered without a redirect URL. */
+function followRedirect(res: { url?: string; redirect?: boolean }): void {
+  if (typeof res.url === "string" && res.url) {
+    window.location.assign(res.url);
+    return;
+  }
+  throw new ApiError(500, "google_failed", "google_failed");
+}
+
+/** Better Auth 1.7: `POST /sign-in/social` → `{ url, redirect: true }` (PKCE + state cookie set). */
+export async function startGoogleSignIn(input: {
+  callbackURL: string;
+  errorCallbackURL?: string;
+  newUserCallbackURL?: string;
+}): Promise<void> {
+  const res = await authRequest<{ url?: string; redirect?: boolean }>("POST", "/api/auth/sign-in/social", {
+    provider: "google",
+    disableRedirect: false,
+    ...input,
+  });
+  followRedirect(res);
+}
+
+/** Always answers 200 (no account enumeration); the email links to `redirectTo?token=…`. */
+export const requestPasswordReset = (input: { email: string; redirectTo: string }) =>
+  authRequest<{ status: boolean; message?: string }>("POST", "/api/auth/request-password-reset", input);
+
+export const resetPasswordWithToken = (input: { newPassword: string; token: string }) =>
+  authRequest<{ status: boolean }>("POST", "/api/auth/reset-password", input);
+
+export const sendVerificationEmail = (input: { email: string; callbackURL?: string }) =>
+  authRequest<{ status: boolean }>("POST", "/api/auth/send-verification-email", input);
+
+/** Without `callbackURL` Better Auth answers JSON (`401 TOKEN_EXPIRED / INVALID_TOKEN` on failure). */
+export const verifyEmailWithToken = (input: { token: string }) =>
+  authRequest<{ status: boolean; user?: AuthUserView | null }>(
+    "GET",
+    `/api/auth/verify-email?token=${encodeURIComponent(input.token)}`,
+  );
+
+export const changePassword = (input: {
+  currentPassword: string;
+  newPassword: string;
+  revokeOtherSessions?: boolean;
+}) => authRequest<{ token: string | null; user: AuthUserView }>("POST", "/api/auth/change-password", input);
+
+/** Better Auth 1.7: `POST /link-social` → `{ url, redirect: true }`; navigates to Google. */
+export async function linkGoogleAccount(input: { callbackURL: string; errorCallbackURL?: string }): Promise<void> {
+  const res = await authRequest<{ url?: string; redirect?: boolean }>("POST", "/api/auth/link-social", {
+    provider: "google",
+    ...input,
+  });
+  followRedirect(res);
+}
 
 /* ── consent ── */
 export const getConsent = (locale: CopyLocale = "vi") =>
@@ -702,6 +836,10 @@ export interface CheckoutResponse {
   purchase: PurchaseRecord;
   /** True only when the server runs with `NOBITAX_DEV_PAYOS_MOCK=1`. */
   devMockEnabled: boolean;
+  /** `live` = real `@payos/node` payment link; `mock` = local dev QR. */
+  payosMode?: "live" | "mock";
+  /** Receiving bank short name resolved from `purchase.payosBin`, when known. */
+  payosBankName?: string | null;
 }
 
 export const createCheckout = (input: { sku: ProductSku; entityId?: string; idempotencyKey?: string }) =>
@@ -720,6 +858,23 @@ export interface PaymentConfirmation {
 
 export const devConfirmPayment = (purchaseId: string) =>
   request<PaymentConfirmation>("POST", "/api/commerce/dev-confirm", { purchaseId });
+
+export type ClaimPaymentResult =
+  | ({ status: "paid" } & PaymentConfirmation)
+  | { ok: true; status: "pending" | "expired"; message: string };
+
+/**
+ * "Tôi đã chuyển khoản": asks the server to check PayOS live for this purchase. Throws
+ * `ApiError` (`503 payos_unreachable` carries a Vietnamese `message`) when PayOS can't be reached.
+ */
+export const claimPurchasePayment = (purchaseId: string) =>
+  request<ClaimPaymentResult>("POST", "/api/commerce/claim", { purchaseId });
+
+/** Poll the owned purchase in our ledger without calling PayOS. */
+export const pollPurchasePayment = (purchaseId: string) =>
+  request<({ status: "paid" } & PaymentConfirmation) | { status: "pending" | "expired" | "refunded" }>(
+    "POST", "/api/commerce/claim", { purchaseId, localOnly: true },
+  );
 
 /* ── deliverables ── */
 export const listDeliverables = (entityId?: string) =>

@@ -1,0 +1,28 @@
+# Example Cloudflare Tunnel ingress snippet for Nobitax on `anka-asus-ci`.
+#
+# Merge the `nobitax.atumplatform.com` rule into your existing `cloudflared`
+# config file (e.g. `/etc/cloudflared/config.yml` or `~/.cloudflared/config.yml`)
+# ABOVE the final catch-all `service: http_status:404` rule.
+#
+# NEVER expose PostgreSQL (:55433) or the Python worker (:3101) through the tunnel.
+# Only Next.js (:3100) is internet-facing.
+
+tunnel: <EXISTING_CLOUDFLARE_TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<EXISTING_CLOUDFLARE_TUNNEL_UUID>.json
+
+ingress:
+  # --- Nobitax Public Web & API (Next.js on 127.0.0.1:3100) ---
+  - hostname: nobitax.atumplatform.com
+    service: http://127.0.0.1:3100
+    originRequest:
+      connectTimeout: 30s
+      noTLSVerify: false
+      keepAliveTimeout: 90s
+      httpHostHeader: nobitax.atumplatform.com
+
+  # --- Keep existing sibling host rules (e.g. taylor, etc.) untouched below ---
+  # - hostname: taylor.atumplatform.com
+  #   service: http://127.0.0.1:<TAYLOR_PORT>
+
+  # Required catch-all rule (must stay last)
+  - service: http_status:404

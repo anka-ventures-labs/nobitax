@@ -23,6 +23,7 @@ Environment overrides (when running on target host):
   PG_PORT            Postgres port (default: 55433)
   PG_DB              Database name (default: nobitax_dev)
   PG_USER            Application role name (default: nobitax)
+  PG_MAX_CONNECTIONS Max PG17 connections (default: 50)
 EOF
 }
 
@@ -74,6 +75,7 @@ PGSOCK="${PGSOCK:-$NOBITAX_HOME/run}"
 PG_PORT="${PG_PORT:-55433}"
 PG_DB="${PG_DB:-nobitax_dev}"
 PG_USER="${PG_USER:-nobitax}"
+PG_MAX_CONNECTIONS="${PG_MAX_CONNECTIONS:-50}"
 PG_LOG="${PG_LOG:-$NOBITAX_HOME/logs/postgres.log}"
 ENV_FILE="${ENV_FILE:-$NOBITAX_HOME/.env.dev}"
 VAULT_DIR="${VAULT_DIR:-$NOBITAX_HOME/vault}"
@@ -248,8 +250,8 @@ port = ${PG_PORT}
 unix_socket_directories = '${PGSOCK}'
 unix_socket_permissions = 0700
 
-# Low-footprint tuning for 3.2 GiB RAM dev host
-max_connections = 30
+# Low-footprint tuning for 3.2 GiB RAM Asus host
+max_connections = ${PG_MAX_CONNECTIONS}
 shared_buffers = 128MB
 work_mem = 4MB
 maintenance_work_mem = 32MB

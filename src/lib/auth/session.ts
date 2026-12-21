@@ -6,9 +6,26 @@ import {
   type SessionRecord,
   type SessionSurface,
 } from "@/lib/db";
+import { ensureNobitaxAccountForAuthUser } from "./account-bridge";
+import { getBetterAuthSession } from "./better-auth";
 
 export const SESSION_COOKIE_NAME = "nobitax_session";
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isDevAuthEnabled(): boolean {
+  if (
+    process.env.NOBITAX_ENV === "production" ||
+    (process.env.NODE_ENV === "production" && process.env.NOBITAX_ENV !== "development") ||
+    process.env.NOBITAX_DEV_AUTH === "0" ||
+    process.env.NOBITAX_DEV_AUTH_ENABLED === "false"
+  ) {
+    return false;
+  }
+  if (process.env.NOBITAX_DEV_AUTH === "1") {
+    return true;
+  }
+  return process.env.NODE_ENV === "test";
+}
 
 export function isSyntheticDevEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
@@ -29,9 +46,14 @@ export function hashSessionToken(rawToken: string): string {
     .digest("hex");
 }
 
+export type AuthMethod = "better_auth" | "session";
+
 export interface AuthenticatedSession {
   session: SessionRecord;
   account: AccountRecord;
+  authMethod?: AuthMethod;
+  emailVerified?: boolean;
+  providers?: string[];
 }
 
 export async function devLoginWithEmail(
@@ -105,9 +127,57 @@ export async function resolveAuthenticatedSession(
   request: Request,
   repo: NobitaxRepository = getRepository(),
 ): Promise<AuthenticatedSession | null> {
+  // Fast path: native nobitax_session cookie or Bearer token (Atum panel/reader & tests)
   const rawToken = extractRawSessionToken(request);
-  if (!rawToken) return null;
-  return resolveSessionByRawToken(rawToken, repo);
+  if (rawToken) {
+    const nativeAuth = await resolveSessionByRawToken(rawToken, repo);
+    if (nativeAuth) {
+      return {
+        ...nativeAuth,
+        authMethod: "session",
+        emailVerified: Boolean(nativeAuth.account.emailVerifiedAt),
+        providers: [...(nativeAuth.account.authProviders ?? [])],
+      };
+    }
+  }
+
+  // Public web auth path: Better Auth session bridged to Nobitax account
+  const ba = await getBetterAuthSession(request, repo);
+  if (!ba) return null;
+
+  const account = await ensureNobitaxAccountForAuthUser(
+    {
+      authUserId: ba.user.id,
+      email: ba.user.email,
+      displayName: ba.user.name,
+      emailVerified: ba.user.emailVerified,
+      providers: ba.providers,
+    },
+    repo,
+  );
+  if (!account) return null;
+
+  const providers =
+    ba.providers.length > 0
+      ? ba.providers
+      : [...(account.authProviders ?? [])];
+
+  return {
+    session: {
+      id: `ba_${ba.session.id}`,
+      tokenHash: "better_auth",
+      accountId: account.id,
+      surface: "web",
+      commerceFree: false,
+      expiresAt: ba.session.expiresAt.toISOString(),
+      revokedAt: null,
+      createdAt: ba.session.createdAt.toISOString(),
+    },
+    account,
+    authMethod: "better_auth",
+    emailVerified: Boolean(ba.user.emailVerified || account.emailVerifiedAt),
+    providers,
+  };
 }
 
 export async function resolveSessionByRawToken(
@@ -135,7 +205,13 @@ export async function logoutSession(
 
 export function buildSessionCookieHeader(rawToken: string): string {
   const maxAge = Math.floor(DEFAULT_SESSION_TTL_MS / 1000);
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().toLowerCase();
+  const appUrl = (
+    process.env.NOBITAX_APP_URL ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
   const isHttpDev =
     process.env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
   const secure =

@@ -48,6 +48,28 @@ function toNullableIso(val: unknown): string | null {
   return toIso(val);
 }
 
+function mapAccountRow(r: Record<string, unknown>): AccountRecord {
+  const rawProviders = r.auth_providers;
+  const authProviders = Array.isArray(rawProviders)
+    ? rawProviders.map((item) => String(item))
+    : [];
+  return {
+    id: String(r.id),
+    email: r.email === null || r.email === undefined ? null : String(r.email),
+    displayName: String(r.display_name),
+    status: r.status as AccountRecord["status"],
+    erasedAt: toNullableIso(r.erased_at),
+    authUserId:
+      r.auth_user_id === null || r.auth_user_id === undefined
+        ? null
+        : String(r.auth_user_id),
+    emailVerifiedAt: toNullableIso(r.email_verified_at),
+    authProviders,
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
 function accountLockKey(accountId: string): bigint {
   const hash = createHash("sha256").update(accountId).digest();
   return hash.readBigInt64BE(0);
@@ -83,6 +105,10 @@ export class PgNobitaxRepository implements NobitaxRepository {
 
   private get executor(): Pool | PoolClient {
     return this.txStorage.getStore()?.client ?? this.pool;
+  }
+
+  getPool(): Pool {
+    return this.pool;
   }
 
   query(text: string, params?: unknown[]): Promise<QueryResult> {
@@ -158,44 +184,43 @@ export class PgNobitaxRepository implements NobitaxRepository {
 
   async findAccountById(id: string): Promise<AccountRecord | null> {
     const res = await this.executor.query(
-      "SELECT id, email, display_name, status, erased_at, created_at, updated_at FROM accounts WHERE id = $1",
+      "SELECT id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at FROM accounts WHERE id = $1",
       [id],
     );
     const r = res.rows[0];
     if (!r) return null;
-    return {
-      id: r.id,
-      email: r.email,
-      displayName: r.display_name,
-      status: r.status,
-      erasedAt: toNullableIso(r.erased_at),
-      createdAt: toIso(r.created_at),
-      updatedAt: toIso(r.updated_at),
-    };
+    return mapAccountRow(r);
   }
 
   async findAccountByEmail(email: string): Promise<AccountRecord | null> {
     const res = await this.executor.query(
-      "SELECT id, email, display_name, status, erased_at, created_at, updated_at FROM accounts WHERE lower(email) = lower($1)",
+      "SELECT id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at FROM accounts WHERE lower(email) = lower($1)",
       [email.trim()],
     );
     const r = res.rows[0];
     if (!r) return null;
-    return {
-      id: r.id,
-      email: r.email,
-      displayName: r.display_name,
-      status: r.status,
-      erasedAt: toNullableIso(r.erased_at),
-      createdAt: toIso(r.created_at),
-      updatedAt: toIso(r.updated_at),
-    };
+    return mapAccountRow(r);
+  }
+
+  async findAccountByAuthUserId(
+    authUserId: string,
+  ): Promise<AccountRecord | null> {
+    const res = await this.executor.query(
+      "SELECT id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at FROM accounts WHERE auth_user_id = $1",
+      [authUserId],
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return mapAccountRow(r);
   }
 
   async createAccount(input: {
     id: string;
     email: string | null;
     displayName: string;
+    authUserId?: string | null;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
   }): Promise<AccountRecord> {
     const tomb = await this.executor.query(
       "SELECT account_id FROM erasure_tombstones WHERE account_id = $1",
@@ -205,21 +230,94 @@ export class PgNobitaxRepository implements NobitaxRepository {
       throw new Error("Account id is tombstoned after erasure");
     }
     const res = await this.executor.query(
-      `INSERT INTO accounts (id, email, display_name)
-       VALUES ($1, $2, $3)
-       RETURNING id, email, display_name, status, erased_at, created_at, updated_at`,
-      [input.id, input.email?.trim().toLowerCase() ?? null, input.displayName],
+      `INSERT INTO accounts (id, email, display_name, auth_user_id, email_verified_at, auth_providers)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       RETURNING id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at`,
+      [
+        input.id,
+        input.email?.trim().toLowerCase() ?? null,
+        input.displayName,
+        input.authUserId ?? null,
+        input.emailVerifiedAt ?? null,
+        JSON.stringify(input.authProviders ?? []),
+      ],
+    );
+    return mapAccountRow(res.rows[0]);
+  }
+
+  async bindAuthUserToAccount(input: {
+    accountId: string;
+    authUserId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null> {
+    const providers = [...new Set(input.authProviders ?? [])].sort();
+    const res = await this.executor.query(
+      `UPDATE accounts
+       SET auth_user_id = $2,
+           email_verified_at = COALESCE(email_verified_at, $3),
+           auth_providers = (
+             SELECT COALESCE(jsonb_agg(DISTINCT elem ORDER BY elem), '[]'::jsonb)
+             FROM (
+               SELECT jsonb_array_elements_text(COALESCE(accounts.auth_providers, '[]'::jsonb)) AS elem
+               UNION
+               SELECT jsonb_array_elements_text($4::jsonb) AS elem
+             ) combined
+           ),
+           updated_at = NOW()
+       WHERE id = $1
+         AND status = 'active'
+         AND (auth_user_id IS NULL OR auth_user_id = $2)
+       RETURNING id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at`,
+      [
+        input.accountId,
+        input.authUserId,
+        input.emailVerifiedAt ?? null,
+        JSON.stringify(providers),
+      ],
     );
     const r = res.rows[0];
-    return {
-      id: r.id,
-      email: r.email,
-      displayName: r.display_name,
-      status: r.status,
-      erasedAt: toNullableIso(r.erased_at),
-      createdAt: toIso(r.created_at),
-      updatedAt: toIso(r.updated_at),
-    };
+    return r ? mapAccountRow(r) : null;
+  }
+
+  async updateAccountAuthMetadata(input: {
+    accountId: string;
+    displayName?: string;
+    emailVerifiedAt?: string | null;
+    authProviders?: string[];
+  }): Promise<AccountRecord | null> {
+    const providers =
+      input.authProviders !== undefined
+        ? [...new Set(input.authProviders)].sort()
+        : null;
+    const res = await this.executor.query(
+      `UPDATE accounts
+       SET display_name = COALESCE(NULLIF($2, ''), display_name),
+           email_verified_at = COALESCE(email_verified_at, $3),
+           auth_providers = CASE
+             WHEN $4::jsonb IS NULL THEN auth_providers
+             ELSE (
+               SELECT COALESCE(jsonb_agg(DISTINCT elem ORDER BY elem), '[]'::jsonb)
+               FROM (
+                 SELECT jsonb_array_elements_text(COALESCE(accounts.auth_providers, '[]'::jsonb)) AS elem
+                 UNION
+                 SELECT jsonb_array_elements_text($4::jsonb) AS elem
+               ) combined
+             )
+           END,
+           updated_at = NOW()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id, email, display_name, status, erased_at, auth_user_id, email_verified_at, auth_providers, created_at, updated_at`,
+      [
+        input.accountId,
+        input.displayName?.trim() ?? null,
+        input.emailVerifiedAt ?? null,
+        providers ? JSON.stringify(providers) : null,
+      ],
+    );
+    const r = res.rows[0];
+    return r ? mapAccountRow(r) : null;
   }
 
   async createSession(session: SessionRecord): Promise<SessionRecord> {
@@ -1839,6 +1937,50 @@ export class PgNobitaxRepository implements NobitaxRepository {
       "DELETE FROM commerce_operation_claims WHERE account_id = $1",
       [accountId],
     );
+
+    // Purge Better Auth tables (ba_session, ba_account, ba_verification, ba_user)
+    // before deleting the Nobitax account row so erased users cannot log back in
+    // or retain auth PII.
+    const accRes = await this.executor.query(
+      "SELECT auth_user_id, email FROM accounts WHERE id = $1",
+      [accountId],
+    );
+    const authUserId: string | null = accRes.rows[0]?.auth_user_id ?? null;
+    const accountEmail: string | null = accRes.rows[0]?.email ?? null;
+
+    if (authUserId) {
+      await this.executor.query("DELETE FROM ba_session WHERE user_id = $1", [
+        authUserId,
+      ]);
+      await this.executor.query("DELETE FROM ba_account WHERE user_id = $1", [
+        authUserId,
+      ]);
+      await this.executor.query(
+        "DELETE FROM ba_verification WHERE value = $1",
+        [authUserId],
+      );
+      await this.executor.query("DELETE FROM ba_user WHERE id = $1", [
+        authUserId,
+      ]);
+    }
+    if (accountEmail) {
+      await this.executor.query(
+        "DELETE FROM ba_verification WHERE lower(identifier) = lower($1) OR value IN (SELECT id FROM ba_user WHERE lower(email) = lower($1))",
+        [accountEmail],
+      );
+      await this.executor.query(
+        "DELETE FROM ba_session WHERE user_id IN (SELECT id FROM ba_user WHERE lower(email) = lower($1))",
+        [accountEmail],
+      );
+      await this.executor.query(
+        "DELETE FROM ba_account WHERE user_id IN (SELECT id FROM ba_user WHERE lower(email) = lower($1))",
+        [accountEmail],
+      );
+      await this.executor.query(
+        "DELETE FROM ba_user WHERE lower(email) = lower($1)",
+        [accountEmail],
+      );
+    }
 
     await this.executor.query("DELETE FROM accounts WHERE id = $1", [accountId]);
     return { purgedStorageKeys };

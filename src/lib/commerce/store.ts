@@ -23,6 +23,14 @@ export interface PurchaseRecord {
   payosOrderCode: string;
   payosQrUrl: string;
   payosTransferNote: string;
+  payosPaymentLinkId?: string | null;
+  payosCheckoutUrl?: string | null;
+  payosQrCode?: string | null;
+  payosAccountNumber?: string | null;
+  payosAccountName?: string | null;
+  payosBin?: string | null;
+  paidAmountVnd?: number | null;
+  grantEvidence?: Record<string, unknown> | null;
   receiptHash: string | null;
   createdAt: string;
   expiresAt: string;
@@ -55,6 +63,7 @@ export interface CommerceOperationClaimRecord {
 
 interface CommerceStoreState {
   orderSeq: number;
+  reconcileSequence: Map<string, number>;
   purchasesById: Map<string, PurchaseRecord>;
   purchaseByOrderCode: Map<string, string>;
   purchaseByAccountIdempotencyKey: Map<string, string>;
@@ -73,6 +82,7 @@ function getCommerceStore(): CommerceStoreState {
   if (!globalThis.__nobitaxCommerceStore) {
     globalThis.__nobitaxCommerceStore = {
       orderSeq: 100_000,
+      reconcileSequence: new Map(),
       purchasesById: new Map(),
       purchaseByOrderCode: new Map(),
       purchaseByAccountIdempotencyKey: new Map(),
@@ -89,6 +99,7 @@ function getCommerceStore(): CommerceStoreState {
 export function resetCommerceStore(): void {
   globalThis.__nobitaxCommerceStore = {
     orderSeq: 100_000,
+    reconcileSequence: new Map(),
     purchasesById: new Map(),
     purchaseByOrderCode: new Map(),
     purchaseByAccountIdempotencyKey: new Map(),
@@ -131,6 +142,20 @@ function mapPurchaseRow(r: any): PurchaseRecord {
     payosOrderCode: String(r.payos_order_code),
     payosQrUrl: r.payos_qr_url ?? "",
     payosTransferNote: r.payos_transfer_note ?? "",
+    payosPaymentLinkId: r.payos_payment_link_id ?? null,
+    payosCheckoutUrl: r.payos_checkout_url ?? null,
+    payosQrCode: r.payos_qr_code ?? null,
+    payosAccountNumber: r.payos_account_number ?? null,
+    payosAccountName: r.payos_account_name ?? null,
+    payosBin: r.payos_bin ?? null,
+    paidAmountVnd:
+      r.paid_amount_vnd !== null && r.paid_amount_vnd !== undefined
+        ? Number(r.paid_amount_vnd)
+        : null,
+    grantEvidence:
+      r.grant_evidence && typeof r.grant_evidence === "object"
+        ? (r.grant_evidence as Record<string, unknown>)
+        : null,
     receiptHash: r.receipt_hash ?? null,
     createdAt,
     expiresAt: r.expires_at ? toIso(r.expires_at) : createdAt,
@@ -209,6 +234,32 @@ export function listAccountPaidSkus(accountId: string): ProductSku[] {
     .map((p) => p.sku);
 }
 
+export function listPurchasesForReconciliation(options: {
+  limit?: number;
+  expiredLookbackMs?: number;
+} = {}): PurchaseRecord[] {
+  const limit = Math.max(1, Math.min(100, options.limit ?? 25));
+  const lookbackMs = options.expiredLookbackMs ?? 24 * 60 * 60 * 1000;
+  const expiredCutoff = Date.now() - lookbackMs;
+  const { purchasesById, reconcileSequence } = getCommerceStore();
+  const batch = [...purchasesById.values()]
+    .filter((p) => {
+      if (p.status === "pending") return true;
+      if (p.status === "expired") {
+        const createdMs = Date.parse(p.createdAt);
+        return Number.isFinite(createdMs) && createdMs >= expiredCutoff;
+      }
+      return false;
+    })
+    .sort((a, b) => (reconcileSequence.get(a.id) ?? 0) - (reconcileSequence.get(b.id) ?? 0)
+      || a.createdAt.localeCompare(b.createdAt))
+    .slice(0, limit);
+  let sequence = 0;
+  for (const last of reconcileSequence.values()) sequence = Math.max(sequence, last);
+  for (const purchase of batch) reconcileSequence.set(purchase.id, ++sequence);
+  return batch;
+}
+
 export function saveEntitlement(entitlement: EntitlementRecord): EntitlementRecord {
   const s = getCommerceStore();
   s.entitlementsById.set(entitlement.id, entitlement);
@@ -278,14 +329,24 @@ export async function savePurchaseAsync(
     `INSERT INTO purchases
       (id, idempotency_key, account_id, entity_id, tax_year, sku, amount_vnd, first_time_discount_applied,
        status, evidence_revision, evidence_snapshot_hash, payos_order_code, payos_qr_url, payos_transfer_note,
-       receipt_hash, created_at, expires_at, paid_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       receipt_hash, created_at, expires_at, paid_at,
+       payos_payment_link_id, payos_checkout_url, payos_qr_code, payos_account_number, payos_account_name,
+       payos_bin, paid_amount_vnd, grant_evidence)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb)
      ON CONFLICT (id) DO UPDATE SET
        status = EXCLUDED.status,
-       receipt_hash = EXCLUDED.receipt_hash,
-       paid_at = EXCLUDED.paid_at,
+       receipt_hash = COALESCE(EXCLUDED.receipt_hash, purchases.receipt_hash),
+       paid_at = COALESCE(EXCLUDED.paid_at, purchases.paid_at),
        evidence_revision = EXCLUDED.evidence_revision,
-       evidence_snapshot_hash = EXCLUDED.evidence_snapshot_hash
+       evidence_snapshot_hash = EXCLUDED.evidence_snapshot_hash,
+       payos_payment_link_id = COALESCE(EXCLUDED.payos_payment_link_id, purchases.payos_payment_link_id),
+       payos_checkout_url = COALESCE(EXCLUDED.payos_checkout_url, purchases.payos_checkout_url),
+       payos_qr_code = COALESCE(EXCLUDED.payos_qr_code, purchases.payos_qr_code),
+       payos_account_number = COALESCE(EXCLUDED.payos_account_number, purchases.payos_account_number),
+       payos_account_name = COALESCE(EXCLUDED.payos_account_name, purchases.payos_account_name),
+       payos_bin = COALESCE(EXCLUDED.payos_bin, purchases.payos_bin),
+       paid_amount_vnd = COALESCE(EXCLUDED.paid_amount_vnd, purchases.paid_amount_vnd),
+       grant_evidence = COALESCE(EXCLUDED.grant_evidence, purchases.grant_evidence)
      RETURNING *`,
     [
       purchase.id,
@@ -306,6 +367,14 @@ export async function savePurchaseAsync(
       purchase.createdAt,
       purchase.expiresAt,
       purchase.paidAt,
+      purchase.payosPaymentLinkId ?? null,
+      purchase.payosCheckoutUrl ?? null,
+      purchase.payosQrCode ?? null,
+      purchase.payosAccountNumber ?? null,
+      purchase.payosAccountName ?? null,
+      purchase.payosBin ?? null,
+      purchase.paidAmountVnd ?? null,
+      purchase.grantEvidence ? JSON.stringify(purchase.grantEvidence) : null,
     ],
   );
   return res.rows[0] ? mapPurchaseRow(res.rows[0]) : purchase;
@@ -374,6 +443,48 @@ export async function listAccountPaidSkusAsync(
     [accountId],
   );
   return res.rows.map((r) => r.sku as ProductSku);
+}
+
+// A webhook may settle while a claim or cron is awaiting PayOS.
+export async function expirePendingPurchaseAsync(id: string): Promise<PurchaseRecord | null> {
+  const pg = resolvePgExecutor();
+  if (!pg) {
+    const current = findPurchaseById(id);
+    return current?.status === "pending" ? savePurchase({ ...current, status: "expired" }) : current;
+  }
+  const res = await pg.query(
+    "UPDATE purchases SET status = 'expired' WHERE id = $1 AND status = 'pending' RETURNING *",
+    [id],
+  );
+  return res.rows[0] ? mapPurchaseRow(res.rows[0]) : findPurchaseByIdAsync(id);
+}
+
+export async function listPurchasesForReconciliationAsync(
+  options: {
+    limit?: number;
+    expiredLookbackMs?: number;
+  } = {},
+  repo?: NobitaxRepository,
+): Promise<PurchaseRecord[]> {
+  const limit = Math.max(1, Math.min(100, options.limit ?? 25));
+  const lookbackMs = options.expiredLookbackMs ?? 24 * 60 * 60 * 1000;
+  const pg = resolvePgExecutor(repo);
+  if (!pg) return listPurchasesForReconciliation({ limit, expiredLookbackMs: lookbackMs });
+
+  const cutoffIso = new Date(Date.now() - lookbackMs).toISOString();
+  const res = await pg.query(
+    `WITH batch AS (
+       SELECT id FROM purchases
+       WHERE status = 'pending'
+          OR (status = 'expired' AND created_at >= $1)
+       ORDER BY last_reconciled_at ASC NULLS FIRST, created_at ASC, id
+       LIMIT $2 FOR UPDATE SKIP LOCKED
+     )
+     UPDATE purchases p SET last_reconciled_at = NOW()
+     FROM batch WHERE p.id = batch.id RETURNING p.*`,
+    [cutoffIso, limit],
+  );
+  return res.rows.map(mapPurchaseRow);
 }
 
 export async function saveEntitlementAsync(

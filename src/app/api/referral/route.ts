@@ -13,6 +13,7 @@ export async function GET(request: Request) {
   }
 
   const origin =
+    process.env.NOBITAX_APP_URL?.trim().replace(/\/+$/, "") ||
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
     new URL(request.url).origin;
   const summary = await getAccountReferralSummary(auth.account.id, origin);

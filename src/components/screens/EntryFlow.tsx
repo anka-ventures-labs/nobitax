@@ -9,20 +9,16 @@ import { Icon } from "../Icon";
 import { SignInCard } from "../SignInCard";
 import { useShell } from "../ShellContext";
 import { DRAFT_UI } from "../copy/ui-copy";
+import { PENDING_REF_KEY, atumClaimHref, cleanRef, readNext, rememberPendingRef } from "../auth/auth-helpers";
 import { LandingPageView } from "./LandingPageView";
-
-const REF_RE = /^[A-Z0-9_-]{1,32}$/;
-
-/** Normalise `?ref=` to the referral-code alphabet; anything else is dropped. */
-function cleanRef(raw: string | null): string | null {
-  const v = raw?.trim().toUpperCase() ?? "";
-  return REF_RE.test(v) ? v : null;
-}
 
 /**
  * `/` entry:
- * - anonymous → public landing page; `?auth=1`, `?signin=1`, `?claim=` or any landing CTA opens the
- *   sign-in view (`?ref=` and the Atum claim are carried through).
+ * - anonymous → public landing page; `?auth=1`, `?signin=1`, `?claim=`, `?mode=signup`, `?view=forgot`,
+ *   `?error=` or any landing CTA opens the sign-in view (`?ref=`, `?next=` and the Atum claim are
+ *   carried through; `?error=` from the Google round trip is shown via the locked auth copy).
+ * - signed in with `?claim=` → `/atum/lien-ket?claim=…`; with `?next=` → that sanitised path once
+ *   consent + onboarding are done (otherwise `/chat`).
  * - signed in → hard consent gate → 3-step self-only onboarding → `/chat`, derived from live server
  *   state, never from local flags. `?landing=1` shows the landing page to anyone (owner preview).
  *
@@ -35,21 +31,26 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
   const { status, session, entities, activeEntity, refresh, switchEntity } = useShell();
 
   const claim = params.get("claim") ?? params.get("claimToken");
-  const atumHref = claim ? `/atum/lien-ket?claim=${encodeURIComponent(claim)}` : null;
+  const atumHref = atumClaimHref(claim);
   const ref = cleanRef(params.get("ref"));
+  const next = readNext(params.get("next"));
+  const signUpMode = params.get("mode") === "signup";
+  const forgotView = params.get("view") === "forgot";
+  const authError = params.get("error");
   const forceLanding = params.get("landing") === "1";
-  const wantsSignIn = params.get("auth") === "1" || params.get("signin") === "1" || Boolean(claim);
+  const wantsSignIn =
+    params.get("auth") === "1" ||
+    params.get("signin") === "1" ||
+    Boolean(claim) ||
+    signUpMode ||
+    forgotView ||
+    Boolean(authError);
   const refQuery = ref ? `ref=${encodeURIComponent(ref)}` : "";
   const signInHref = `/?auth=1${refQuery ? `&${refQuery}` : ""}`;
   const landingHref = refQuery ? `/?${refQuery}` : "/";
 
   useEffect(() => {
-    if (!ref) return;
-    try {
-      window.sessionStorage.setItem("nobitax.pending-ref", ref);
-    } catch {
-      /* ignore storage errors */
-    }
+    rememberPendingRef(ref);
   }, [ref]);
 
   const consentOk = Boolean(session?.consent.baselineGranted);
@@ -80,13 +81,13 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
     if (stage !== "ready" || typeof window === "undefined") return;
     let pendingRef: string | null = null;
     try {
-      pendingRef = window.sessionStorage.getItem("nobitax.pending-ref");
+      pendingRef = window.sessionStorage.getItem(PENDING_REF_KEY);
     } catch {
       pendingRef = null;
     }
     if (!pendingRef) return;
     try {
-      window.sessionStorage.removeItem("nobitax.pending-ref");
+      window.sessionStorage.removeItem(PENDING_REF_KEY);
     } catch {
       /* ignore */
     }
@@ -116,18 +117,26 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
     };
   }, [view]);
 
+  // A signed-in visitor carrying an Atum claim finishes the link flow before anything else.
+  const signedIn = status === "ready" && Boolean(session);
   useEffect(() => {
-    if (stage !== "ready" || forceLanding) return;
+    if (forceLanding || !signedIn || !atumHref) return;
+    router.replace(atumHref);
+  }, [forceLanding, signedIn, atumHref, router]);
+
+  const target = next ?? "/chat";
+  useEffect(() => {
+    if (stage !== "ready" || forceLanding || atumHref) return;
     if (activeEntity) {
-      router.replace("/chat");
+      router.replace(target);
       return;
     }
-    // Entities exist but none is active — activate the first one, then enter chat.
+    // Entities exist but none is active — activate the first one, then continue.
     const first = entities[0];
     if (first) {
-      void switchEntity(first.id).then(() => router.replace("/chat"));
+      void switchEntity(first.id).then(() => router.replace(target));
     }
-  }, [stage, forceLanding, activeEntity, entities, switchEntity, router]);
+  }, [stage, forceLanding, atumHref, activeEntity, entities, switchEntity, router, target]);
 
   /** Same-tab plain clicks switch view in place; modified clicks fall through to the real href. */
   const go = useCallback((event: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -166,7 +175,17 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
 
       {view === "signin" ? (
         <div className="pt-6">
-          <SignInCard atumHref={atumHref} onSignedIn={refresh} />
+          <SignInCard
+            key={signUpMode ? "signup" : forgotView ? "forgot" : "signin"}
+            atumHref={atumHref}
+            claim={claim}
+            next={next}
+            refCode={ref}
+            initialMode={signUpMode ? "signUp" : "signIn"}
+            initialView={forgotView ? "forgot" : null}
+            initialError={authError}
+            onSignedIn={refresh}
+          />
           <p className="mt-2 text-center">
             <a href={landingHref} onClick={backToLanding} className="nx-btn nx-btn-q">
               <Icon name="chev-left" size="sm" />
@@ -183,7 +202,7 @@ export function EntryFlow({ hasSessionCookie = true }: { hasSessionCookie?: bool
           mode="first"
           onCreated={async () => {
             await refresh();
-            router.push("/chat");
+            router.push(atumHref ?? target);
           }}
         />
       ) : null}
