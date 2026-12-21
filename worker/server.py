@@ -10,14 +10,16 @@ Endpoints:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
 import os
 import platform
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -332,9 +334,104 @@ def dispatch_worker_job(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"Unknown job kind: {kind!r}")
 
 
-def create_app(*, hmac_secret: str | None = None) -> Starlette:
+T = TypeVar("T")
+
+WORKER_BUSY_DETAIL = "Worker is busy processing another heavy job; retry shortly."
+
+
+class WorkerBusyError(Exception):
+    """Raised when a heavy job cannot acquire a worker slot before timeout."""
+
+
+def _parse_positive_int(raw: str | None, default: int) -> int:
+    try:
+        parsed = int(str(raw).strip()) if raw is not None else default
+        return parsed if parsed >= 1 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_positive_float(raw: str | None, default: float) -> float:
+    try:
+        parsed = float(str(raw).strip()) if raw is not None else default
+        return parsed if parsed > 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+class HeavyJobGate:
+    """Async semaphore + threadpool executor that serializes heavy CPU/Chromium/OCR jobs.
+
+    Keeps the asyncio event loop responsive so `GET /health` never blocks while a
+    heavy job runs in the threadpool, and protects low-RAM (3.2 GiB) hosts from
+    concurrent Chromium/Tesseract memory spikes.
+    """
+
+    def __init__(
+        self,
+        *,
+        concurrency_limit: int = 1,
+        queue_timeout_seconds: float = 45.0,
+    ) -> None:
+        self.concurrency_limit = max(1, int(concurrency_limit))
+        self.queue_timeout_seconds = max(0.001, float(queue_timeout_seconds))
+        self._semaphore = asyncio.Semaphore(self.concurrency_limit)
+        self.active_heavy_jobs = 0
+
+    async def run(self, fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        acquired = False
+        try:
+            await asyncio.wait_for(
+                self._semaphore.acquire(),
+                timeout=self.queue_timeout_seconds,
+            )
+            acquired = True
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise WorkerBusyError(WORKER_BUSY_DETAIL) from exc
+
+        self.active_heavy_jobs += 1
+        try:
+            return await run_in_threadpool(fn, *args, **kwargs)
+        finally:
+            self.active_heavy_jobs -= 1
+            if acquired:
+                self._semaphore.release()
+
+
+def _worker_busy_response() -> JSONResponse:
+    return JSONResponse(
+        {
+            "status": "error",
+            "code": "worker_busy",
+            "detail": WORKER_BUSY_DETAIL,
+        },
+        status_code=503,
+        headers={"Retry-After": "5"},
+    )
+
+
+def create_app(
+    *,
+    hmac_secret: str | None = None,
+    max_concurrency: int | None = None,
+    queue_timeout_seconds: float | None = None,
+) -> Starlette:
     """Create the Starlette ASGI app for `nobitax-jobs`."""
     queue_manager = JobDrainManager(dispatch_worker_job)
+    resolved_concurrency = (
+        max(1, int(max_concurrency))
+        if max_concurrency is not None
+        else _parse_positive_int(os.environ.get("WORKER_MAX_CONCURRENCY"), 1)
+    )
+    resolved_timeout = (
+        max(0.001, float(queue_timeout_seconds))
+        if queue_timeout_seconds is not None
+        else _parse_positive_float(os.environ.get("WORKER_QUEUE_TIMEOUT_SECONDS"), 45.0)
+    )
+    heavy_gate = HeavyJobGate(
+        concurrency_limit=resolved_concurrency,
+        queue_timeout_seconds=resolved_timeout,
+    )
 
     def _auth_check(request: Request, body: bytes) -> JSONResponse | None:
         auth = verify_hmac_request(
@@ -356,6 +453,8 @@ def create_app(*, hmac_secret: str | None = None) -> Starlette:
                 "status": "ok",
                 "worker": WORKER_NAME,
                 "python": platform.python_version(),
+                "concurrency_limit": heavy_gate.concurrency_limit,
+                "active_heavy_jobs": heavy_gate.active_heavy_jobs,
                 "capabilities": get_worker_capabilities(),
             }
         )
@@ -381,8 +480,10 @@ def create_app(*, hmac_secret: str | None = None) -> Starlette:
                 status_code=400,
             )
         try:
-            result = execute_render_job(payload)
+            result = await heavy_gate.run(execute_render_job, payload)
             return JSONResponse(result, status_code=200)
+        except WorkerBusyError:
+            return _worker_busy_response()
         except ValueError as exc:
             msg = str(exc)
             code = "unsupported_method" if "unsupported_method" in msg else "invalid_snapshot"
@@ -400,8 +501,11 @@ def create_app(*, hmac_secret: str | None = None) -> Starlette:
                 {"status": "error", "code": "invalid_json", "detail": "Request body must be valid JSON."},
                 status_code=400,
             )
-        result = execute_ocr_redact_job(payload)
-        return JSONResponse(result, status_code=200)
+        try:
+            result = await heavy_gate.run(execute_ocr_redact_job, payload)
+            return JSONResponse(result, status_code=200)
+        except WorkerBusyError:
+            return _worker_busy_response()
 
     async def internal_watchlist_check(request: Request) -> JSONResponse:
         body = await request.body()
@@ -415,8 +519,11 @@ def create_app(*, hmac_secret: str | None = None) -> Starlette:
                 {"status": "error", "code": "invalid_json", "detail": "Request body must be valid JSON."},
                 status_code=400,
             )
-        result = execute_watchlist_job(payload)
-        return JSONResponse(result, status_code=200)
+        try:
+            result = await heavy_gate.run(execute_watchlist_job, payload)
+            return JSONResponse(result, status_code=200)
+        except WorkerBusyError:
+            return _worker_busy_response()
 
     app = Starlette(
         debug=False,
@@ -429,6 +536,7 @@ def create_app(*, hmac_secret: str | None = None) -> Starlette:
         ],
     )
     app.state.queue_manager = queue_manager
+    app.state.heavy_gate = heavy_gate
     return app
 
 
