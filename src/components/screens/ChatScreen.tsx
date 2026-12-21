@@ -573,7 +573,7 @@ export function ChatScreen() {
                         <div className="mt-3">
                           <ExpertVisualWalkthrough
                             spec={it.visualWalkthrough}
-                            onCopy={() => toast("Đã sao chép giá trị vào bộ nhớ tạm")}
+                            onCopy={() => toast("Đã sao chép")}
                           />
                         </div>
                       ) : null}

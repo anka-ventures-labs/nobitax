@@ -171,7 +171,7 @@ export function ProfileScreen() {
           >
             <div className="min-w-0 flex-1">
               <b style={{ fontSize: 14 }}>Mời bạn bè</b>
-              <p className="nx-cap mt-0.5">Nhận 3 tin nhắn thưởng cho mỗi bạn bè đăng ký</p>
+              <p className="nx-cap mt-0.5">Nhận 3 tin nhắn thưởng cho mỗi người bạn đăng ký</p>
             </div>
             <button
               type="button"

@@ -498,7 +498,7 @@ export async function processAtumBotQueue(
             issuedAt: nowMs,
             expiresAt: expiresAtMs,
           });
-          const welcomeText = `Chào ${buildDisplayName(row.firstName)}! Mình là Nobi từ Nobitax. Bấm nút bên dưới để đăng nhập hoặc tạo tài khoản rồi bắt đầu trò chuyện nhé. Liên kết có hiệu lực 10 phút.`;
+          const welcomeText = `Chào ${buildDisplayName(row.firstName)}! Mình là Nobi từ Nobitax 👓 Bấm nút bên dưới để đăng nhập hoặc tạo tài khoản rồi hỏi thuế ngay nhé (liên kết có hiệu lực trong 10 phút).`;
           frozenWelcome = await freezeAtumBotQueueReply(
             {
               botId: row.botId,
@@ -557,8 +557,8 @@ export async function processAtumBotQueue(
             if (photoError instanceof PhotoValidationError) {
               const refusalText =
                 photoError.reason === "too_large"
-                  ? "Ảnh bạn gửi vượt quá giới hạn 4 MB. Bạn nén nhỏ hơn 4 MB (JPG, PNG hoặc WebP) rồi gửi lại giúp Nobi nhé."
-                  : "Nobitax chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WebP (tối đa 4 MB). Bạn kiểm tra lại định dạng ảnh rồi gửi lại nhé.";
+                  ? "Ảnh bạn gửi nặng hơn 4 MB. Bạn nén nhỏ dưới 4 MB (JPG, PNG hoặc WebP) rồi gửi lại cho Nobi nhé."
+                  : "Nobi chỉ đọc được ảnh JPG, PNG hoặc WebP (tối đa 4 MB). Bạn kiểm tra lại định dạng ảnh rồi gửi lại nhé.";
               frozenReply = await freezeAtumBotQueueReply(
                 {
                   botId: row.botId,

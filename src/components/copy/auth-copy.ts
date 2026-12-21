@@ -183,13 +183,13 @@ export const AUTH_COPY_VI: AuthCopyPack = {
       displayNamePlaceholder: "Ví dụ: Minh Anh",
     },
     validation: {
-      emailRequired: "Bạn vui lòng nhập địa chỉ email.",
-      emailInvalid: "Địa chỉ email chưa đúng định dạng.",
-      passwordRequired: "Bạn vui lòng nhập mật khẩu.",
+      emailRequired: "Nhập địa chỉ email của bạn.",
+      emailInvalid: "Email chưa đúng định dạng.",
+      passwordRequired: "Nhập mật khẩu của bạn.",
       passwordTooShort: "Mật khẩu cần ít nhất 8 ký tự.",
       passwordTooLong: "Mật khẩu tối đa 128 ký tự.",
       confirmPasswordMismatch: "Mật khẩu nhập lại chưa khớp.",
-      displayNameRequired: "Bạn vui lòng nhập tên hiển thị.",
+      displayNameRequired: "Nhập tên hiển thị của bạn.",
       displayNameTooLong: "Tên hiển thị tối đa 120 ký tự.",
     },
     actions: {
@@ -215,18 +215,18 @@ export const AUTH_COPY_VI: AuthCopyPack = {
   forgotPassword: {
     title: "Quên mật khẩu",
     subtitle:
-      "Nhập email bạn đã đăng ký Nobitax. Chúng tôi sẽ gửi đường dẫn đặt lại mật khẩu nếu tài khoản tồn tại.",
+      "Nhập email bạn đã dùng đăng ký Nobitax. Nếu email này đã có tài khoản, Nobitax sẽ gửi liên kết đặt lại mật khẩu vào hộp thư của bạn.",
     emailLabel: "Email tài khoản",
     emailPlaceholder: "ban@email.com",
-    submitCta: "Gửi đường dẫn đặt lại mật khẩu",
+    submitCta: "Gửi liên kết đặt lại mật khẩu",
     submitting: "Đang gửi email...",
-    successTitle: "Đã tiếp nhận yêu cầu",
+    successTitle: "Kiểm tra hộp thư của bạn",
     successBody:
-      "Nếu email này đã đăng ký trên Nobitax, đường dẫn đặt lại mật khẩu đã được gửi tới hộp thư của bạn (nhớ kiểm tra cả mục Quảng cáo / Spam).",
+      "Nếu email này đã đăng ký trên Nobitax, liên kết đặt lại mật khẩu đã được gửi tới hộp thư của bạn (nhớ kiểm tra cả mục Quảng cáo hoặc Spam nhé).",
     backToLogin: "Quay lại đăng nhập",
   },
   resetPassword: {
-    title: "Đặt lại mật khẩu mới",
+    title: "Đặt mật khẩu mới",
     subtitle:
       "Chọn mật khẩu mới tối thiểu 8 ký tự để tiếp tục truy cập tài khoản Nobitax của bạn.",
     newPasswordLabel: "Mật khẩu mới",
@@ -236,25 +236,25 @@ export const AUTH_COPY_VI: AuthCopyPack = {
     passwordHint: "Tối thiểu 8 ký tự, nên kết hợp chữ và số.",
     submitCta: "Cập nhật mật khẩu",
     submitting: "Đang cập nhật mật khẩu...",
-    successTitle: "Đã đặt lại mật khẩu thành công",
+    successTitle: "Đổi mật khẩu thành công",
     successBody:
-      "Mật khẩu mới của bạn đã có hiệu lực. Bạn có thể đăng nhập lại ngay bây giờ.",
+      "Mật khẩu mới đã có hiệu lực. Bạn có thể đăng nhập lại ngay bây giờ.",
     goToLoginCta: "Đăng nhập ngay",
-    expiredTitle: "Đường dẫn đặt lại mật khẩu đã hết hạn",
+    expiredTitle: "Liên kết đặt lại mật khẩu đã hết hạn",
     expiredBody:
-      "Đường dẫn này không hợp lệ hoặc đã được sử dụng. Bạn vui lòng yêu cầu gửi lại một đường dẫn mới.",
-    requestNewLinkCta: "Gửi lại đường dẫn đặt lại mật khẩu",
+      "Liên kết này không hợp lệ hoặc đã được sử dụng. Bạn yêu cầu gửi lại một liên kết mới nhé.",
+    requestNewLinkCta: "Gửi lại liên kết đặt lại mật khẩu",
   },
   verifyEmail: {
     verifyingTitle: "Đang xác nhận email của bạn...",
-    verifyingBody: "Vui lòng đợi trong giây lát.",
+    verifyingBody: "Đợi một chút nhé.",
     successTitle: "Email đã được xác nhận",
     successBody:
-      "Tài khoản Nobitax của bạn đã được xác minh đầy đủ. Bạn có thể tiếp tục làm việc cùng Nobi ngay.",
+      "Email tài khoản Nobitax của bạn đã được xác nhận. Bạn có thể tiếp tục trò chuyện cùng Nobi ngay.",
     continueCta: "Tiếp tục với Nobi",
-    expiredTitle: "Đường dẫn xác nhận không còn hiệu lực",
+    expiredTitle: "Liên kết xác nhận không còn hiệu lực",
     expiredBody:
-      "Đường dẫn xác nhận email đã hết hạn hoặc không hợp lệ. Bạn có thể yêu cầu gửi lại email xác nhận mới.",
+      "Liên kết xác nhận email đã hết hạn hoặc không hợp lệ. Bạn có thể bấm gửi lại email xác nhận mới.",
     resendCta: "Gửi lại email xác nhận",
     resending: "Đang gửi lại...",
     resentNotice: "Đã gửi lại email xác nhận. Bạn kiểm tra hộp thư nhé.",
@@ -271,7 +271,7 @@ export const AUTH_COPY_VI: AuthCopyPack = {
   profileSecurity: {
     sectionTitle: "Đăng nhập & Bảo mật",
     sectionSubtitle:
-      "Quản lý email xác minh, tài khoản Google liên kết và mật khẩu đăng nhập Nobitax.",
+      "Quản lý xác nhận email, liên kết Google và mật khẩu của tài khoản.",
     emailRowLabel: "Địa chỉ email",
     verifiedBadge: "Đã xác nhận",
     unverifiedBadge: "Chưa xác nhận",
@@ -279,7 +279,7 @@ export const AUTH_COPY_VI: AuthCopyPack = {
     verificationSent: "Đã gửi email xác nhận tới hộp thư của bạn.",
     googleRowLabel: "Tài khoản Google",
     googleLinkedBadge: "Đã liên kết Google",
-    googleNotLinkedHint: "Liên kết để đăng nhập một chạm an toàn bằng Google.",
+    googleNotLinkedHint: "Liên kết để đăng nhập nhanh hơn bằng tài khoản Google.",
     googleLinkCta: "Liên kết tài khoản Google",
     googleLinking: "Đang chuyển sang Google...",
     passwordRowLabel: "Mật khẩu",
@@ -298,27 +298,27 @@ export const AUTH_COPY_VI: AuthCopyPack = {
     invalid_credentials:
       "Email hoặc mật khẩu chưa đúng. Bạn kiểm tra lại hoặc dùng Quên mật khẩu nhé.",
     email_already_exists:
-      "Email này đã có tài khoản Nobitax. Bạn hãy chuyển sang tab Đăng nhập hoặc tiếp tục với Google nhé.",
+      "Email này đã có tài khoản Nobitax. Bạn chọn Đăng nhập hoặc tiếp tục với Google nhé.",
     password_too_short: "Mật khẩu cần ít nhất 8 ký tự.",
     password_too_long: "Mật khẩu vượt quá giới hạn 128 ký tự.",
     rate_limited:
-      "Bạn thao tác hơi nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại nhé.",
+      "Bạn thử hơi nhiều lần trong thời gian ngắn. Đợi khoảng 1 phút rồi thử lại nhé.",
     google_cancelled:
-      "Bạn đã hủy đăng nhập Google. Bạn có thể bấm thử lại bất cứ lúc nào.",
+      "Bạn đã hủy đăng nhập Google. Bạn có thể thử lại bất cứ lúc nào.",
     google_failed:
-      "Không thể hoàn tất đăng nhập bằng Google lúc này. Bạn thử lại hoặc dùng email nhé.",
+      "Chưa hoàn tất được đăng nhập bằng Google lúc này. Bạn thử lại hoặc dùng email nhé.",
     expired_token:
-      "Đường dẫn đã hết hạn hoặc đã được sử dụng. Bạn vui lòng yêu cầu gửi lại đường dẫn mới.",
+      "Liên kết đã hết hạn hoặc đã được dùng. Bạn yêu cầu gửi lại liên kết mới nhé.",
     invalid_token:
-      "Đường dẫn xác thực không hợp lệ. Bạn vui lòng yêu cầu gửi lại email mới.",
+      "Liên kết xác thực không hợp lệ. Bạn yêu cầu gửi lại email mới nhé.",
     email_not_verified:
       "Email của bạn chưa được xác nhận. Bạn kiểm tra hộp thư hoặc bấm gửi lại email xác nhận nhé.",
     account_erased:
       "Tài khoản này đã được xóa theo yêu cầu quyền riêng tư và không thể đăng nhập lại.",
     network_error:
-      "Không kết nối được tới máy chủ Nobitax. Bạn kiểm tra mạng và thử lại nhé.",
+      "Chưa kết nối được tới máy chủ Nobitax. Bạn kiểm tra mạng rồi thử lại nhé.",
     unknown:
-      "Có lỗi xảy ra khi xác thực. Bạn vui lòng thử lại sau ít phút.",
+      "Chưa xác thực được lúc này. Bạn thử lại sau ít phút nhé.",
   },
 };
 
@@ -326,7 +326,7 @@ export const AUTH_COPY_EN: AuthCopyPack = {
   login: {
     title: "Sign in to Nobitax",
     subtitle:
-      "Keep your tax entity profiles, documents, and Nobi chat history safely separated in your private workspace.",
+      "Keep your tax profiles, documents, and Nobi chats organized in your private workspace.",
     signUpTitle: "Create your Nobitax account",
     signUpSubtitle:
       "Start checking 2026 Vietnam tax rules and compliance risks in minutes.",
@@ -375,7 +375,7 @@ export const AUTH_COPY_EN: AuthCopyPack = {
     },
     devFallback: {
       toggleLabel: "Quick sign-in (local dev only)",
-      helper: "Enabled only in local development for synthetic test emails.",
+      helper: "Only available in local development for test accounts.",
       submitCta: "Dev sign in",
     },
   },
@@ -462,28 +462,28 @@ export const AUTH_COPY_EN: AuthCopyPack = {
   },
   errors: {
     invalid_credentials:
-      "Incorrect email or password. Please check and try again, or use Forgot password.",
+      "Incorrect email or password. Double-check your details or reset your password.",
     email_already_exists:
       "An account with this email already exists. Switch to Sign in or continue with Google.",
     password_too_short: "Password must be at least 8 characters.",
     password_too_long: "Password cannot exceed 128 characters.",
     rate_limited:
-      "Too many attempts in a short time. Please wait about a minute and try again.",
+      "Too many attempts in a short time. Wait about a minute and try again.",
     google_cancelled:
-      "Google sign-in was cancelled. You can try again whenever you are ready.",
+      "Google sign-in was cancelled. Try again whenever you're ready.",
     google_failed:
-      "Unable to complete Google sign-in right now. Please try again or sign in with email.",
+      "Couldn't finish signing in with Google right now. Try again or sign in with email.",
     expired_token:
-      "This link has expired or has already been used. Please request a new one.",
+      "This link has expired or has already been used. Request a new one to continue.",
     invalid_token:
-      "This verification link is invalid. Please request a fresh email.",
+      "This verification link is invalid. Request a fresh email to continue.",
     email_not_verified:
-      "Your email is not verified yet. Please check your inbox or resend the verification email.",
+      "Your email isn't verified yet. Check your inbox or resend the verification email.",
     account_erased:
-      "This account was permanently erased under a privacy request and cannot sign in again.",
+      "This account was permanently erased under a privacy request and can no longer be signed into.",
     network_error:
-      "Could not reach Nobitax servers. Please check your connection and try again.",
-    unknown: "Something went wrong during authentication. Please try again.",
+      "Could not reach Nobitax servers. Check your connection and try again.",
+    unknown: "Couldn't sign you in right now. Please try again in a moment.",
   },
 };
 

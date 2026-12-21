@@ -59,7 +59,7 @@ export function ReferralModal({
         <div className="grid gap-4">
           <div className="flex items-center justify-between gap-2">
             <p className="nx-sub" style={{ fontSize: 14 }}>
-              Gửi link hoặc mã cho bạn bè. Khi bạn ấy đăng ký Nobitax và tạo hồ sơ đầu tiên, bạn nhận{" "}
+              Gửi link hoặc mã mời cho bạn bè. Khi người được mời đăng ký Nobitax và tạo hồ sơ đầu tiên, bạn nhận{" "}
               <b>{data.bonusMessages} tin nhắn thưởng</b>.
             </p>
           </div>
@@ -69,7 +69,7 @@ export function ReferralModal({
               1. Gửi link hoặc mã mời.
             </li>
             <li className="rounded-xl px-3 py-2" style={{ background: "var(--surf2)" }}>
-              2. Bạn ấy đăng ký Nobitax.
+              2. Người nhận đăng ký Nobitax.
             </li>
             <li className="rounded-xl px-3 py-2" style={{ background: "var(--surf2)" }}>
               3. Nhận {data.bonusMessages} tin nhắn thưởng.
@@ -117,7 +117,7 @@ export function ReferralModal({
               Tin nhắn thưởng dùng được sau khi mở khóa tài khoản.
             </span>
             <span className="nx-bdg na shrink-0 tabular-nums">
-              {data.rewardedCount} đã thưởng
+              Đã nhận thưởng: {data.rewardedCount}
             </span>
           </div>
         </div>

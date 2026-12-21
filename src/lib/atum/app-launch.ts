@@ -84,44 +84,44 @@ const LAUNCH_FAILURE_COPY: Readonly<
   Record<LaunchFailureClass, { title: string; body: string }>
 > = Object.freeze({
   launch_disabled: {
-    title: "Chưa mở tính năng này",
-    body: "Nobitax chưa bật lối mở trực tiếp từ Atum. Bạn vui lòng quay lại Atum và thử lại sau.",
+    title: "Chưa mở kết nối từ Atum",
+    body: "Nobitax chưa bật tính năng mở trực tiếp từ Atum. Bạn quay lại Atum và thử lại sau nhé.",
   },
   launch_not_configured: {
     title: "Chưa sẵn sàng kết nối",
-    body: "Cấu hình mở trực tiếp từ Atum của Nobitax chưa hoàn tất. Đội kỹ thuật đã ghi nhận.",
+    body: "Nobitax đang hoàn thiện kết nối với Atum. Đội kỹ thuật đã ghi nhận sự cố này.",
   },
   launch_invalid: {
-    title: "Liên kết mở không hợp lệ",
-    body: "Mã mở Nobitax không hợp lệ hoặc đã hết hạn. Bạn vui lòng quay lại Atum và mở lại.",
+    title: "Liên kết không còn hiệu lực",
+    body: "Liên kết mở Nobitax không hợp lệ hoặc đã hết hạn. Bạn quay lại Atum và mở lại nhé.",
   },
   launch_replayed: {
-    title: "Liên kết mở đã được dùng",
-    body: "Mã mở Nobitax chỉ dùng một lần. Bạn vui lòng quay lại Atum để mở lại phiên mới.",
+    title: "Liên kết này đã được dùng",
+    body: "Mỗi liên kết mở từ Atum chỉ dùng được một lần. Bạn quay lại Atum để mở phiên mới nhé.",
   },
   launch_unsupported: {
-    title: "Loại tài khoản chưa hỗ trợ",
-    body: "Nobitax cần tài khoản đã liên kết để mở trực tiếp từ Atum.",
+    title: "Tài khoản chưa được hỗ trợ",
+    body: "Bạn cần liên kết tài khoản Nobitax trước khi mở trực tiếp từ Atum.",
   },
   not_linked: {
     title: "Chưa liên kết tài khoản",
-    body: "Tài khoản Atum này chưa được liên kết với Nobitax. Bạn hãy liên kết trong Atum trước khi mở.",
+    body: "Tài khoản Atum này chưa liên kết với Nobitax. Bạn kết nối tài khoản trong Atum trước rồi mở lại nhé.",
   },
   unlinked: {
-    title: "Liên kết đã bị gỡ hoặc thay đổi",
-    body: "Liên kết giữa Atum và Nobitax đã kết thúc hoặc đã cập nhật. Bạn vui lòng liên kết lại trong Atum.",
+    title: "Liên kết đã thay đổi",
+    body: "Liên kết giữa Atum và Nobitax đã ngắt hoặc vừa được cập nhật. Bạn kết nối lại trong Atum nhé.",
   },
   app_credential_invalid: {
-    title: "Tạm thời gián đoạn xác thực",
-    body: "Nobitax tạm thời chưa xác thực được với nền tảng Atum. Bạn vui lòng thử lại sau ít phút.",
+    title: "Tạm gián đoạn kết nối",
+    body: "Nobitax tạm thời chưa xác thực được với Atum. Bạn đợi ít phút rồi mở lại nhé.",
   },
   app_version_incompatible: {
-    title: "Phiên bản chưa tương thích",
-    body: "Nobitax cần cập nhật giao thức mở từ Atum. Bạn vui lòng thử lại sau ít phút.",
+    title: "Cần cập nhật kết nối",
+    body: "Nobitax đang cập nhật phiên bản kết nối với Atum. Bạn thử lại sau ít phút nhé.",
   },
   temporarily_unavailable: {
-    title: "Tạm thời chưa thể mở",
-    body: "Nobitax đang gặp gián đoạn tạm thời. Bạn vui lòng quay lại Atum và thử lại sau ít phút.",
+    title: "Tạm thời chưa mở được",
+    body: "Nobitax đang gặp gián đoạn nhỏ. Bạn quay lại Atum và mở lại sau ít phút nhé.",
   },
 });
 
