@@ -18,10 +18,24 @@
 import { createHash } from "node:crypto";
 import {
   createAtumBotClient,
+  readAtumActionReply,
+  toAtumReplyMarkup,
   type AtumBotMessage,
 } from "@anka-ventures/expert-atum/bot-api";
 import { requireBaselineConsent } from "@/lib/consent/service";
-import { getRepository, type NobitaxRepository } from "@/lib/db";
+import {
+  getRepository,
+  type AtumBotBindingRecord,
+  type NobitaxRepository,
+} from "@/lib/db";
+import {
+  botActionReply,
+  createNobitaxActionTurn,
+  decideNobitaxAction,
+  entityScopeKey,
+  resolveNobitaxView,
+  type TurnActionBinding,
+} from "@/lib/nobi";
 import {
   executePrivateVerifiedTurn,
   type TurnPipelineHooks,
@@ -35,10 +49,13 @@ import {
   ATUM_BOT_LOGIN_TTL_MS,
   buildAtumBotLoginUrl,
 } from "./link-token";
+import { describeAtumPanelItem } from "./panel-context";
 import {
   buildAtumUrlButtonMarkup,
   chunkAtumBotReply,
+  isBrokenActionReply,
   MAX_ATUM_BOT_CHUNK_CHARS,
+  type AtumBotReplyMarkup,
 } from "./protocol";
 import {
   claimRunnableAtumBotUpdates,
@@ -283,12 +300,86 @@ export async function validateInboundAtumPhoto(
   };
 }
 
-function buildDisplayName(firstName: string | null): string {
-  const clean = firstName?.trim();
-  if (!clean || clean === "Atum user") {
-    return "bạn";
-  }
-  return clean;
+const GUEST_WELCOME =
+  "Chào bạn! Mình là Nobitax — trợ lý AI chuyên về thuế Việt Nam. Mình có thể giúp bạn tra cứu quy định thuế có trích dẫn điều khoản, tính thuế, rà soát rủi ro tuân thủ và chuẩn bị hồ sơ kê khai ngay trong cuộc trò chuyện này.\n\nBấm nút bên dưới để đăng nhập hoặc liên kết tài khoản Nobitax và bắt đầu nhé.";
+
+const EXPIRED_DECISION =
+  "Yêu cầu này không còn hiệu lực. Bạn yêu cầu lại nếu vẫn cần nhé.";
+
+/** Proposals belong to one chat and one generation of the link, so relinking retires them. */
+function botActionBinding(
+  row: AtumBotQueueRow,
+  binding: AtumBotBindingRecord,
+  linkEpoch: number,
+  repo: NobitaxRepository,
+): TurnActionBinding {
+  return {
+    channel: "atum_bot",
+    bindingRevision: `${binding.bindingRevision}:${linkEpoch}`,
+    chatRef: `${row.botId}:${row.chatId}`,
+    isCurrent: async () => {
+      const current = await repo.findBotBinding(row.pairwiseUserId);
+      const link = await repo.findActiveAtumLinkByAccount(binding.accountId);
+      return (
+        current?.status === "active" &&
+        current.accountId === binding.accountId &&
+        current.bindingRevision === binding.bindingRevision &&
+        (link?.linkEpoch ?? 0) === linkEpoch
+      );
+    },
+  };
+}
+
+/**
+ * Answer a tapped Confirm or Cancel button. It runs before any model call, and
+ * the code never becomes part of a prompt. Null: an ordinary message.
+ */
+async function answerActionReply(
+  row: AtumBotQueueRow,
+  accountId: string,
+  actions: TurnActionBinding,
+  repo: NobitaxRepository,
+): Promise<{ text: string; turnId?: string; replyMarkup?: AtumBotReplyMarkup } | null> {
+  if (row.photoFileId) return null;
+  const reply = readAtumActionReply(row.messageText);
+  if (!reply) return isBrokenActionReply(row.messageText) ? { text: EXPIRED_DECISION } : null;
+  const entity = await repo.getActiveTaxEntity(accountId);
+  if (!entity) return { text: EXPIRED_DECISION };
+  const { legalDataAsOf } = await repo.getActiveVersion();
+  const turn = createNobitaxActionTurn({
+    repo,
+    entity,
+    binding: actions,
+    turnId: `atum_update:${row.botId}:${row.updateId}`,
+    commerceFree: true,
+    locale: "vi",
+    legalDataAsOf,
+    userText: null,
+  });
+  const result = await decideNobitaxAction(turn, { code: reply.code }, reply.decision);
+  const link = "link" in result ? result.link : undefined;
+  const replyMarkup = link
+    ? toAtumReplyMarkup(
+        [
+          {
+            id: "navigate:receipt",
+            kind: "navigate",
+            label: `Mở ${link.label}`,
+            link,
+            tone: "secondary",
+            commerce: link.commerce,
+          },
+        ],
+        { commerceFree: true },
+      )
+    : undefined;
+  // A decision receipt can repeat a private fact. Bind its retries to the
+  // original turn's consent epochs and profile just like the proposal.
+  const source = "receiptId" in result
+    ? await repo.pendingActions.find(accountId, result.idempotencyKey)
+    : null;
+  if ("receiptId" in result && !source) throw new BindingChangedError();
+  return { text: result.summary, turnId: source?.turnId, ...(replyMarkup ? { replyMarkup } : {}) };
 }
 
 function computeRetryDelayMs(attempt: number, error: unknown): number {
@@ -330,6 +421,28 @@ async function deliverFrozenReply(input: {
         throw new BindingChangedError();
       }
       await requireBaselineConsent(frozen.accountId, () => true, undefined, repo);
+      const [active, link] = await Promise.all([
+        repo.getActiveTaxEntity(frozen.accountId),
+        repo.findActiveAtumLinkByAccount(frozen.accountId),
+      ]);
+      if (!active || entityScopeKey(active) !== turn.scopeKey ||
+          (link?.linkEpoch ?? 0) !== turn.linkEpoch ||
+          (link?.bindingRevision ?? 0) !== turn.bindingRevision) {
+        throw new BindingChangedError();
+      }
+      const fence = turn.canonicalCards.find(
+        (card): card is { revision: string; usedPanel: boolean } =>
+          (card as { kind?: string } | null)?.kind === "bot_delivery_scope",
+      );
+      if (fence && fence.revision !== `${frozen.bindingRevision}:${turn.linkEpoch}`) {
+        throw new BindingChangedError();
+      }
+      // A decision is independent of the page that was open on the proposal.
+      // A frozen answer that used that page must still have access on every send.
+      if (fence?.usedPanel && (row.photoFileId || !readAtumActionReply(row.messageText)) &&
+          (!row.panelContext || !(await describeAtumPanelItem(repo, active, row.panelContext)))) {
+        throw new BindingChangedError();
+      }
     }
     const current = await repo.findBotBinding(row.pairwiseUserId);
     if (
@@ -359,9 +472,10 @@ async function deliverFrozenReply(input: {
 
   const lastIndex = frozen.chunks.length - 1;
   const finalMarkup =
-    frozen.buttonLabel && frozen.buttonUrl
+    frozen.replyMarkup ??
+    (frozen.buttonLabel && frozen.buttonUrl
       ? buildAtumUrlButtonMarkup(frozen.buttonLabel, frozen.buttonUrl)
-      : undefined;
+      : undefined);
 
   for (let i = 0; i < frozen.chunks.length; i += 1) {
     if (i >= CHAT_BURST_CAPACITY && chunkRefillDelayMs > 0) {
@@ -498,14 +612,13 @@ export async function processAtumBotQueue(
             issuedAt: nowMs,
             expiresAt: expiresAtMs,
           });
-          const welcomeText = `Chào ${buildDisplayName(row.firstName)}! Mình là Nobi từ Nobitax 👓 Bấm nút bên dưới để đăng nhập hoặc tạo tài khoản rồi hỏi thuế ngay nhé (liên kết có hiệu lực trong 10 phút).`;
           frozenWelcome = await freezeAtumBotQueueReply(
             {
               botId: row.botId,
               updateId: row.updateId,
               frozenReply: {
                 kind: "welcome",
-                text: welcomeText,
+                text: GUEST_WELCOME,
                 buttonLabel: "Đăng nhập Nobitax",
                 buttonUrl: loginUrl,
                 nonceId: nonce.nonceId,
@@ -542,6 +655,27 @@ export async function processAtumBotQueue(
       let shouldSkip = false;
 
       try {
+        const activeLink = await repo.findActiveAtumLinkByAccount(binding.accountId);
+        const actions = botActionBinding(row, binding, activeLink?.linkEpoch ?? 0, repo);
+        const decision = await answerActionReply(row, binding.accountId, actions, repo);
+        if (decision) {
+          frozenReply = await freezeAtumBotQueueReply(
+            {
+              botId: row.botId,
+              updateId: row.updateId,
+              frozenReply: {
+                kind: "reply",
+                ...recipient,
+                chunks: [decision.text],
+                turnId: decision.turnId,
+                ...(decision.replyMarkup ? { replyMarkup: decision.replyMarkup } : {}),
+              },
+              nowMs,
+            },
+            repo,
+          );
+        }
+
         let userText = row.messageText.trim();
 
         if (row.photoFileId) {
@@ -579,9 +713,6 @@ export async function processAtumBotQueue(
         }
 
         if (!frozenReply) {
-          const activeLink = await repo.findActiveAtumLinkByAccount(
-            binding.accountId,
-          );
           const turnResult = await executePrivateVerifiedTurn(
             {
               accountId: binding.accountId,
@@ -591,6 +722,8 @@ export async function processAtumBotQueue(
               commerceFree: true,
               botDelivery: "dm_queue",
               targetChatId: row.chatId,
+              actions,
+              panelContext: row.panelContext,
               ...(activeLink
                 ? {
                     atumLinkEpoch: activeLink.linkEpoch,
@@ -631,8 +764,16 @@ export async function processAtumBotQueue(
           } else if (!turnResult.deliveredToSurface) {
             shouldSkip = true;
           } else {
+            const action = await botActionReply({
+              repo,
+              accountId: binding.accountId,
+              receipts: turnResult.actionPart?.payload.receipts ?? [],
+              inlineActions: turnResult.inlineActions ?? [],
+              view: resolveNobitaxView({ channel: "atum_bot", commerceFree: true, locale: "vi" }),
+            });
+            const replyMarkup = toAtumReplyMarkup(action.chips, { commerceFree: true });
             const chunks = chunkAtumBotReply(
-              turnResult.text,
+              [turnResult.text, action.text].filter(Boolean).join("\n\n"),
               MAX_ATUM_BOT_CHUNK_CHARS,
             );
             if (chunks.length === 0) {
@@ -646,6 +787,7 @@ export async function processAtumBotQueue(
                   kind: "reply",
                   ...recipient,
                   chunks,
+                  ...(replyMarkup ? { replyMarkup } : {}),
                   turnId: turnResult.turnId,
                   messageId: turnResult.messageId,
                 },

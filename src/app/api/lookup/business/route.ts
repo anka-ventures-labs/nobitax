@@ -2,15 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   classifySourceAuthority,
-  createFixtureBusinessLookupProvider,
-  lookupPublicBusinessTaxId,
   MST_LOOKUP_LOCKED_COPY,
   scrubOutboundQuery,
-  type RawPublicBusinessRecord,
 } from "@nobitax/legal-core";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { CHAT_COPY } from "@/lib/copy/nobi-copy";
 import { getRepository } from "@/lib/db";
+import { lookupBusinessTaxId } from "@/lib/nobi/business-lookup";
 
 const LookupRequestSchema = z.discriminatedUnion("action", [
   z.object({
@@ -23,25 +21,6 @@ const LookupRequestSchema = z.discriminatedUnion("action", [
     candidateUrls: z.array(z.string().url()).optional(),
   }),
 ]);
-
-// Deterministic public registry fixture entries (zero personal CCCDs exposed; sanitized by `@nobitax/legal-core`)
-const DEV_PUBLIC_BUSINESS_FIXTURES: readonly RawPublicBusinessRecord[] = [
-  {
-    legalName: "CÔNG TY TNHH CÀ PHÊ MÂY VIỆT NAM",
-    taxCode: "0312345678",
-    operatingStatus: "active",
-    managingTaxAuthority: "Chi cục Thuế khu vực Quận 1 - TP.HCM",
-    sourceUrl: "https://dangkykinhdoanh.gov.vn/0312345678",
-    ownerCccd: "079090001234", // Must ALWAYS be stripped by `lookupPublicBusinessTaxId`!
-  },
-  {
-    legalName: "CÔNG TY TNHH THƯƠNG MẠI BỎ ĐỊA CHỈ",
-    taxCode: "0109998887",
-    operatingStatus: "abandoned_address",
-    managingTaxAuthority: "Chi cục Thuế quận Cầu Giấy - Hà Nội",
-    sourceUrl: "https://tracuunnt.gdt.gov.vn/0109998887",
-  },
-];
 
 /**
  * POST /api/lookup/business
@@ -83,19 +62,10 @@ export async function POST(request: Request) {
   const activeVersion = await repo.getActiveVersion();
 
   if (parsed.data.action === "lookup_mst") {
-    const featureEnabled =
-      process.env.NOBITAX_PUBLIC_MST_LOOKUP_ENABLED === "1" ||
-      process.env.NOBITAX_PUBLIC_MST_LOOKUP_ENABLED === "true";
-
-    const provider = createFixtureBusinessLookupProvider(
-      DEV_PUBLIC_BUSINESS_FIXTURES,
+    const { featureEnabled, result } = await lookupBusinessTaxId(
+      parsed.data.query,
+      activeVersion.legalDataAsOf,
     );
-    const result = await lookupPublicBusinessTaxId({
-      query: parsed.data.query,
-      lookupDate: activeVersion.legalDataAsOf,
-      featureEnabled,
-      provider,
-    });
 
     if (
       result.status === "refused_personal_id" ||

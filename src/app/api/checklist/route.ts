@@ -13,8 +13,12 @@ import {
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import {
   ConsentRequiredError,
+  requireBaselineConsent,
   requireDocumentConsent,
 } from "@/lib/consent/service";
+import { requestIsSameOrigin } from "@/lib/atum/auth";
+import { lookupBusinessTaxId } from "@/lib/nobi/business-lookup";
+import { DECLARABLE_FACTS } from "@/lib/nobi/capabilities";
 import { getRepository } from "@/lib/db";
 import { callWorkerOcrRedact } from "@/lib/deliverables/worker-client";
 import {
@@ -23,6 +27,7 @@ import {
   getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
   isFilingProfileComplete,
+  saveDeclaredFact,
   saveEntityFilingProfileAsync,
   saveEntityIntakeState,
   validateTaxId,
@@ -106,8 +111,8 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
     knownSources: z.array(z.string().min(1)).optional(),
     declaredFact: z
       .object({
-        fact: z.string().min(1),
-        value: z.string().min(1),
+        fact: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+        value: z.string().min(1).max(200),
         source: z.enum(["user_declared", "public_lookup"]).optional(),
       })
       .optional(),
@@ -149,6 +154,17 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
     delayReason: z.string().max(500).optional(),
   }),
 ]);
+
+function declaredFactNotSaved() {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: "declared_fact_not_saved",
+      message: "Hồ sơ vừa thay đổi nên thông tin chưa được lưu. Vui lòng tải lại và thử lại.",
+    },
+    { status: 409 },
+  );
+}
 
 /**
  * GET /api/checklist — cell-level evidence checklist, detected gaps, blockers & retrieval guides.
@@ -277,6 +293,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "no_active_entity" }, { status: 404 });
     }
 
+    if (data.action === "set_overdue_periods" || (data.action === "set_classification" && data.declaredFact)) {
+      if (!/^Bearer +\S/i.test(request.headers.get("authorization") ?? "") && !requestIsSameOrigin(request)) {
+        return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      }
+      try {
+        await requireBaselineConsent(auth.account.id, () => true, undefined, repo);
+      } catch (error) {
+        if (!(error instanceof ConsentRequiredError)) throw error;
+        return NextResponse.json({ error: "consent_required" }, { status: 403 });
+      }
+      if (targetEntity.id !== activeEntity?.id) return declaredFactNotSaved();
+    }
+
     if (data.action === "set_filing_profile") {
       if (
         request.headers.get("x-nobitax-surface") === "atum_bot" ||
@@ -356,15 +385,20 @@ export async function POST(request: Request) {
     if (data.action === "set_overdue_periods") {
       const existing = await getEntityFilingProfileAsync(targetEntity);
       if (!existing || !isFilingProfileComplete(existing)) {
-        const state = getOrCreateEntityIntakeState(targetEntity);
-        state.declaredFacts["overdue_periods"] = {
-          fact: "overdue_periods",
-          value: JSON.stringify(data.overduePeriods),
-          date: activeVersion.legalDataAsOf,
-          source: "user_declared",
-          recordedAt: new Date().toISOString(),
-        };
-        saveEntityIntakeState(state);
+        const saved = await saveDeclaredFact(
+          {
+            entity: targetEntity,
+            record: {
+              fact: "overdue_periods",
+              value: JSON.stringify(data.overduePeriods),
+              date: activeVersion.legalDataAsOf,
+              source: "user_declared",
+              recordedAt: new Date().toISOString(),
+            },
+          },
+          repo,
+        );
+        if (!saved) return declaredFactNotSaved();
         return NextResponse.json({
           ok: true,
           action: data.action,
@@ -525,6 +559,36 @@ export async function POST(request: Request) {
     }
 
     if (data.action === "set_classification") {
+      if (data.declaredFact) {
+        const { fact, value, source } = data.declaredFact;
+        if (source === "public_lookup") {
+          // Public provenance is earned by re-reading the gated registry.
+          const code = value.split(" · ")[0]!;
+          if (fact !== "counterparty_business_tax_id" || !/^\d{10}$/.test(code)) return declaredFactNotSaved();
+          const { result } = await lookupBusinessTaxId(code, activeVersion.legalDataAsOf);
+          const record = result.status === "ok" ? result.record : null;
+          if (!record || value !== [record.taxCode, record.legalName, record.operatingStatusLabelVi].join(" · ")) {
+            return declaredFactNotSaved();
+          }
+        } else if (fact === "counterparty_business_tax_id" ? !/^\d{10}(?:-?\d{3})?$/.test(value)
+          : !Object.hasOwn(DECLARABLE_FACTS, fact) || !Object.hasOwn(DECLARABLE_FACTS[fact]!.values, value)) {
+          return declaredFactNotSaved();
+        }
+        const saved = await saveDeclaredFact(
+          {
+            entity: targetEntity,
+            record: {
+              fact: data.declaredFact.fact,
+              value: data.declaredFact.value,
+              date: activeVersion.legalDataAsOf,
+              source: data.declaredFact.source ?? "user_declared",
+              recordedAt: new Date().toISOString(),
+            },
+          },
+          repo,
+        );
+        if (!saved) return declaredFactNotSaved();
+      }
       const state = getOrCreateEntityIntakeState(targetEntity);
       if (data.hkdMethod) state.hkdMethod = data.hkdMethod;
       if (data.freelancerClassification) {
@@ -532,15 +596,6 @@ export async function POST(request: Request) {
       }
       if (data.knownSources) {
         state.knownSources = data.knownSources;
-      }
-      if (data.declaredFact) {
-        state.declaredFacts[data.declaredFact.fact] = {
-          fact: data.declaredFact.fact,
-          value: data.declaredFact.value,
-          date: activeVersion.legalDataAsOf,
-          source: data.declaredFact.source ?? "user_declared",
-          recordedAt: new Date().toISOString(),
-        };
       }
       saveEntityIntakeState(state);
       const after = await evaluateEntityEvidence(targetEntity, repo);

@@ -24,6 +24,7 @@ import {
 } from "@anka-ventures/expert-react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
 import { ArticleDrawer } from "../ArticleDrawer";
+import { ChatActionCards } from "../ChatActionCards";
 import { ChatPlusMenu, type ChatPlusAction } from "../ChatPlusMenu";
 import { ChatUploadSheet, type ChatUploadResult } from "../ChatUploadSheet";
 import { GlassesMark } from "../GlassesMark";
@@ -42,6 +43,7 @@ import {
   sendChat,
   type CatalogItemView,
   type CatalogView,
+  type ChatActionReceipt,
   type ChatCitation,
   type ChecklistView,
   type InlineActionChipWire,
@@ -62,6 +64,7 @@ interface ChatItem {
   pills?: string[];
   citations?: ChatCitation[];
   inlineActions?: InlineActionChipWire[];
+  actionReceipts?: ChatActionReceipt[];
   visualWalkthrough?: VisualWalkthroughSpec | null;
   refusal?: Refusal;
   retrying?: boolean;
@@ -128,6 +131,7 @@ export function ChatScreen() {
             text: m.text,
             citations: m.citations,
             inlineActions: m.inlineActions,
+            actionReceipts: m.actionPart?.payload.receipts,
             visualWalkthrough: m.visualWalkthrough ?? null,
             state: "done" as const,
           }));
@@ -383,6 +387,7 @@ export function ChatScreen() {
             pills: res.statusPills,
             citations: res.citations,
             inlineActions: res.inlineActions,
+            actionReceipts: res.actionPart?.payload.receipts,
             visualWalkthrough: res.visualWalkthrough ?? null,
             retrying: false,
           };
@@ -391,6 +396,14 @@ export function ChatScreen() {
             ? prev.map((it) => (it.id === assistantId ? { ...it, ...updatedItem } : it))
             : [...prev, { id: `u_${requestKey}`, role: "user", text }, updatedItem];
         });
+        // The shell shows these settings too, so a change made in chat must reach it.
+        if (
+          res.actionPart?.payload.receipts.some(
+            (receipt) => receipt.status === "executed" && receipt.actionId.startsWith("turn_off_"),
+          )
+        ) {
+          void refresh();
+        }
       } catch (err) {
         const api = err instanceof ApiError ? err : null;
         const refusal: Refusal | null =
@@ -419,7 +432,7 @@ export function ChatScreen() {
         setPending(false);
       }
     },
-    [activeEntity?.id],
+    [activeEntity?.id, refresh],
   );
 
   const send = useCallback(
@@ -578,6 +591,12 @@ export function ChatScreen() {
                             onCopy={() => toast("Đã sao chép")}
                           />
                         </div>
+                      ) : null}
+                      {it.actionReceipts && it.actionReceipts.length > 0 ? (
+                        <ChatActionCards
+                          receipts={it.actionReceipts}
+                          onNavigate={(path) => router.push(path)}
+                        />
                       ) : null}
                       {it.inlineActions && it.inlineActions.length > 0 ? (
                         <ExpertInlineActions

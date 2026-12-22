@@ -35,7 +35,7 @@ function authedJsonRequest(url: string, token: string, body?: unknown, method = 
   });
 }
 
-describe("Slice B2.3 — 16 Tools, 12 Compiled Skills, Real Deterministic Tax/Legal Turns, Snapshot, Checklist & Guarded Lookup", () => {
+describe("Slice B2.3 — 15 Tools, 12 Compiled Skills, Real Deterministic Tax/Legal Turns, Snapshot, Checklist & Guarded Lookup", () => {
   let repo: MemoryNobitaxRepository;
   let accountId: string;
   let rawToken: string;
@@ -83,9 +83,12 @@ describe("Slice B2.3 — 16 Tools, 12 Compiled Skills, Real Deterministic Tax/Le
     hkdEntityId = entity.id;
   });
 
-  it("enforces exact 16 sorted tool schemas with ZERO entity_id/taxpayer_key/account_id args and 12 compiled Markdown skills", () => {
-    expect(NOBI_TOOL_NAMES).toHaveLength(16);
-    expect(NOBI_TOOL_SCHEMAS).toHaveLength(16);
+  it("enforces exact 15 sorted tool schemas with ZERO entity_id/taxpayer_key/account_id args and 12 compiled Markdown skills", () => {
+    expect(NOBI_TOOL_NAMES).toHaveLength(15);
+    expect(NOBI_TOOL_SCHEMAS).toHaveLength(15);
+
+    // Saving a declared fact is an app action with a server-side confirmation, not a native tool.
+    expect(NOBI_TOOL_NAMES).not.toContain("propose_declared_fact");
 
     const sortedNames = [...NOBI_TOOL_NAMES].sort();
     expect([...NOBI_TOOL_NAMES]).toEqual(sortedNames);
@@ -110,7 +113,7 @@ describe("Slice B2.3 — 16 Tools, 12 Compiled Skills, Real Deterministic Tax/Le
       zdr: true,
     });
     expect(orReq.reasoning).toEqual({ effort: "high" });
-    expect(orReq.tools).toHaveLength(16);
+    expect(orReq.tools).toHaveLength(15);
 
     // All 14 compiled skills exist as real Markdown files & hold procedure only (zero hardcoded rates/thresholds)
     expect(COMPILED_SKILLS).toHaveLength(14);

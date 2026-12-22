@@ -204,6 +204,9 @@ async function handlePrivacyRetentionCron(request: Request) {
     });
   }
 
+  // Used confirmation codes and inputs are blanked after a day, rows removed after 30.
+  const prunedActions = await repo.pendingActions.prune(nowMs);
+
   const openRequests = await listOpenPrivacyRequests(repo);
   let dueSoonRightsRequests = 0;
   let overdueRightsRequests = 0;
@@ -221,6 +224,7 @@ async function handlePrivacyRetentionCron(request: Request) {
     {
       ok: true,
       purgedFiles,
+      prunedActions,
       dueSoonRightsRequests,
       overdueRightsRequests,
       checkedAt: nowIso,

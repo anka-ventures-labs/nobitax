@@ -52,6 +52,7 @@ function authedReq(url: string, token: string, body?: unknown, method = "POST") 
     headers: {
       "Content-Type": "application/json",
       Cookie: `nobitax_session=${token}`,
+      Origin: new URL(url).origin,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });

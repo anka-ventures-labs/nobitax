@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   NOBI_COPY_PACK_SHA256,
   RISK_CATALOG_VERSION,
 } from "@/lib/copy/nobi-copy";
+import { MemoryPendingActions } from "./pending-actions";
 import {
   formatScopeKey,
   type AccountRecord,
@@ -19,6 +21,7 @@ import {
   type ConsentEpochRecord,
   type ConsentIntentRecord,
   type ConversationContextRecord,
+  type DeclaredFactWrite,
   type EntityScopeKeyParts,
   type ErasureTombstoneRecord,
   type MemoryNoteRecord,
@@ -75,6 +78,7 @@ function cloneAccount(acc: AccountRecord): AccountRecord {
 
 export class MemoryNobitaxRepository implements NobitaxRepository {
   readonly backend = "memory" as const;
+  readonly pendingActions = new MemoryPendingActions(this);
 
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly heldAccountLocks = new AsyncLocalStorage<Set<string>>();
@@ -96,6 +100,7 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
   private readonly memoryNotes: MemoryNoteRecord[] = [];
   private readonly taxPersons = new Map<string, TaxPersonRecord>();
   private readonly taxEntities = new Map<string, TaxEntityRecord>();
+  private readonly declaredFacts = new Map<string, Record<string, unknown>>();
   private readonly contexts = new Map<string, ConversationContextRecord>();
   private readonly vaultDocuments = new Map<string, VaultDocumentRecord>();
   private readonly checklistItems = new Map<string, ChecklistItemRecord>();
@@ -810,6 +815,33 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     return { ...target, softwareStack: [...target.softwareStack] };
   }
 
+  async getDeclaredFacts(
+    accountId: string,
+    entityId: string,
+  ): Promise<Record<string, unknown> | null> {
+    if (this.taxEntities.get(entityId)?.accountId !== accountId) return null;
+    return structuredClone(this.declaredFacts.get(entityId) ?? {});
+  }
+
+  async compareAndSetDeclaredFact(input: DeclaredFactWrite): Promise<boolean> {
+    const entity = this.taxEntities.get(input.entityId);
+    if (!entity || entity.accountId !== input.accountId) return false;
+    const facts = this.declaredFacts.get(input.entityId) ?? {};
+    const { expected } = input;
+    if (
+      expected &&
+      (!entity.isActive ||
+        entity.entityRevision !== expected.entityRevision ||
+        entity.evidenceRevision !== expected.evidenceRevision ||
+        entity.taxYear !== expected.taxYear ||
+        !isDeepStrictEqual(facts[input.fact] ?? null, expected.prior))
+    ) {
+      return false;
+    }
+    this.declaredFacts.set(input.entityId, { ...facts, [input.fact]: structuredClone(input.next) });
+    return true;
+  }
+
   async getOrCreateActiveContext(
     entity: TaxEntityRecord,
   ): Promise<ConversationContextRecord> {
@@ -1239,7 +1271,10 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
       if (ctx.accountId === accountId) this.contexts.delete(id);
     }
     for (const [id, ent] of this.taxEntities.entries()) {
-      if (ent.accountId === accountId) this.taxEntities.delete(id);
+      if (ent.accountId === accountId) {
+        this.taxEntities.delete(id);
+        this.declaredFacts.delete(id);
+      }
     }
     for (const [key, person] of this.taxPersons.entries()) {
       if (person.accountId === accountId) this.taxPersons.delete(key);
@@ -1271,6 +1306,7 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
         this.outboxDeliveries.delete(id);
       }
     }
+    this.pendingActions.eraseAccount(accountId);
     this.accounts.delete(accountId);
     return { purgedStorageKeys };
   }

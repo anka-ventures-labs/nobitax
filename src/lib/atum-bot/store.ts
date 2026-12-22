@@ -7,11 +7,17 @@
  */
 
 import { randomBytes, randomUUID } from "node:crypto";
+import type { AtumPanelContext } from "@anka-ventures/expert-atum/bot-api";
 import {
   getRepository,
   resolvePgExecutor,
   type NobitaxRepository,
 } from "@/lib/db";
+import {
+  parseStoredPanelContext,
+  parseStoredReplyMarkup,
+  type AtumBotReplyMarkup,
+} from "./protocol";
 
 export const ATUM_BOT_WELCOME_MAX_PER_24H = 2;
 export const ATUM_BOT_WELCOME_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -44,6 +50,8 @@ export type AtumBotFrozenReply =
       messageId?: string;
       buttonLabel?: string;
       buttonUrl?: string;
+      /** App-action buttons for the last chunk, frozen with their confirmation code. */
+      replyMarkup?: AtumBotReplyMarkup;
     };
 
 export interface AtumBotQueueRow {
@@ -59,6 +67,8 @@ export interface AtumBotQueueRow {
   attempts: number;
   nextAttemptAt: string;
   frozenReplyJson: AtumBotFrozenReply | null;
+  /** Untrusted panel hint of this message. Cleared once the message is handled. */
+  panelContext: AtumPanelContext | null;
   lastError: string | null;
   createdAt: string;
   updatedAt: string;
@@ -156,6 +166,7 @@ function parseFrozenReply(value: unknown): AtumBotFrozenReply | null {
     Array.isArray(obj.chunks) &&
     obj.chunks.every((c) => typeof c === "string" && c.length > 0)
   ) {
+    const replyMarkup = parseStoredReplyMarkup(obj.replyMarkup);
     return {
       kind: "reply",
       chunks: [...obj.chunks],
@@ -167,6 +178,7 @@ function parseFrozenReply(value: unknown): AtumBotFrozenReply | null {
         ? { buttonLabel: obj.buttonLabel }
         : {}),
       ...(typeof obj.buttonUrl === "string" ? { buttonUrl: obj.buttonUrl } : {}),
+      ...(replyMarkup ? { replyMarkup } : {}),
     };
   }
   return null;
@@ -192,6 +204,7 @@ function mapQueueRow(r: Record<string, unknown>): AtumBotQueueRow {
     attempts: Number(r.attempts ?? 0),
     nextAttemptAt: toIso(r.next_attempt_at),
     frozenReplyJson: parseFrozenReply(r.frozen_reply_json),
+    panelContext: parseStoredPanelContext(r.panel_context),
     lastError:
       r.last_error === null || r.last_error === undefined
         ? null
@@ -228,6 +241,7 @@ export async function enqueueAtumBotUpdate(
     messageText: string;
     photoFileId?: string | null;
     firstName?: string | null;
+    panelContext?: AtumPanelContext | null;
     nowMs?: number;
   },
   repo: NobitaxRepository = getRepository(),
@@ -241,9 +255,9 @@ export async function enqueueAtumBotUpdate(
         `INSERT INTO atum_bot_queue (
            bot_id, update_id, pairwise_user_id, chat_id, message_id,
            message_text, photo_file_id, first_name, status,
-           attempts, next_attempt_at, created_at, updated_at
+           attempts, next_attempt_at, created_at, updated_at, panel_context
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 0, $9::timestamptz, $9::timestamptz, $9::timestamptz)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 0, $9::timestamptz, $9::timestamptz, $9::timestamptz, $10::jsonb)
          ON CONFLICT (bot_id, update_id) DO NOTHING
          RETURNING *`,
         [
@@ -256,6 +270,7 @@ export async function enqueueAtumBotUpdate(
           input.photoFileId ?? null,
           input.firstName ?? null,
           nowIso,
+          input.panelContext ? JSON.stringify(input.panelContext) : null,
         ],
       );
       if (res.rows.length === 0) {
@@ -292,6 +307,7 @@ export async function enqueueAtumBotUpdate(
     attempts: 0,
     nextAttemptAt: nowIso,
     frozenReplyJson: null,
+    panelContext: input.panelContext ? structuredClone(input.panelContext) : null,
     lastError: null,
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -456,6 +472,7 @@ export async function completeAtumBotQueueItem(
       `UPDATE atum_bot_queue
        SET status = $3,
            last_error = NULL,
+           panel_context = NULL,
            updated_at = $4::timestamptz,
            completed_at = $4::timestamptz
        WHERE bot_id = $1 AND update_id = $2`,
@@ -468,6 +485,7 @@ export async function completeAtumBotQueueItem(
   const row = state.queue.get(queueKey(input.botId, input.updateId));
   if (!row) return;
   row.status = input.status;
+  row.panelContext = null;
   row.lastError = null;
   row.updatedAt = nowIso;
   row.completedAt = nowIso;
@@ -492,6 +510,7 @@ export async function failAtumBotQueueItem(
       `UPDATE atum_bot_queue
        SET status = 'failed',
            attempts = $3,
+           panel_context = CASE WHEN $3::int >= $7::int THEN NULL ELSE panel_context END,
            next_attempt_at = $4::timestamptz,
            last_error = $5,
            updated_at = $6::timestamptz
@@ -503,6 +522,7 @@ export async function failAtumBotQueueItem(
         input.nextAttemptAt,
         input.lastError,
         nowIso,
+        ATUM_BOT_MAX_ATTEMPTS,
       ],
     );
     return;
@@ -513,6 +533,7 @@ export async function failAtumBotQueueItem(
   if (!row) return;
   row.status = "failed";
   row.attempts = input.attempts;
+  if (row.attempts >= ATUM_BOT_MAX_ATTEMPTS) row.panelContext = null;
   row.nextAttemptAt = input.nextAttemptAt;
   row.lastError = input.lastError;
   row.updatedAt = nowIso;

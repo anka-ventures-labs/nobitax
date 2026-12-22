@@ -5,18 +5,25 @@ import {
   usdToIntegerVnd,
   type OpenRouterChatRequest,
 } from "@anka-ventures/expert-runtime";
+import {
+  renderAppCapabilitiesPrompt,
+  toOpenAiTools,
+  type AppToolDefinition,
+} from "@anka-ventures/expert-runtime/actions";
 import type { CivilDate, LedgerClaim } from "@nobitax/legal-core";
 import { recordLlmUsageEvent } from "@/lib/console/usage-store";
 import { CHAT_COPY, type CopyLocale } from "@/lib/copy/nobi-copy";
 import type { NobitaxRepository, TaxEntityRecord } from "@/lib/db";
+import { scrubEgressPii } from "@/lib/turn/gate";
+import type { NobitaxView, TurnActions } from "./app-actions";
 import {
   evaluateNobitaxSalesOpportunity,
-  renderNobitaxAppNavigationPrompt,
   renderSalesOpportunityPrompt,
 } from "./app-nav-and-sales";
 import { renderCompiledSkillIndexPrefix } from "./skills";
 import {
   executeNobiTool,
+  NOBI_TOOL_NAMES,
   NOBI_TOOL_SCHEMAS,
   type NobiToolName,
   type ToolExecutionContext,
@@ -101,6 +108,12 @@ export interface Lc2PipelineInput {
   repo: NobitaxRepository;
   commerceFree?: boolean;
   sharedRoom?: boolean;
+  /** What this surface has. The one filtered view behind the prompt, tools and buttons. */
+  view: NobitaxView;
+  /** Absent in shared rooms and on surfaces without a user binding: guidance only. */
+  actions?: TurnActions;
+  /** The item open in the Atum panel, already checked against the user's own records. */
+  openItem?: string;
   ownedSkus?: readonly string[];
   signal?: AbortSignal;
   checkConsentStillCurrent?: () => Promise<boolean>;
@@ -113,12 +126,16 @@ export function buildOpenRouterRequestConfig(params: {
   model: string;
   messages: Array<Record<string, unknown>>;
   includeTools: boolean;
+  /** App actions, after the fixed native tools so their cached prefix stays stable. */
+  actionTools?: readonly AppToolDefinition[];
   effort: "low" | "medium" | "high";
 }): OpenRouterOutboundRequest {
   return buildOpenRouterChatRequest({
     model: params.model,
     messages: params.messages,
-    ...(params.includeTools ? { tools: NOBI_TOOL_SCHEMAS } : {}),
+    ...(params.includeTools
+      ? { tools: [...NOBI_TOOL_SCHEMAS, ...toOpenAiTools(params.actionTools ?? [])] }
+      : {}),
     reasoning: { effort: params.effort },
     temperature: 0.1,
     zeroRetention: true,
@@ -258,9 +275,22 @@ function parseIntegerAfterPattern(text: string, pattern: RegExp): number | null 
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/** Turn guidance for the model: the same view that filters tools and buttons. */
+export function buildTurnGuidance(view: NobitaxView, salesPrompt: string | null): string {
+  return [
+    renderAppCapabilitiesPrompt(view),
+    view.options.shared
+      ? null
+      : "Kết quả thao tác hiện trong thẻ riêng do hệ thống viết. Không chép lại số, ngày, mã số thuế hay tên đơn vị từ kết quả đó.",
+    salesPrompt,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 /**
  * Deterministic Offline / Dev LC2 Pipeline:
- * Calls the REAL 16 Nobi tools (`@nobitax/tax-engine` + `@nobitax/legal-core`)
+ * Calls the REAL 15 native Nobi tools (`@nobitax/tax-engine` + `@nobitax/legal-core`)
  * and emits strictly typed `{{claim:CLAIM_ID}}` tokens verified by the zero-LLM gate.
  */
 async function runDeterministicOfflineLc2(
@@ -317,6 +347,9 @@ async function runDeterministicOfflineLc2(
 
   const lower = input.userText.normalize("NFC").toLowerCase();
   statusPills.add(CHAT_COPY.statusPills.citationCheck);
+  const offerUpload = async (sourceKind: string) => {
+    await input.actions?.execute("request_document_upload", { sourceKind });
+  };
 
   // Invariant I1.1-7 / F1.1-05: fresh entity context never carries previous figures
   if (
@@ -663,6 +696,7 @@ async function runDeterministicOfflineLc2(
         },
       });
       const snapClaim = snapRes.claims[0];
+      await offerUpload("bank_statement");
       draftVi = [
         `${CHAT_COPY.snapshotDisclaimer}.`,
         snapClaim
@@ -694,6 +728,17 @@ async function runDeterministicOfflineLc2(
         source,
         goal: "Xuất chứng từ đối soát thuế",
       });
+      await offerUpload(
+        source === "shopee"
+          ? "shopee_settlement"
+          : source === "tiktok_shop"
+            ? "tiktok_settlement"
+            : source === "misa" || source === "kiotviet" || source === "sapo"
+              ? "misa_sales"
+              : source === "hr" || source === "etax_mobile"
+                ? "withholding_certificate"
+                : "bank_statement",
+      );
       draftVi =
         "Mình đã chuẩn bị hướng dẫn từng bước để bạn xuất đúng file gốc từ ứng dụng. Xuất xong bạn bấm nút + bên dưới gửi ảnh chụp hoặc file trực tiếp vào chat để Nobi tự đối chiếu nhé.";
       break;
@@ -702,6 +747,7 @@ async function runDeterministicOfflineLc2(
     case "evidence_checklist": {
       await callTool("load_skill", { name: "document-retrieval-coach" });
       const chk = await callTool("get_evidence_checklist", {});
+      await offerUpload("bank_statement");
       if (chk.status === "needs_input") {
         draftVi =
           "Để Nobi đọc và kiểm tra ảnh/chứng từ của bạn, chỉ cần xác nhận đồng ý xử lý chứng từ một lần. Bạn bấm nút + bên dưới khung chat để xác nhận và gửi trực tiếp tại đây nhé.";
@@ -828,7 +874,6 @@ export async function runLc2WriterPipeline(
     resolveDeliverableStatus: input.resolveDeliverableStatus,
   };
 
-  const appNavPrompt = renderNobitaxAppNavigationPrompt(Boolean(input.commerceFree));
   const salesOpp = evaluateNobitaxSalesOpportunity({
     userText: input.userText,
     history: input.history,
@@ -836,11 +881,15 @@ export async function runLc2WriterPipeline(
     ownedSkus: input.ownedSkus,
   });
   const salesPrompt = renderSalesOpportunityPrompt(salesOpp);
-  const turnGuidance = [appNavPrompt, salesPrompt].filter(Boolean).join("\n\n");
+  const turnGuidance = buildTurnGuidance(input.view, salesPrompt);
+  const actionTools = input.sharedRoom ? [] : (input.actions?.tools ?? []);
 
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: NOBI_FIXED_SYSTEM_PROMPT_PREFIX },
-    ...(turnGuidance ? [{ role: "system", content: turnGuidance }] : []),
+    { role: "system", content: turnGuidance },
+    ...(input.openItem && !input.sharedRoom
+      ? [{ role: "system", content: input.openItem }]
+      : []),
     ...input.history.map((m) => ({ role: m.role, content: m.content })),
     {
       role: "user",
@@ -874,6 +923,7 @@ export async function runLc2WriterPipeline(
       model: writerModel,
       messages,
       includeTools: !input.sharedRoom,
+      actionTools,
       // Keep interactive chat responsive (<12s): use low effort on reasoning models.
       effort: writerModel.startsWith("openai/") ? "low" : jevHint.effort,
     });
@@ -911,6 +961,35 @@ export async function runLc2WriterPipeline(
     });
 
     for (const tc of toolCalls) {
+      if (input.signal?.aborted) {
+        throw new Error("turn_aborted");
+      }
+      if (
+        input.checkConsentStillCurrent &&
+        !(await input.checkConsentStillCurrent())
+      ) {
+        throw new ConsentWithdrawnMidTurnError();
+      }
+      if (input.actions && actionTools.some((tool) => tool.name === tc.function.name)) {
+        const outcome = await input.actions.execute(
+          tc.function.name,
+          tc.function.arguments || "{}",
+        );
+        messages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          content: scrubEgressPii(JSON.stringify(outcome)),
+        });
+        continue;
+      }
+      if (!(NOBI_TOOL_NAMES as readonly string[]).includes(tc.function.name)) {
+        messages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          content: JSON.stringify({ status: "not_available" }),
+        });
+        continue;
+      }
       const toolName = tc.function.name as NobiToolName;
       let parsedArgs: Record<string, unknown> = {};
       try {

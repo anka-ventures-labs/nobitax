@@ -26,7 +26,7 @@ Platform limits used throughout come from the Atum protocol source: chip label �
 | Commerce in Atum | The Bot chat never shows a price or a purchase action. Buying happens on the web and in eligible panel pages. |
 | Paying for a report or filing pack | **Intake first** (copy pack v0.4). The purchase button and checkout exist only when the required items for that product are complete; until then the checklist is the action. A hold after payment is a rare safety case (S10). |
 | Public business lookup | A host card lets the user confirm a business's public registration details instead of typing them. Public business records only, never a personal identity number; staged until a source is chosen (S3, §3.6). |
-| Tools | 16 callable tools instead of 26 (§3). |
+| Tools | 15 native tools instead of 26 (§3), followed by the app actions of §3.8. |
 
 ## 1. End-to-end user journey
 
@@ -318,7 +318,7 @@ None of these is shown, priced or linked in the Bot chat.
 
 ## 3. Nobi's tools and compiled skills
 
-v0.1 had 25 domain tools plus `load_skill`: 26 callable schemas. v0.2 has **16**, following Astra R1's simplification table exactly:
+v0.1 had 25 domain tools plus `load_skill`: 26 callable schemas. v0.2 had **16**, following Astra R1's simplification table exactly. Since 2026-12-22 there are **15**: `propose_declared_fact` never saved anything and is replaced by the app action `record_declared_fact` (§3.8).
 
 | Change | Callable count |
 |---|---|
@@ -327,15 +327,15 @@ v0.1 had 25 domain tools plus `load_skill`: 26 callable schemas. v0.2 has **16**
 | `lookup_external_legal` becomes a controlled fallback inside `search_legal_corpus`; `get_legal_article` and `check_legal_validity` merge into `lookup_legal_provision` with a tagged mode | 20 → 18 |
 | `compare_hkd_methods` becomes a mode of `calc_hkd_tax`; `get_risk_scorecard` becomes an optional expansion of `get_deliverable_status` | 18 → 16 |
 
-The 16, sorted by name as they appear in the prompt: `calc_hkd_tax`, `calc_late_penalty`, `calc_pit_finalization`, `calc_rental_tax`, `calc_salary_pit`, `check_invoice`, `get_deliverable_status`, `get_evidence_checklist`, `get_reconciliation`, `get_retrieval_guide`, `get_tax_calendar`, `load_skill`, `lookup_legal_provision`, `propose_declared_fact`, `run_risk_snapshot`, `search_legal_corpus`.
+The 15, sorted by name as they appear in the prompt: `calc_hkd_tax`, `calc_late_penalty`, `calc_pit_finalization`, `calc_rental_tax`, `calc_salary_pit`, `check_invoice`, `get_deliverable_status`, `get_evidence_checklist`, `get_reconciliation`, `get_retrieval_guide`, `get_tax_calendar`, `load_skill`, `lookup_legal_provision`, `run_risk_snapshot`, `search_legal_corpus`.
 
-There is no generic dispatcher and no per-turn tool subset: the list is fixed per released build, so the prompt prefix stays byte-stable (architecture §6.2).
+There is no generic dispatcher. The native list is fixed per released build and always comes first, so the prompt prefix stays byte-stable (architecture §6.2). The app actions after it depend on the surface (§3.8).
 
 ### 3.1 Rules common to every tool
 
 1. **Tools return typed claims; the model never computes and never writes a figure.** Every amount, rate, date, count, form code and citation in a reply is a claim issued by a tool in that turn and rendered by code (architecture §6.3). What the user typed is echoed only as the user's statement.
 2. **The server sets the scope.** No tool accepts an entity, taxpayer or account id. Handles a tool does accept (`document_ref`, `run_ref`) are resolved inside the scope `(account, taxpayer, entity, tax period, revision)`; a handle from another entity answers `not_found`.
-3. **Writes need the user's button.** The one tool that proposes a stored fact returns `pending_confirmation`; the change commits only when the user presses the button, and the server revalidates at that moment.
+3. **Native tools never write.** A change goes through an app action (§3.8). Saving a fact commits only when the user presses the button, and the server revalidates at that moment.
 4. **Tools never do these things:** take payment, show a price, start a paid run, switch entity, open a panel, confirm a `[?]` value, declare an empty period, download a file, change consent, erase data. Those are host actions or page buttons (§3.6).
 5. **Schemas are stable and sorted by name.**
 
@@ -344,7 +344,7 @@ Common result envelope (type notation is specification, not source):
 ```ts
 type ToolResult<T> = {
   status: "ok" | "needs_input" | "insufficient_evidence" | "uncertain"
-        | "not_found" | "pending_confirmation" | "wrong_entity" | "error";
+        | "not_found" | "wrong_entity" | "error";
   data?: T;
   missing?: MissingItem[];          // why it is not "ok"
   as_of: string;                    // YYYY-MM-DD, Vietnam civil date
@@ -392,7 +392,6 @@ Meaning of each status for the writer:
 | `insufficient_evidence` | Decline to conclude, using the locked refusal message with `{MissingList}`, and offer the guide |
 | `uncertain` | Give the part that is confirmed and name the document under review |
 | `not_found` | Say it was not found in official sources; invent nothing |
-| `pending_confirmation` | Show the card and wait for the button |
 | `wrong_entity` | Say nothing about figures; the host shows the entity prompt (S6) |
 | `error` | Say the step failed and what the user can do; no partial figures |
 
@@ -537,17 +536,6 @@ output: { totals: CalcLine[] /* books, bank inflows, platform */;
 ```
 UI: reconciliation card with three lists, opening the entries in the vault. Counterparties appear to the model as classes and ordinals, never names. Failure: one of the three sources absent → `insufficient_evidence` naming it.
 
-**`propose_declared_fact`** — propose storing something only the user can know.
-
-```ts
-input:  { fact: "tax_registered" | "return_filed" | "method_chosen" | "einvoice_registered"
-              | "bank_accounts_notified" | "dependents_registered" | "resident_status"
-              | "other_business_activity";
-          value: string; date?: string }
-output: { fact: string; value: string; date?: string }                // status: pending_confirmation
-```
-UI: a one-line confirm card. The fact is stored only on the button press, as a dated declaration, and is labelled as a declaration wherever a rule relies on it. It cannot close a missing certificate, a disputed figure or a `[?]` field. Identifiers the user types are masked before any model sees them.
-
 **`check_invoice`** — check one uploaded e-invoice file.
 
 ```ts
@@ -609,7 +597,7 @@ The skill index is part of the fixed prompt prefix; bodies arrive as tool result
 | Offers | After a snapshot, when gaps are resolved, when messages run out, or when the user asks to buy; **only on the web and in eligible panel contexts** | Renders the offer card from the server's eligibility and price decision; in a reader context renders the locked neutral card; in the Bot chat renders nothing commercial |
 | Confirm a `[?]` field | The user edits or accepts a candidate on the checklist | `confirm_blurry_field` after revalidating scope and evidence revision |
 | Declare an empty period | The user presses `Xác nhận kỳ này không phát sinh giao dịch` on a cell with `zero_eligible: true` | `declare_zero_activity`, revalidated at press, idempotent, invalidated by a later conflicting upload |
-| Public business lookup (staged) | The user types a business name or business tax code on the entity form (S3, S13) | `lookup_public_business_tax_id` sends that one value to the selected public registry source, shows the locked confirmation card, and saves the result only on `Đúng đơn vị này`, as a declared fact with source "public lookup" and its date. A 12-digit personal identity number is refused before any request leaves; nothing from the vault is sent. **Not callable by the model**, although the copy pack writes its name like a tool: the inventory stays at 16. Ships only when a lawful source is selected (architecture §4.3, R-20). |
+| Public business lookup (staged) | The user types a business name or business tax code on the entity form (S3, S13) | `lookup_public_business_tax_id` sends that one value to the selected public registry source, shows the locked confirmation card, and saves the result only on `Đúng đơn vị này`, as a declared fact with source "public lookup" and its date. A 12-digit personal identity number is refused before any request leaves; nothing from the vault is sent. The form action itself is not callable by the model; in chat the app action `lookup_business_mst` (§3.8) runs the same lookup behind the same flag. Ships only when a lawful source is selected (architecture §4.3, R-20). |
 
 Every button carries the scope key and the evidence revision it was rendered for. A stale button is refused and the card refreshes.
 
@@ -625,7 +613,7 @@ Skills are Markdown files compiled at build time (Moon's `scripts/build-skills.m
 | `e-invoice` | Obligation, registration, checking an invoice | `check_invoice`, `calc_late_penalty`, legal tools | `hoa-don-dien-tu-hkd`, `kiem-tra-hoa-don` | A consistent file is not proof of registration |
 | `pit-salary-and-deductions` | Salary tax, dependents, deductions, a household that pays staff | `calc_salary_pit`, legal tools | `tncn`: overview reference; `thue-nhan-vien-hkd` | Use the rules of the tax year asked about, not today's |
 | `pit-finalization` | Must I finalize, refunds, several payers | `calc_pit_finalization`, `get_evidence_checklist` | `tncn`: finalization reference | Decide the duty first, then compute; a missing certificate is a gap, not zero |
-| `platform-sellers-and-creators` | Marketplaces, affiliates, content income | `calc_hkd_tax`, `propose_declared_fact`, legal tools | `tncn`: sellers and creators reference | Label guidance from official letters as guidance; classify income before anything else |
+| `platform-sellers-and-creators` | Marketplaces, affiliates, content income | `calc_hkd_tax`, `record_declared_fact` (app action), legal tools | `tncn`: sellers and creators reference | Label guidance from official letters as guidance; classify income before anything else |
 | `rental-income` | Rent | `calc_rental_tax`, `get_tax_calendar` | `cho-thue-nha` | — |
 | `late-filing-and-rescue` | Missed deadlines, notices, self-correction | `calc_late_penalty`, legal tools | `xu-ly-cham-nop-phat` | Lead with the single most urgent action; ranges not promises; suggest a licensed professional for an inspection or a long delay; never mention a rescue product |
 | `document-retrieval-coach` | The user does not have or cannot find a file | `get_retrieval_guide`, `get_evidence_checklist` | Original | One file at a time; start with whatever the user already has; an empty period is declared by the user's own button, never suggested for a missing certificate |
@@ -633,6 +621,22 @@ Skills are Markdown files compiled at build time (Moon's `scripts/build-skills.m
 | `nobi-boundaries` | Requests to guarantee, to file on the user's behalf, to hide income, or for a password | none | `skill-ho-kinh-doanh` shared principles | Decline plainly; offer what Nobi can do; never ask for or use credentials; never answer a guarantee request with reassurance |
 
 The voice (pronouns `mình` / `Nobi` and `bạn`, one clear next step, no legalese) and the never-say list live in the fixed core prompt, so they apply to every turn.
+
+### 3.8 App actions and self-guidance
+
+One registry, `src/lib/nobi/capabilities.ts`, lists the app's screens and everything Nobi may do in chat. The prompt, tools, buttons, execution and confirmation all read the same filtered view of it, so they cannot disagree. Bot, panel and reader surfaces are always commerce-free: packages and top-ups are absent there, not just refused. A shared room gets guidance only, with no actions.
+
+| Policy | Actions | What happens |
+|---|---|---|
+| Runs at once | `request_document_upload`; `lookup_business_mst` (only while `NOBITAX_PUBLIC_MST_LOOKUP_ENABLED` is on; current data is a fixture and is shown as test data) | Shows an upload button, or a server-written result card |
+| Runs at once, opt-out only | `turn_off_long_term_memory`, `turn_off_deadline_reminders` | Runs only when the user's own words in this message ask for it. Quotes, questions and negations do not count |
+| Needs the user's button | `record_declared_fact`, `request_data_export` | Saves a proposal. The change happens on Confirm, after the server rechecks the account, consent, active profile and stored value |
+| Opens a page | `turn_on_*`, `request_data_deletion`, `switch_tax_profile`, `add_tax_profile`, `manage_atum_link`, `purchase_package`, `top_up_messages` | A button to the page. Nobi never gives consent, deletes, switches profile or pays for the user |
+
+- **Confirmation.** On the web, `POST /api/chat/actions` takes `{ confirmationId, decision }` from the same session. In the Atum bot the button sends `Xác nhận <code>` or `Hủy <code>`; it is handled before any model call and the code never enters a prompt. A proposal works once, for one account, profile and session or chat. Relinking, a newer proposal, expiry or five wrong codes retire it. A bare "đồng ý" is an ordinary message.
+- **Tax codes.** The model sees a masked number. `lookup_business_mst` reads the 10-digit code from the user's own message on the server.
+- **Honest replies.** Before a reply is stored, the server-truth guard removes sentences that claim an action no receipt supports. Results are written by the server in their own card.
+- **To add an action,** add it to the registry with claim patterns, then extend `tests/app-capabilities-and-actions.test.ts`.
 
 ## 4. UI, UX and brand bridge for the mockup build
 
@@ -852,7 +856,7 @@ The plan follows the owner's decisions and the review where they differ from a n
 | 7 | §7 `monthly_pass` subcopy "Nhắc hạn thuế…" | Reads as if the pass includes reminders | Reminders stay behind toggle 2; the pass does not switch them on. |
 | 8 | §3 step 3 option "Mới nhận thông báo thuế hoặc lỡ trễ hạn, cần gỡ rối" | The matching product is not sellable | The option leads to late-filing guidance in chat and, where eligible, `risk_audit`. |
 | 9 | §5 bank guide "hệ thống sẽ tự che số tài khoản trước khi phân tích" | True for structured exports parsed on the worker; for photos the mechanism is refusal when masking is unsafe | Consistent with scoped checkbox 3; no change requested. |
-| 10 | §4, the card labelled `lookup_public_business_tax_id` | Written like a callable tool; the approved inventory is 16 tools | Built as a host action (§3.6), not a model tool. The count stays 16. For Astra to confirm in Round 2. |
+| 10 | §4, the card labelled `lookup_public_business_tax_id` | Written like a callable tool; the approved inventory is 16 tools | Built as a host action (§3.6), not a native tool. Since 2026-12-22 the app action `lookup_business_mst` (§3.8) offers the same gated lookup in chat. |
 | 11 | §4, same card: "public company/HKD names only, never private CCCD" | A household business's tax code can be its owner's personal identity number (to verify at corpus build; the plan does not certify it). A lookup by that number would send a personal identifier to an outside registry | 12-digit numbers are refused before any request; household lookups are by name; no owner identity number is stored from a result. The source and its terms of use are not chosen (architecture R-20). |
 | 12 | §2, checkpoint 2 and required checkbox 1: "tự chịu hoàn toàn trách nhiệm … Nobitax không chịu trách nhiệm" | A blanket exclusion of liability in a consumer contract may be limited by consumer-protection law. The notice text changed while its version stayed `2026-12-v3` | Used verbatim. Counsel question 9 (§5.4). No receipt exists yet, so no re-consent is needed now; after the first real receipt, any text change needs a new notice version. |
 | 13 | Version note: "Moon-exact chat layout/composer/`+` menu/liquid-glass parity" | The note has no section and no strings | Recorded in §4.1 principle 2. The reference is Moon's own chat screen, as a pattern until the graft is confirmed (§5.5 item 2). |

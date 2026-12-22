@@ -6,7 +6,12 @@
  * - Validated native in-chat HTTPS URL button builder
  */
 
-import type { AtumBotMessage } from "@anka-ventures/expert-atum/bot-api";
+import {
+  readAtumActionReply,
+  readAtumPanelContext,
+  type AtumBotMessage,
+  type AtumPanelContext,
+} from "@anka-ventures/expert-atum/bot-api";
 import { timingSafeEqualStrings } from "@/lib/auth/verify";
 import { resolvePgExecutor, type NobitaxRepository } from "@/lib/db";
 import {
@@ -30,6 +35,54 @@ export interface ParsedAtumBotUpdate {
   languageCode?: string;
   text: string;
   photoFileId?: string;
+  /** What the Atum side panel showed. An untrusted hint, resolved again before use. */
+  panelContext?: AtumPanelContext;
+}
+
+export type AtumBotReplyMarkup = NonNullable<AtumBotMessage["reply_markup"]>;
+
+/** Validate a stored hint with the same strict reader the webhook uses. */
+export function parseStoredPanelContext(value: unknown): AtumPanelContext | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { routeId, ...rest } = value as Record<string, unknown>;
+  return readAtumPanelContext({
+    message: {
+      chat: { id: 1, type: "private" },
+      from: { id: 1, is_bot: false },
+      atum_panel_context: { ...rest, route_id: routeId },
+    },
+  });
+}
+
+/** A frozen button row: a link on https, or a text the user sends by tapping it. */
+export function parseStoredReplyMarkup(value: unknown): AtumBotReplyMarkup | undefined {
+  const rows = (value as { inline_keyboard?: unknown } | null | undefined)?.inline_keyboard;
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 8) return undefined;
+  const valid = rows.every(
+    (row) =>
+      Array.isArray(row) &&
+      row.length > 0 &&
+      row.every((button: unknown) => {
+        const { text, url, atum_reply: reply } = (button ?? {}) as {
+          text?: unknown;
+          url?: unknown;
+          atum_reply?: { text?: unknown };
+        };
+        if (typeof text !== "string" || !text || text.length > 64) return false;
+        return url === undefined
+          ? typeof reply?.text === "string" && readAtumActionReply(reply.text) !== null
+          : typeof url === "string" && url.startsWith("https://") && reply === undefined;
+      }),
+  );
+  return valid ? (value as AtumBotReplyMarkup) : undefined;
+}
+
+/** A confirm or cancel message whose code is damaged. It must not reach the model. */
+export function isBrokenActionReply(text: string): boolean {
+  const match = /^(?:xác\s+nhận|xac\s+nhan|hủy|huỷ|huy)\s+([0-9a-z]{12,24})$/iu.exec(
+    text.normalize("NFC").trim(),
+  );
+  return match !== null && /\d/.test(match[1]!) && readAtumActionReply(text) === null;
 }
 
 function hasLoneSurrogate(text: string): boolean {
@@ -129,7 +182,7 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
     !isPositiveSafeInt(senderId) ||
     senderId >= MAX_SAFE_BOT_CHAT_ID ||
     chatId !== senderId ||
-    wire.from?.is_bot === true ||
+    wire.from?.is_bot !== false ||
     !isPositiveSafeInt(wire.message_id) ||
     (wire.date !== undefined && !isPositiveSafeInt(wire.date))
   ) {
@@ -158,6 +211,7 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
       ? wire.from.language_code.trim()
       : undefined;
 
+  const panelContext = readAtumPanelContext(value);
   const base = {
     updateId,
     chatId,
@@ -165,6 +219,7 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
     messageId: wire.message_id,
     firstName,
     ...(languageCode ? { languageCode } : {}),
+    ...(panelContext ? { panelContext } : {}),
   };
 
   if (
@@ -172,6 +227,9 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
     wire.text.trim().length > 0 &&
     wire.text.length <= MAX_ATUM_BOT_INBOUND_TEXT_CHARS
   ) {
+    // Only a message the user sent themselves can confirm something.
+    const forwarded = Object.keys(message).some((key) => key.startsWith("forward_"));
+    if ((forwarded || wire.photo || wire.caption !== undefined) && readAtumActionReply(wire.text)) return null;
     return {
       ...base,
       text: wire.text,

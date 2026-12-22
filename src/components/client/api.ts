@@ -10,7 +10,11 @@ import type {
   TaxEntityRecord,
   VaultDocumentRecord,
 } from "@/lib/db/types";
-import type { VisualWalkthroughSpec } from "@anka-ventures/expert-react";
+import type {
+  ActionConfirmationResult,
+  ExpertActionConfirmCardProps,
+  VisualWalkthroughSpec,
+} from "@anka-ventures/expert-react";
 import type { CopyLocale } from "@/lib/copy/nobi-copy";
 import type {
   BlurryFieldItem,
@@ -392,6 +396,35 @@ export interface InlineActionChipWire {
   payload?: Record<string, string>;
 }
 
+/** One server-written result of an app action, or a proposal waiting for the user. */
+export interface ChatActionReceipt {
+  receiptId: string;
+  actionId: string;
+  status: string;
+  summary: string;
+  link?: { label: string; path: string };
+  confirmation?: ExpertActionConfirmCardProps["confirmation"];
+}
+
+export interface ChatActionPart {
+  type: "host";
+  kind: "expert.action";
+  payload: { receipts: ChatActionReceipt[] };
+}
+
+/** Confirm or cancel a proposal. Rejects when the answer was lost, so the card says so. */
+export async function decideChatAction(
+  confirmationId: string,
+  decision: "confirm" | "cancel",
+): Promise<ActionConfirmationResult> {
+  const { receipt } = await request<{ receipt: ActionConfirmationResult }>(
+    "POST",
+    "/api/chat/actions",
+    { confirmationId, decision },
+  );
+  return receipt;
+}
+
 export interface ChatSuccess {
   ok: true;
   kind: "completed" | "replay";
@@ -409,6 +442,7 @@ export interface ChatSuccess {
   citations?: ChatCitation[];
   /** Seamless in-bubble action chips (upload, MST lookup, offer, navigate). */
   inlineActions?: InlineActionChipWire[];
+  actionPart?: ChatActionPart | null;
   /** Parametric annotated external-app screen walkthrough (phone/desktop frames). */
   visualWalkthrough?: VisualWalkthroughSpec | null;
 }
@@ -422,6 +456,7 @@ export interface ChatHistoryMessage {
   createdAt: string;
   citations?: ChatCitation[];
   inlineActions?: InlineActionChipWire[];
+  actionPart?: ChatActionPart | null;
   visualWalkthrough?: VisualWalkthroughSpec | null;
 }
 
