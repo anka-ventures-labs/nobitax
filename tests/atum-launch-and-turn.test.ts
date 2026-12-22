@@ -715,27 +715,43 @@ describe("Slice A3 — Atum App Launch v1, Panel Launch v2, Reconcile Cron & Pro
         bindingRevision: 4,
       });
 
+      const calledMethods: string[] = [];
       const fetchImpl: typeof fetch = async (input, init) => {
-        expect(String(input)).toBe(`${ISSUER}/bot${BOT_TOKEN}/redeemLaunch`);
-        const body = JSON.parse(String(init?.body)) as {
-          profile: string;
-          code: string;
-        };
-        expect(body.profile).toBe("atum.app-launch-redeem/2");
-        expect(body.code).toBe(code);
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            result: { outcome: "redeemed", wire: signedPanel.wire },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+        const url = String(input);
+        if (url === `${ISSUER}/bot${BOT_TOKEN}/redeemLaunch`) {
+          calledMethods.push("redeemLaunch");
+          const body = JSON.parse(String(init?.body)) as {
+            profile: string;
+            code: string;
+          };
+          expect(body.profile).toBe("atum.app-launch-redeem/2");
+          expect(body.code).toBe(code);
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              result: { outcome: "redeemed", wire: signedPanel.wire },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url === `${ISSUER}/bot${BOT_TOKEN}/authorizeLaunch`) {
+          calledMethods.push("authorizeLaunch");
+          const body = JSON.parse(String(init?.body)) as { launch_id: string };
+          expect(body).toEqual({ launch_id: signedPanel.launchId });
+          return new Response(
+            JSON.stringify({ ok: true, result: true }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        throw new Error(`Unexpected Bot API URL: ${url}`);
       };
 
       const res = await handlePanelLaunchRequest(
         new Request(`${AUDIENCE}/atum/launch/panel?code=${code}`),
         { repo, env: baseLaunchEnv(), fetchImpl },
       );
+
+      expect(calledMethods).toEqual(["redeemLaunch", "authorizeLaunch"]);
 
       expect(res.status).toBe(303);
       expect(res.headers.get("location")).toBe(

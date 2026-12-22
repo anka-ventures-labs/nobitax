@@ -88,6 +88,7 @@ export interface AtumBotBindingRecord {
   botPersonId: number;
   accountId: string;
   bindingRevision: number;
+  platformBindingRevision?: number;
   chipRevision: number;
   status: "active" | "withdrawn";
   updatedAt: string;
@@ -446,6 +447,9 @@ export interface NobitaxRepository {
 
   upsertBotBinding(binding: AtumBotBindingRecord): Promise<AtumBotBindingRecord>;
   findBotBinding(botPersonId: number): Promise<AtumBotBindingRecord | null>;
+  findBotBindingByAccount(
+    accountId: string,
+  ): Promise<AtumBotBindingRecord | null>;
   upsertSpecialistSubject(
     subject: AtumSpecialistSubjectRecord,
   ): Promise<AtumSpecialistSubjectRecord>;

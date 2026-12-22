@@ -48,6 +48,8 @@ export const ATUM_LAUNCH_ROUTES: Readonly<Record<string, string>> =
     chat: "/chat",
     vault: "/kho-ho-so",
     risk: "/rui-ro",
+    account: "/profile",
+    settings: "/profile/privacy",
     "chat-reader": "/chat?embedded=1&commerceFree=1",
     "vault-reader": "/kho-ho-so?embedded=1&commerceFree=1",
     "risk-reader": "/rui-ro?embedded=1&commerceFree=1",
@@ -319,6 +321,11 @@ export interface AppLaunchConfig extends LaunchVerificationConfig {
   protocolVersion: string;
 }
 
+/**
+ * Parses launch verification config from env.
+ * Note: `ATUM_PLATFORM_ISSUER` MUST match Atum's production
+ * `ATUM_APP_LAUNCH_ISSUER_ORIGIN` (`https://api.atumplatform.com`).
+ */
 export function launchVerificationConfig(
   env: Partial<NodeJS.ProcessEnv> = process.env,
   now: Date = new Date(),

@@ -6,6 +6,7 @@ import {
   type SessionRecord,
   type SessionSurface,
 } from "@/lib/db";
+import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { ensureNobitaxAccountForAuthUser } from "./account-bridge";
 import { getBetterAuthSession } from "./better-auth";
 
@@ -132,6 +133,16 @@ export async function resolveAuthenticatedSession(
   if (rawToken) {
     const nativeAuth = await resolveSessionByRawToken(rawToken, repo);
     if (nativeAuth) {
+      // Embedded cookies are SameSite=None. Browser mutations (including
+      // bodyless POSTs such as purge-originals) require the app's own origin.
+      if (
+        (nativeAuth.session.surface === "atum_panel" || nativeAuth.session.surface === "atum_reader") &&
+        !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+        !/^Bearer +\S/i.test(request.headers.get("authorization") ?? "") &&
+        !requestIsSameOrigin(request)
+      ) {
+        return null;
+      }
       return {
         ...nativeAuth,
         authMethod: "session",

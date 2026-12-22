@@ -130,7 +130,8 @@ export interface IssueAtumAccountClaimOptions {
  * Security invariants:
  * - Serializes claim creation per account under `repo.withAccountLock(accountId)`.
  * - Sends only the stable random 32-byte base64url `external_account_ref_hash` (never email/UUID).
- * - Validates returned `redemption_uri` is HTTPS on exact `ATUM_PLATFORM_ISSUER` origin.
+ * - Validates returned `redemption_uri` is HTTPS on exact `ATUM_PLATFORM_ISSUER` origin
+ *   (must match Atum production `ATUM_APP_LAUNCH_ISSUER_ORIGIN`, `https://api.atumplatform.com`).
  * - Rejects platform expiry outside requested TTL (15m) + 30s clock skew.
  * - NEVER stores or logs the raw `claim_token`.
  */

@@ -1,0 +1,11 @@
+{
+  "profile": "atum.app-launch/2",
+  "path": "/atum/launch/panel",
+  "session_route_ids": [
+    "chat",
+    "vault",
+    "risk",
+    "account",
+    "settings"
+  ]
+}

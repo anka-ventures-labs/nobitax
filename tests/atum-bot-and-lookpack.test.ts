@@ -563,12 +563,53 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
         }),
       );
       expect((await confirm("https://other.example")).status).toBe(403);
+      const syncCalls: Array<{ method: string; body: Record<string, unknown> }> = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = new URL(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url,
+        );
+        const method = url.pathname.split("/").pop() ?? "";
+        const body =
+          typeof init?.body === "string"
+            ? (JSON.parse(init.body) as Record<string, unknown>)
+            : {};
+        syncCalls.push({ method, body });
+        if (method === "getLinkAttempt") {
+          return new Response(JSON.stringify({ ok: true, result: null }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (method === "reportBinding") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              result: {
+                applied: true,
+                stale: false,
+                duplicate: false,
+                binding_revision: 1,
+                linked: true,
+                link_confirmed: true,
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      });
+
       const authRes = await confirm("https://nobitax.atumplatform.com");
       expect(authRes.status).toBe(303);
       expect(authRes.headers.get("location")).toBe(
         "https://nobitax.atumplatform.com/chat?atumLinked=1",
       );
       expect(authRes.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+      expect(syncCalls.some((c) => c.method === "reportBinding")).toBe(true);
 
       const binding = await repo.findBotBinding(pairwiseUserId);
       expect(binding).not.toBeNull();
@@ -956,7 +997,8 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
       );
       expect(lookPack.profile).toBe("atum.look-pack/1");
       expect(lookPack.name).toEqual({ vi: "Nobitax", en: "Nobitax" });
-      expect(lookPack.accent.light).toBe("#F6C445");
+      expect(lookPack.accent.light).toBe("#26386B");
+      expect(lookPack.accent.dark).toBe("#FFD666");
       expect(lookPack.chat.background.light.base).toBe("#FBF8F0");
       expect(lookPack.chat.tokens.colors.owner_bubble).toBe("#FFF3C4");
       expect(lookPack.chat.tokens.colors.app_bubble).toBe("#FFFFFF");

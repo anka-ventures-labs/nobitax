@@ -1,0 +1,44 @@
+{
+  "profile": "atum.app-submission/2",
+  "declared_origin": "https://nobitax.atumplatform.com",
+  "identity": {
+    "requested_slug": "nobitax",
+    "name": "Nobitax",
+    "name_i18n": {
+      "vi": "Nobitax",
+      "en": "Nobitax"
+    },
+    "subtitle": {
+      "vi": "Tra cứu luật thuế Việt Nam, rà soát rủi ro và chuẩn bị hồ sơ",
+      "en": "Vietnam tax research, risk checks, and filing preparation"
+    },
+    "description": {
+      "vi": "Nobitax (Nobi) là công cụ hỗ trợ tra cứu văn bản pháp luật thuế Việt Nam, tính toán số liệu theo bảng quy tắc chuẩn, rà soát dấu hiệu rủi ro tuân thủ và soạn bản nháp bộ hồ sơ thuế cho cá nhân, hộ kinh doanh và doanh nghiệp nhỏ. Mọi kết quả đều trích dẫn văn bản pháp luật kèm ngày hiệu lực để bạn tự đối chiếu. Nội dung chỉ mang tính tham khảo — không phải tư vấn pháp lý hay Đại lý thuế được cấp phép.",
+      "en": "Nobitax (Nobi) is a tax research, deterministic calculation, compliance risk check, and draft filing preparation tool for individuals, household businesses, and small companies in Vietnam. Every result cites the governing statute and effective date so you can verify against primary sources. For reference only — not legal advice or a licensed Tax Agent."
+    },
+    "accent": "#26386B",
+    "icon": {
+      "file": "icon.png"
+    }
+  },
+  "legal": {
+    "terms_url": "https://nobitax.atumplatform.com/chinh-sach/quyen-va-nghia-vu",
+    "privacy_url": "https://nobitax.atumplatform.com/chinh-sach/chinh-sach-bao-mat",
+    "support_url": "https://nobitax.atumplatform.com/chinh-sach/giai-quyet-khieu-nai"
+  },
+  "endpoints": {
+    "authorize_path": "/atum/lien-ket",
+    "lifecycle_path": "/api/atum/link-events",
+    "launch_path": "/atum/launch/panel",
+    "return_paths": [
+      "/atum/lien-ket/hoan-tat"
+    ]
+  },
+  "transport": "bot_api",
+  "requests": {
+    "capabilities": [
+      "panel.embed"
+    ],
+    "memory_categories": []
+  }
+}

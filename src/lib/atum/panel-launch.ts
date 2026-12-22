@@ -7,6 +7,7 @@ import {
   parsePreservedJsonFrame,
 } from "@atum/protocol";
 import { z } from "zod";
+import { ATUM_PANEL_ORIGINS } from "./panel-origins";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
   ATUM_LAUNCH_ROUTES,
@@ -277,11 +278,6 @@ export async function redeemPanelLaunchCode(
   });
 
   for (let attempt = 0; attempt < PANEL_RETRY_LIMIT; attempt += 1) {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
-    );
     let response: Response;
     try {
       response = await fetchImpl(
@@ -294,13 +290,11 @@ export async function redeemPanelLaunchCode(
           body,
           cache: "no-store",
           redirect: "error",
-          signal: controller.signal,
+          signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
         },
       );
     } catch {
       throw new LaunchError("temporarily_unavailable", true);
-    } finally {
-      clearTimeout(timeout);
     }
 
     if (response.status === 401) {
@@ -335,6 +329,54 @@ export async function redeemPanelLaunchCode(
   throw new LaunchError("temporarily_unavailable", true);
 }
 
+/**
+ * Confirm with Atum Platform (`POST /bot<token>/authorizeLaunch`) that a
+ * redeemed `launch_id` is still authorized AFTER reserving/minting the
+ * provisional session and BEFORE activating/returning the session cookie.
+ */
+export async function authorizePanelLaunch(
+  launchId: string,
+  config: PanelLaunchConfig,
+  deps: Pick<LaunchRedeemDeps, "fetchImpl" | "timeoutMs"> = {},
+): Promise<boolean> {
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${config.apiBase}/bot${config.botToken}/authorizeLaunch`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ launch_id: launchId }),
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
+      },
+    );
+  } catch {
+    throw new LaunchError("temporarily_unavailable", true);
+  }
+
+  if (response.status === 401) {
+    throw new LaunchError("app_credential_invalid", true);
+  }
+  if (response.status !== 200) {
+    throw new LaunchError("temporarily_unavailable", true);
+  }
+
+  const envelope = (await response.json().catch(() => null)) as {
+    ok?: unknown;
+    result?: unknown;
+  } | null;
+
+  if (envelope?.ok !== true || typeof envelope.result !== "boolean") {
+    throw new LaunchError("temporarily_unavailable", true);
+  }
+  return envelope.result;
+}
+
 type ResolvedPanelAccount =
   | { ok: true; accountId: string; bindingRevision: number }
   | { ok: false; failureClass: "not_linked" | "unlinked" };
@@ -350,8 +392,13 @@ async function resolveBotPanelAccount(
   if (binding.status !== "active") {
     return { ok: false, failureClass: "unlinked" };
   }
+  // Per spec/app-launch/v2/README.md: binding_revision === 0 means no platform
+  // receipt yet, allowing an existing active local binding to resolve while
+  // still refusing missing/withdrawn bindings (never creating a shadow account).
   if (
-    binding.bindingRevision !== subject.binding_revision
+    subject.binding_revision === 0
+      ? binding.platformBindingRevision !== undefined
+      : (binding.platformBindingRevision ?? binding.bindingRevision) !== subject.binding_revision
   ) {
     return { ok: false, failureClass: "unlinked" };
   }
@@ -400,7 +447,18 @@ export async function handlePanelLaunchRequest(
     return buildLaunchFailureResponse("launch_disabled");
   }
   if (!isTopLevelNavigation(request)) {
-    return buildLaunchFailureResponse("launch_invalid");
+    // Only the panel endpoint accepts iframe navigations. Reject untrusted
+    // parents before consuming a launch code or setting a cross-site cookie.
+    try {
+      const parent = new URL(request.headers.get("referer") ?? "");
+      if (request.headers.get("sec-fetch-mode") !== "navigate" ||
+          request.headers.get("sec-fetch-dest") !== "iframe" ||
+          !ATUM_PANEL_ORIGINS.includes(parent.origin)) {
+        return buildLaunchFailureResponse("launch_invalid");
+      }
+    } catch {
+      return buildLaunchFailureResponse("launch_invalid");
+    }
   }
 
   let url: URL;
@@ -491,21 +549,48 @@ export async function handlePanelLaunchRequest(
     return buildLaunchFailureResponse("temporarily_unavailable");
   }
 
+  const activation = {
+    launchId: launch.launch_id,
+    accountId: resolved.accountId,
+    sessionId: minted.sessionId,
+  };
+
+  try {
+    await deps.onBeforeActivate?.(activation);
+  } catch {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, "activation_refused", repo);
+    return buildLaunchFailureResponse("unlinked");
+  }
+
+  let platformAuthorized = false;
+  try {
+    platformAuthorized = await authorizePanelLaunch(launch.launch_id, config, {
+      fetchImpl: deps.fetchImpl,
+    });
+  } catch (error) {
+    const failureClass = launchFailure(error).failureClass;
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, failureClass, repo);
+    return buildLaunchFailureResponse(failureClass);
+  }
+
+  if (!platformAuthorized) {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, "authorize_refused", repo);
+    return buildLaunchFailureResponse("unlinked");
+  }
+
   let activated = false;
   try {
-    const activation = {
-      launchId: launch.launch_id,
-      accountId: resolved.accountId,
-      sessionId: minted.sessionId,
-    };
-    await deps.onBeforeActivate?.(activation);
-    const rechecked = await resolveBotPanelAccount(subject, repo);
-    if (rechecked.ok && rechecked.accountId === resolved.accountId &&
-        rechecked.bindingRevision === resolved.bindingRevision) {
-      activated = await (deps.activateLaunchFn
+    activated = await repo.withAccountLock(resolved.accountId, async () => {
+      const rechecked = await resolveBotPanelAccount(subject, repo);
+      if (!rechecked.ok || rechecked.accountId !== resolved.accountId ||
+          rechecked.bindingRevision !== resolved.bindingRevision) return false;
+      return deps.activateLaunchFn
         ? deps.activateLaunchFn(activation)
-        : activateLaunchRedemption(activation, repo));
-    }
+        : activateLaunchRedemption(activation, repo);
+    });
   } catch {
     // A failed link lookup must take the same cleanup path as a refused activation.
     activated = false;

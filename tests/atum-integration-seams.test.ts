@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { syncAtumBotBindingWithPlatform } from "@/lib/atum-bot/protocol";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { DELETE as unlink } from "@/app/api/account/atum/link/route";
 import { GET as status } from "@/app/api/account/atum/status/route";
@@ -24,6 +25,39 @@ afterEach(() => {
 const pgUrl = process.env.NOBITAX_ATUM_TEST_DATABASE_URL;
 for (const backend of pgUrl ? ["memory", "postgres"] : ["memory"]) {
   describe(backend, () => {
+    it("does not roll back the local generation or apply late or stale bot receipts", async () => {
+      const repo = backend === "postgres" ? new PgNobitaxRepository(pgUrl!) : resetRepository();
+      try {
+        const { account } = await devLoginWithEmail({ email: `${randomUUID()}@nobitax.test` }, repo);
+        const botPersonId = Number.parseInt(randomUUID().slice(0, 8), 16) + 1;
+        const binding = {
+          botPersonId, accountId: account.id, bindingRevision: 8,
+          status: "active" as const, chipRevision: 2, updatedAt: new Date().toISOString(),
+        };
+        await repo.upsertBotBinding(binding);
+        const sync = (revision: number, stale: boolean) => syncAtumBotBindingWithPlatform({
+          repo, pairwiseUserId: botPersonId, accountId: account.id, bindingRevision: 8,
+          state: "linked", env: { ATUM_BOT_TOKEN: "bot_test_012345" },
+          fetchImpl: async (input) => Response.json({
+            ok: true, result: String(input).endsWith("/reportBinding")
+              ? { stale, linked: true, binding_revision: revision } : null,
+          }),
+        });
+        await sync(1, false);
+        await sync(2, true);
+        expect(await repo.findBotBinding(botPersonId)).toMatchObject({
+          bindingRevision: 8, platformBindingRevision: 1, chipRevision: 2,
+        });
+        await repo.upsertBotBinding({ ...binding, bindingRevision: 10 });
+        await sync(3, false);
+        const current = await repo.findBotBinding(botPersonId);
+        expect(current?.bindingRevision).toBe(10);
+        expect(current?.platformBindingRevision).toBeUndefined();
+      } finally {
+        if (repo instanceof PgNobitaxRepository) await repo.close();
+      }
+    });
+
     it.each(["link.unlinked", "DELETE"])("revokes both launch surfaces on %s and preserves web", async (operation) => {
       const repo = backend === "postgres" ? new PgNobitaxRepository(pgUrl!) : resetRepository();
       setRepository(repo);

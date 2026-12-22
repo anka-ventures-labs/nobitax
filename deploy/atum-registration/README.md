@@ -38,6 +38,7 @@ All Atum integration lanes ship **dormant by default** (`enabled: false`):
    - `ATUM_BOT_TOKEN`, `ATUM_BOT_ID`, `ATUM_BOT_REGISTRATION_ID`
    - `ATUM_WEBHOOK_SECRET` (independent `setWebhook.secret_token`)
    - `ATUM_LOGIN_LINK_SECRET` (>= 32-byte random HMAC secret)
+   - `ATUM_PLATFORM_ISSUER=https://api.atumplatform.com` (must match Atum production `ATUM_APP_LAUNCH_ISSUER_ORIGIN`)
    - `ATUM_BOT_API_BASE_URL=https://api.atumplatform.com`
    - `ATUM_BOT_FILE_BASE_URL=https://api.atumplatform.com`
    - `NOBITAX_APP_URL=https://nobitax.atumplatform.com`

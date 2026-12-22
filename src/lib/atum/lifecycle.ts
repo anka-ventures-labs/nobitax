@@ -8,6 +8,7 @@ import {
   parseLifecycleV2Envelope,
   type ParsedLifecycleV2Envelope,
 } from "@atum/protocol";
+import { syncAtumBotBindingWithPlatform } from "@/lib/atum-bot/protocol";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import { exactHttpsOrigin } from "./auth";
 import {
@@ -326,16 +327,22 @@ export function parseAtumLifecycleEnvelope(
   };
 }
 
+export interface ProcessAtumLifecycleOptions {
+  fetchImpl?: typeof fetch;
+  env?: Partial<NodeJS.ProcessEnv>;
+}
+
 export async function processAtumLifecycleEvent(
   verified: VerifiedAtumLifecycleEnvelope,
   repo: NobitaxRepository = getRepository(),
+  options?: ProcessAtumLifecycleOptions,
 ): Promise<ApplyLifecycleEventResult> {
   const { payload, payloadSha256 } = verified;
   const data = payload.event.data;
   const platformClaimId =
     payload.operation === "claim.redeemed" ? payload.event.data.claim_id : null;
 
-  return applyAtumLifecycleEvent(
+  const applied = await applyAtumLifecycleEvent(
     {
       eventId: payload.event.event_id,
       eventType: payload.operation,
@@ -348,4 +355,32 @@ export async function processAtumLifecycleEvent(
     },
     repo,
   );
+
+  // Best-effort Bot API 1.6 binding sync when lifecycle updates an account that
+  // also holds a Bot API binding (so platform/local binding_revision stay synced).
+  if (applied.outcome === "applied" && applied.accountId) {
+    const botBinding = await repo
+      .findBotBindingByAccount(applied.accountId)
+      .catch(() => null);
+    if (botBinding) {
+      const targetState =
+        payload.operation === "claim.redeemed" ? "linked" : "unlinked";
+      // A claim identifies a specialist subject, never a numeric Bot API
+      // person. Only explicit bot-link confirmation may restore bot access.
+      if ((botBinding.status === "active") !== (targetState === "linked")) {
+        return applied;
+      }
+      await syncAtumBotBindingWithPlatform({
+        pairwiseUserId: botBinding.botPersonId,
+        accountId: applied.accountId,
+        state: targetState,
+        bindingRevision: botBinding.bindingRevision,
+        repo,
+        env: options?.env,
+        fetchImpl: options?.fetchImpl,
+      }).catch(() => undefined);
+    }
+  }
+
+  return applied;
 }
