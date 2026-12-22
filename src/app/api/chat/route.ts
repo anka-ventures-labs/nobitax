@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
+import { requestIsSameOrigin } from "@/lib/atum/auth";
+import { CHAT_COPY } from "@/lib/copy/nobi-copy";
+import { hasCommerceText } from "@/lib/turn/gate";
 import { requireBaselineConsent } from "@/lib/consent/service";
 import { formatScopeKey, getRepository } from "@/lib/db";
 import type { InlineActionChip } from "@anka-ventures/expert-runtime";
@@ -146,7 +149,9 @@ export async function GET(request: Request) {
       id: m.id,
       turnId: m.turnId,
       role: m.role,
-      text: m.content,
+      text: commerceFree && m.role === "assistant" && hasCommerceText(m.content)
+        ? CHAT_COPY.commerceFreeReaderCard
+        : m.content,
       locale: m.locale,
       createdAt: m.createdAt,
       citations:
@@ -177,6 +182,13 @@ export async function POST(request: Request) {
   const auth = await resolveAuthenticatedSession(request);
   if (!auth) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  // The writer can now perform an opt-out. Cookie-backed calls require
+  // same-origin proof even on the standalone web surface.
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "") ||
+      (!/^Bearer +\S/i.test(request.headers.get("authorization") ?? "") && !requestIsSameOrigin(request))) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
   let body: unknown;

@@ -68,6 +68,7 @@ import {
 } from "@/lib/nobi";
 import {
   getHonestNoChargeFallback,
+  hasCommerceText,
   scrubEgressPii,
   scrubTurnPii,
   verifyDraftPrivately,
@@ -204,6 +205,7 @@ export type ExecuteTurnResult =
 /** Cards the result already carries in a field of its own. */
 const DEDICATED_CARD_KINDS = new Set([
   "verified_citations",
+  "bot_delivery_scope",
   "inline_actions",
   "visual_walkthrough",
   EXPERT_ACTION_CARD_KIND,
@@ -750,7 +752,9 @@ export async function executePrivateVerifiedTurn(
       kind: "replay",
       turnId: admission.turn.id,
       messageId: admission.turn.canonicalMessageId!,
-      text: admission.turn.canonicalReplyText!,
+      text: commerceFree && hasCommerceText(admission.turn.canonicalReplyText!)
+        ? CHAT_COPY.commerceFreeReaderCard
+        : admission.turn.canonicalReplyText!,
       outcome: admission.turn.outcome ?? "pass",
       debited: false,
       replayed: true,
@@ -825,10 +829,9 @@ export async function executePrivateVerifiedTurn(
   // Build PII-scrubbed outbound payload with ZERO entity name & ZERO previous-entity history (I1.1-7, I1.4-7)
   const outboundPayload: WriterContextPayload = {
     userText: sanitizedUserText,
-    history: scopedHistory.map((m) => ({
-      role: m.role,
-      content: scrubEgressPii(m.content),
-    })),
+    history: scopedHistory
+      .filter((m) => !commerceFree || m.role !== "assistant" || !hasCommerceText(m.content))
+      .map((m) => ({ role: m.role, content: scrubEgressPii(m.content) })),
     entityType: entity.entityType,
     entityOrdinal,
     taxYear: entity.taxYear,
@@ -864,6 +867,9 @@ export async function executePrivateVerifiedTurn(
   // P1.8: Live baseline consent fence invoked right before EVERY outbound model dispatch round
   // (Stage A, repair, and Stage B localizer).
   const checkConsentStillCurrent = async (): Promise<boolean> => {
+    if (actionBinding?.isCurrent && !(await actionBinding.isCurrent())) return false;
+    if (openItem && input.panelContext &&
+        await describeAtumPanelItem(repo, entity, input.panelContext) !== openItem) return false;
     const checkpointsOk = await recheckBaselineConsentCheckpoints(
       input.accountId,
       baselineCheckpoints as BaselineConsentCheckpoints,
@@ -1201,8 +1207,13 @@ export async function executePrivateVerifiedTurn(
       }
     }
 
+    if (deliveredToSurface && actionBinding?.isCurrent && !(await actionBinding.isCurrent())) {
+      deliveredToSurface = false;
+      deliveryBlockedReason = "stale_link_epoch";
+    }
+
     const shouldReleaseReservation =
-      isFallback || deliveryBlockedReason === "stale_consent_epoch";
+      isFallback || deliveryBlockedReason === "stale_consent_epoch" || (!!actionBinding && !deliveredToSurface);
 
     let debitId: string | null = null;
     if (reservationSource === "starter") {
@@ -1224,7 +1235,7 @@ export async function executePrivateVerifiedTurn(
       if (!shouldReleaseReservation && settledPaid) debitId = settledPaid.id;
     }
 
-    const salesOpportunity = isFallback
+    const salesOpportunity = isFallback || input.sharedRoom
       ? null
       : evaluateNobitaxSalesOpportunity({
           userText: sanitizedUserText,
@@ -1237,7 +1248,7 @@ export async function executePrivateVerifiedTurn(
       primary: chips.length === 0,
     });
     const inlineActions = filterInlineActions(
-      offer ? [...chips, offer] : chips,
+      offer && !chips.some((chip) => chip.href === offer.href) ? [...chips, offer] : chips,
       guidanceView,
     ).slice(0, MAX_INLINE_ACTIONS);
     const actionCard = actionCardPayload(receipts);
@@ -1292,6 +1303,11 @@ export async function executePrivateVerifiedTurn(
 
     // Action cards are kept on a fallback turn too: they show what the server did.
     const actionCards = [
+      // Server-only retry fence, including a crash between commit and queue freeze.
+      // No panel id, path, label or resolved item goes into the turn record.
+      ...(actionBinding?.channel === "atum_bot"
+        ? [{ kind: "bot_delivery_scope", revision: actionBinding.bindingRevision, usedPanel: !!openItem }]
+        : []),
       ...(actionCard
         ? [{ kind: EXPERT_ACTION_CARD_KIND, ref: "app_actions", payload: actionCard }]
         : []),
@@ -1339,7 +1355,7 @@ export async function executePrivateVerifiedTurn(
     await repo.updateTurn(updatedTurn);
 
     // Save PII-scrubbed user message & assistant reply strictly inside the active entity's scopeKey (P1.9)
-    if (!input.sharedRoom) {
+    if (!input.sharedRoom && deliveredToSurface) {
       await repo.appendTurnMessage({
         id: `msg_u_${randomUUID()}`,
         turnId: turn.id,

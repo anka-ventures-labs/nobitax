@@ -7,6 +7,7 @@ import {
   parseStoredPanelContext,
 } from "@/lib/atum-bot";
 import { describeAtumPanelItem } from "@/lib/atum-bot/panel-context";
+import { recordScopedDocumentConsent } from "@/lib/consent/service";
 import { MemoryNobitaxRepository, resetRepository } from "@/lib/db";
 import { resetDeliverablesStore } from "@/lib/deliverables";
 import { saveDeliverableRunAsync, type DeliverableRunRecord } from "@/lib/deliverables/store";
@@ -153,6 +154,20 @@ describe("OR-EXT-5 — Atum side-panel context", () => {
     expect((await getAtumBotQueueRow(BOT_ID, updateId, repo))?.status).toBe("done");
   });
 
+  it("drops a frozen delivery if its record is no longer owned on retry", async () => {
+    await saveRun(owner, "run_retry");
+    const other = await createMember(repo, "other@example.vn");
+    const model = scriptModel("Bộ hồ sơ này dùng để kê khai thuế.");
+    bot.rejectNextDelivery();
+    const id = await bot.send(USER, "Cái này?", vaultHint({ kind: "declaration", id: "run_retry" }));
+    expect(model.prompt()).toContain(CONTEXT_MARK);
+    expect((await getAtumBotQueueRow(BOT_ID, id, repo))?.status).toBe("failed");
+    await saveRun(other, "run_retry");
+    expect(await bot.work(60 * 60_000)).toMatchObject({ skipped: 1, sent: 0 });
+    expect(bot.messages()).toHaveLength(1);
+    expect(model.requests).toHaveLength(1);
+  });
+
   it("keeps the first copy when Atum delivers an update twice", async () => {
     const enqueue = (id: string) =>
       enqueueAtumBotUpdate(
@@ -224,6 +239,10 @@ describe("OR-EXT-5 — Atum side-panel context", () => {
     expect(await resolve("vault", "/kho-ho-so/run_1")).toContain("Bộ hồ sơ khai thuế");
     expect(await resolve("vault", "/kho-ho-so", { kind: "tax_document", id: "run_audit" })).toContain(
       "Báo cáo rà soát rủi ro",
+    );
+    expect(await resolve("vault", "/kho-ho-so", { kind: "tax_document", id: "doc_1" })).toBeNull();
+    await recordScopedDocumentConsent(
+      { accountId: owner.account.id, locale: "vi", surface: "web", action: "grant" }, repo,
     );
     const document = await resolve("vault", "/kho-ho-so", { kind: "tax_document", id: "doc_1" });
     expect(document).toContain("Chứng từ đã tải lên");

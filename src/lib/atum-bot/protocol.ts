@@ -182,7 +182,7 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
     !isPositiveSafeInt(senderId) ||
     senderId >= MAX_SAFE_BOT_CHAT_ID ||
     chatId !== senderId ||
-    wire.from?.is_bot === true ||
+    wire.from?.is_bot !== false ||
     !isPositiveSafeInt(wire.message_id) ||
     (wire.date !== undefined && !isPositiveSafeInt(wire.date))
   ) {
@@ -229,7 +229,7 @@ export function parseAtumBotUpdate(value: unknown): ParsedAtumBotUpdate | null {
   ) {
     // Only a message the user sent themselves can confirm something.
     const forwarded = Object.keys(message).some((key) => key.startsWith("forward_"));
-    if (forwarded && readAtumActionReply(wire.text)) return null;
+    if ((forwarded || wire.photo || wire.caption !== undefined) && readAtumActionReply(wire.text)) return null;
     return {
       ...base,
       text: wire.text,

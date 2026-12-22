@@ -52,11 +52,16 @@ const TOOL_OR_JSON_LEAK_PATTERNS: readonly RegExp[] = [
 const COMMERCE_ON_FREE_SURFACE_PATTERNS: readonly RegExp[] = [
   /(?:^|[^\d.,])(?:70|150|190|350|390|590)[.,]000\s*(?:đ|₫|vnđ|vnd|đồng)(?![\p{L}\d])/iu,
   /(?:^|[^\d.,])(?:70|150|190|350|390|590)\s*k(?![\p{L}\d])/iu,
-  /\/(?:thanh-toan|buy|checkout)(?:\/|\b|$)/iu,
+  /\/(?:goi-ho-so|nap-tin-nhan|thanh-toan|buy|checkout)(?:\/|\b|$)/iu,
   /\bpayos\b/iu,
   /\bvietqr\b/iu,
   /\b(?:quét mã vietqr|mua gói|nâng cấp gói)\b/iu,
 ];
+
+/** Apply the live surface policy to web replies restored on a restricted surface. */
+export function hasCommerceText(text: string): boolean {
+  return COMMERCE_ON_FREE_SURFACE_PATTERNS.some((pattern) => pattern.test(text));
+}
 
 const VIETNAMESE_DIACRITIC_RE =
   /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/iu;
@@ -307,6 +312,10 @@ export function scrubTurnPii(text: string): TurnPiiScrubResult {
   );
 
   let sanitized = text
+    // Buttons are parsed before this boundary. A pasted reference in ordinary
+    // text, a caption or history is never an instruction or provider input.
+    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{21}[AQgw](?![A-Za-z0-9_-])/g, "[ACTION_MASKED]")
+    .replace(/(?<![a-z0-9])[0-9a-hjkmnp-tv-z]{16}(?![a-z0-9])/gi, "[ACTION_MASKED]")
     .replace(EMAIL_PII_RE, "[EMAIL_MASKED]")
     .replace(VAULT_INTERNAL_PATH_RE, "[VAULT_PATH_MASKED]")
     .replace(BANK_ACCT_CONTEXT_PII_RE, "[BANK_ACCT_MASKED]")

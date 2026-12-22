@@ -168,6 +168,12 @@ export function createNobitaxActionTurn(
   input: NobitaxActionTurnInput,
 ): ActionTurn<NobitaxActionHost> {
   const { repo, entity, binding, userText } = input;
+  const isCurrent = async () => {
+    await requireBaselineConsent(entity.accountId, () => true, undefined, repo);
+    if (binding.isCurrent && !(await binding.isCurrent())) return false;
+    const active = await repo.getActiveTaxEntity(entity.accountId);
+    return !!active && entityScopeKey(active) === entityScopeKey(entity);
+  };
   return {
     ...actionBindingOf(entity, binding),
     turnId: input.turnId,
@@ -182,12 +188,10 @@ export function createNobitaxActionTurn(
       typedTaxCodes: userText === null ? [] : extractTypedTaxCodes(userText),
       surface: binding.channel,
       sessionRef: binding.sessionRef ?? null,
+      isCurrent,
     },
     authorize: async (actionId, _input, phase) => {
-      await requireBaselineConsent(entity.accountId, () => true, undefined, repo);
-      if (binding.isCurrent && !(await binding.isCurrent())) return false;
-      const active = await repo.getActiveTaxEntity(entity.accountId);
-      if (!active || entityScopeKey(active) !== entityScopeKey(entity)) return false;
+      if (!(await isCurrent())) return false;
       return phase === "dispatch" && Object.hasOwn(OPT_OUT_OBJECT, actionId)
         ? userText !== null && userAsksToTurnOff(actionId, userText)
         : true;

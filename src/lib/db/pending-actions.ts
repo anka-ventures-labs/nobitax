@@ -54,7 +54,30 @@ export function pendingActionBindingKey(binding: ActionBinding): string {
   ]);
 }
 
-interface PgPendingActionHost {
+interface ActionTurnReader {
+  findTurnById(id: string): Promise<{ requestKey: string; createdAt: string } | null>;
+}
+
+// A targeted bot worker can finish a newer update before a delayed older one.
+// Use the original update number, not the time the model finished preparing it.
+async function isOlderProposal(
+  host: ActionTurnReader,
+  incoming: PendingActionRecord,
+  pending: PendingActionRecord,
+): Promise<boolean> {
+  const next = await host.findTurnById(incoming.turnId);
+  const previous = await host.findTurnById(pending.turnId);
+  if (!next || !previous) return false;
+  if (incoming.channel === "atum_bot") {
+    const update = (key: string) => Number(key.split(":").at(-1));
+    const a = update(next.requestKey);
+    const b = update(previous.requestKey);
+    if (Number.isSafeInteger(a) && Number.isSafeInteger(b)) return a < b;
+  }
+  return Date.parse(next.createdAt) < Date.parse(previous.createdAt);
+}
+
+interface PgPendingActionHost extends ActionTurnReader {
   query(text: string, params?: unknown[]): Promise<QueryResult>;
   withAccountLock<T>(accountId: string, fn: () => Promise<T>): Promise<T>;
 }
@@ -120,11 +143,15 @@ export class PgPendingActions implements PendingActionRepository {
       await this.expire(record);
       const existing = await this.host.query(
         `SELECT * FROM app_pending_actions
-         WHERE ${BINDING_SQL} AND (turn_id = $6 OR state IN ('executing', 'uncertain'))
+         WHERE ${BINDING_SQL} AND (turn_id = $6 OR state IN ('pending', 'executing', 'uncertain'))
          ORDER BY (turn_id = $6) DESC LIMIT 1`,
         [...params, record.turnId],
       );
-      if (existing.rows[0]) return mapPendingAction(existing.rows[0]);
+      if (existing.rows[0]) {
+        const row = mapPendingAction(existing.rows[0]);
+        if (row.turnId === record.turnId || row.state !== "pending" ||
+            await isOlderProposal(this.host, record, row)) return row;
+      }
       await this.host.query(
         `UPDATE app_pending_actions SET state = 'superseded', settled_at = NOW()
          WHERE app_id = $1 AND account_id = $2 AND conversation_id = $3 AND channel = $4
@@ -300,7 +327,7 @@ interface MemoryEntry {
   decidedAtMs: number | null;
 }
 
-interface MemoryPendingActionHost {
+interface MemoryPendingActionHost extends ActionTurnReader {
   withAccountLock<T>(accountId: string, fn: () => Promise<T>): Promise<T>;
 }
 
@@ -336,6 +363,8 @@ export class MemoryPendingActions implements PendingActionRepository {
         own.find((entry) => entry.row.turnId === record.turnId) ??
         own.find((entry) => entry.row.state === "executing" || entry.row.state === "uncertain");
       if (existing) return existing.row;
+      const live = own.find((entry) => entry.row.state === "pending");
+      if (live && await isOlderProposal(this.host, record, live.row)) return live.row;
       if (
         this.entries.has(record.id) ||
         (record.code !== undefined && own.some((entry) => entry.row.code === record.code))

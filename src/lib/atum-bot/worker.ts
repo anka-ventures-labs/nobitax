@@ -32,6 +32,7 @@ import {
   botActionReply,
   createNobitaxActionTurn,
   decideNobitaxAction,
+  entityScopeKey,
   resolveNobitaxView,
   type TurnActionBinding,
 } from "@/lib/nobi";
@@ -48,6 +49,7 @@ import {
   ATUM_BOT_LOGIN_TTL_MS,
   buildAtumBotLoginUrl,
 } from "./link-token";
+import { describeAtumPanelItem } from "./panel-context";
 import {
   buildAtumUrlButtonMarkup,
   chunkAtumBotReply,
@@ -316,10 +318,8 @@ function botActionBinding(
     bindingRevision: `${binding.bindingRevision}:${linkEpoch}`,
     chatRef: `${row.botId}:${row.chatId}`,
     isCurrent: async () => {
-      const [current, link] = await Promise.all([
-        repo.findBotBinding(row.pairwiseUserId),
-        repo.findActiveAtumLinkByAccount(binding.accountId),
-      ]);
+      const current = await repo.findBotBinding(row.pairwiseUserId);
+      const link = await repo.findActiveAtumLinkByAccount(binding.accountId);
       return (
         current?.status === "active" &&
         current.accountId === binding.accountId &&
@@ -339,7 +339,7 @@ async function answerActionReply(
   accountId: string,
   actions: TurnActionBinding,
   repo: NobitaxRepository,
-): Promise<{ text: string; replyMarkup?: AtumBotReplyMarkup } | null> {
+): Promise<{ text: string; turnId?: string; replyMarkup?: AtumBotReplyMarkup } | null> {
   if (row.photoFileId) return null;
   const reply = readAtumActionReply(row.messageText);
   if (!reply) return isBrokenActionReply(row.messageText) ? { text: EXPIRED_DECISION } : null;
@@ -373,7 +373,13 @@ async function answerActionReply(
         { commerceFree: true },
       )
     : undefined;
-  return { text: result.summary, ...(replyMarkup ? { replyMarkup } : {}) };
+  // A decision receipt can repeat a private fact. Bind its retries to the
+  // original turn's consent epochs and profile just like the proposal.
+  const source = "receiptId" in result
+    ? await repo.pendingActions.find(accountId, result.idempotencyKey)
+    : null;
+  if ("receiptId" in result && !source) throw new BindingChangedError();
+  return { text: result.summary, turnId: source?.turnId, ...(replyMarkup ? { replyMarkup } : {}) };
 }
 
 function computeRetryDelayMs(attempt: number, error: unknown): number {
@@ -415,6 +421,28 @@ async function deliverFrozenReply(input: {
         throw new BindingChangedError();
       }
       await requireBaselineConsent(frozen.accountId, () => true, undefined, repo);
+      const [active, link] = await Promise.all([
+        repo.getActiveTaxEntity(frozen.accountId),
+        repo.findActiveAtumLinkByAccount(frozen.accountId),
+      ]);
+      if (!active || entityScopeKey(active) !== turn.scopeKey ||
+          (link?.linkEpoch ?? 0) !== turn.linkEpoch ||
+          (link?.bindingRevision ?? 0) !== turn.bindingRevision) {
+        throw new BindingChangedError();
+      }
+      const fence = turn.canonicalCards.find(
+        (card): card is { revision: string; usedPanel: boolean } =>
+          (card as { kind?: string } | null)?.kind === "bot_delivery_scope",
+      );
+      if (fence && fence.revision !== `${frozen.bindingRevision}:${turn.linkEpoch}`) {
+        throw new BindingChangedError();
+      }
+      // A decision is independent of the page that was open on the proposal.
+      // A frozen answer that used that page must still have access on every send.
+      if (fence?.usedPanel && (row.photoFileId || !readAtumActionReply(row.messageText)) &&
+          (!row.panelContext || !(await describeAtumPanelItem(repo, active, row.panelContext)))) {
+        throw new BindingChangedError();
+      }
     }
     const current = await repo.findBotBinding(row.pairwiseUserId);
     if (
@@ -639,6 +667,7 @@ export async function processAtumBotQueue(
                 kind: "reply",
                 ...recipient,
                 chunks: [decision.text],
+                turnId: decision.turnId,
                 ...(decision.replyMarkup ? { replyMarkup: decision.replyMarkup } : {}),
               },
               nowMs,

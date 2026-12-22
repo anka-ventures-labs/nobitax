@@ -510,6 +510,7 @@ export async function failAtumBotQueueItem(
       `UPDATE atum_bot_queue
        SET status = 'failed',
            attempts = $3,
+           panel_context = CASE WHEN $3::int >= $7::int THEN NULL ELSE panel_context END,
            next_attempt_at = $4::timestamptz,
            last_error = $5,
            updated_at = $6::timestamptz
@@ -521,6 +522,7 @@ export async function failAtumBotQueueItem(
         input.nextAttemptAt,
         input.lastError,
         nowIso,
+        ATUM_BOT_MAX_ATTEMPTS,
       ],
     );
     return;
@@ -531,6 +533,7 @@ export async function failAtumBotQueueItem(
   if (!row) return;
   row.status = "failed";
   row.attempts = input.attempts;
+  if (row.attempts >= ATUM_BOT_MAX_ATTEMPTS) row.panelContext = null;
   row.nextAttemptAt = input.nextAttemptAt;
   row.lastError = input.lastError;
   row.updatedAt = nowIso;

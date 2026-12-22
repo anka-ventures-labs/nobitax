@@ -1,4 +1,5 @@
 import type { AtumPanelContext } from "@anka-ventures/expert-atum/bot-api";
+import { requireDocumentConsent } from "@/lib/consent/service";
 import { RISK_CATEGORIES } from "@/lib/copy/nobi-copy";
 import type { NobitaxRepository, TaxEntityRecord } from "@/lib/db";
 import { findDeliverableRunByIdAsync } from "@/lib/deliverables/store";
@@ -26,12 +27,14 @@ async function findVaultItem(
   // The scoped read, without the audit entry: an unverified hint must not write anything.
   const document = await repo.findVaultDocumentInScope(buildEntityScopeParts(entity), id);
   if (document) {
+    await requireDocumentConsent(entity.accountId, () => true, undefined, repo);
     return document.status === "purged" || document.status === "refused"
       ? null
       : { kind: "tax_document", name: `Chứng từ đã tải lên, kỳ ${document.taxPeriod}` };
   }
   const run = await findDeliverableRunByIdAsync(id, repo);
-  if (!run || run.accountId !== entity.accountId || run.entityId !== entity.id) return null;
+  if (!run || run.accountId !== entity.accountId || run.entityId !== entity.id ||
+      run.taxYear !== entity.taxYear) return null;
   const name = REPORT_NAMES[run.sku];
   return name
     ? {
@@ -82,7 +85,10 @@ export async function describeAtumPanelItem(
   context: AtumPanelContext,
 ): Promise<string | null> {
   try {
-    const place = await resolveOpenPlace(repo, entity, context);
+    const active = await repo.getActiveTaxEntity(entity.accountId);
+    if (!active || active.id !== entity.id || active.entityRevision !== entity.entityRevision ||
+        active.taxYear !== entity.taxYear) return null;
+    const place = await resolveOpenPlace(repo, active, context);
     return (
       place &&
       `Người dùng đang mở trong Nobitax: ${place}. Nếu tin nhắn nói "cái này" hay "mục này" thì hiểu là mục đó. Nếu tin nhắn nêu nội dung khác thì theo tin nhắn. Đây không phải là yêu cầu thực hiện thao tác nào.`

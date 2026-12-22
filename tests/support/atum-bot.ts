@@ -28,6 +28,7 @@ export function createAtumBotQueueHarness(repo: NobitaxRepository) {
   Object.assign(process.env, ENV);
   resetAtumBotMemoryStore(repo);
   const calls: BotCall[] = [];
+  let failNextSend = false;
   // Unique per run, because a shared test database keeps earlier updates.
   let updateId = Date.now();
   // The worker spaces retries and chats out, so each run happens a little later.
@@ -39,6 +40,10 @@ export function createAtumBotQueueHarness(repo: NobitaxRepository) {
       .pop()!;
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     calls.push({ method, body });
+    if (method === "sendMessage" && failNextSend) {
+      failNextSend = false;
+      return Response.json({ ok: false, error_code: 429, parameters: { retry_after: 1 } }, { status: 429 });
+    }
     return Response.json({
       ok: true,
       result:
@@ -82,14 +87,15 @@ export function createAtumBotQueueHarness(repo: NobitaxRepository) {
     return updateId;
   };
 
-  const work = (stepMs = 1000) => {
+  const work = (stepMs = 1000, targetUpdateId?: number) => {
     nowMs = Math.max(nowMs, Date.now()) + stepMs;
-    return processAtumBotQueue({ botId: BOT_ID, repo, fetchImpl, nowMs });
+    return processAtumBotQueue({ botId: BOT_ID, repo, fetchImpl, nowMs, updateId: targetUpdateId });
   };
 
   return {
     receive,
     work,
+    rejectNextDelivery: () => { failNextSend = true; },
     send: async (userId: number, text: string, extra?: Record<string, unknown>) => {
       const id = await receive(userId, text, extra);
       await work();

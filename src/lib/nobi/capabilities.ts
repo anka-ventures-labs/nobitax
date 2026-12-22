@@ -37,6 +37,7 @@ export interface NobitaxActionHost {
   readonly typedTaxCodes: readonly string[];
   readonly surface: string;
   readonly sessionRef: string | null;
+  readonly isCurrent: () => Promise<boolean>;
 }
 
 export function entityScopeKey(entity: TaxEntityRecord): string {
@@ -295,7 +296,20 @@ async function whileExecuting(
   const { accountId } = context.scope;
   return repo.withAccountLock(accountId, async () => {
     const row = await repo.pendingActions.find(accountId, context.idempotencyKey);
-    return row?.state === "executing" ? write() : { status: "failed", retryable: false };
+    if (row?.state !== "executing") return { status: "failed", retryable: false };
+    // Recheck under the write lock. A consent withdrawal followed by a new
+    // grant must not revive a proposal from the previous consent epoch.
+    const turn = await repo.findTurnById(row.turnId);
+    const core = await repo.getConsentEpoch(accountId, "core");
+    const adult = await repo.getConsentEpoch(accountId, "adult");
+    if (!turn?.receiptCompleted || turn.accountId !== accountId ||
+        turn.scopeKey !== entityScopeKey(context.host.entity) ||
+        core?.currentAction !== "grant" || core.epoch !== turn.consentEpoch ||
+        adult?.currentAction !== "grant" || adult.epoch !== turn.adultConsentEpoch ||
+        !(await context.host.isCurrent())) {
+      return { status: "refused", reason: STALE_PROFILE };
+    }
+    return write();
   });
 }
 
@@ -549,6 +563,7 @@ function turnOff(input: {
     screen: "privacy",
     handler: async (_input, { scope, locale, idempotencyKey, host }) =>
       host.repo.withAccountLock(scope.accountId, async () => {
+        if (!(await host.isCurrent())) return { status: "refused", reason: STALE_PROFILE };
         const { decisions } = await getConsentSnapshot(
           scope.accountId,
           { displayLocale: locale },

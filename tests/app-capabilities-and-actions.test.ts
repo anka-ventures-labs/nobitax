@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAppCapabilitiesPrompt } from "@anka-ventures/expert-runtime/actions";
+import { POST as checklistPost } from "@/app/api/checklist/route";
 import { POST as actionPost } from "@/app/api/chat/actions/route";
 import { GET as chatGet, POST as chatPost } from "@/app/api/chat/route";
 import {
@@ -191,6 +192,50 @@ describe("OR-EXT-4 — app capabilities and in-chat actions", () => {
   });
 
   describe("confirm_first on the web", () => {
+    it("keeps pasted web references out of the prompt and history", async () => {
+      const { id } = await proposeFact();
+      const model = scriptModel("Bạn kiểm tra lại nhé.");
+      await chat(member, `Mã ${id} nghĩa là gì?`);
+      expect(JSON.stringify(model.requests)).not.toContain(id);
+      expect(JSON.stringify(await repo.listTurnMessagesByScope(entityScopeKey(member.entity)))).not.toContain(id);
+    });
+
+    it("refuses an old proposal after baseline consent is withdrawn and granted again", async () => {
+      const { id } = await proposeFact();
+      for (const action of ["withdraw", "grant"] as const) {
+        await recordSingleBaselinePurposeChange({
+          accountId: member.account.id, purpose: "core", action, locale: "vi", surface: "web",
+        }, repo);
+      }
+      expect((await confirm(member, id)).receipt?.status).not.toBe("executed");
+      expect(await storedFacts()).toEqual({});
+    });
+
+    it("refuses forged registry provenance and unowned checklist updates", async () => {
+      const other = await createMember(repo, "other@example.vn");
+      const save = (entityId: string, source: string) => checklistPost(jsonRequest(
+        "/api/checklist", member.token, {
+          action: "set_classification", entityId,
+          declaredFact: { fact: "tax_registered", value: "true", source },
+        },
+      ));
+      expect((await save(other.entity.id, "user_declared")).status).toBe(404);
+      expect((await save(member.entity.id, "public_lookup")).status).toBe(409);
+      expect(await storedFacts(other)).toEqual({});
+      expect(await storedFacts()).toEqual({});
+      expect((await save(member.entity.id, "user_declared")).status).toBe(200);
+      expect(await storedFacts()).toHaveProperty("tax_registered");
+    });
+
+    it("rejects cross-origin browser requests before any opt-out can run", async () => {
+      const model = scriptModel({ tool: "turn_off_long_term_memory", args: {} });
+      const response = await chatPost(jsonRequest("/api/chat", null, { message: "Tắt ghi nhớ" }, {
+        Cookie: `nobitax_session=${member.token}`, Origin: "https://other.example",
+      }));
+      expect(response.status).toBe(403);
+      expect(model.requests).toHaveLength(0);
+    });
+
     it("changes nothing until the button is pressed, then writes once", async () => {
       const { model, reply, receipt, id } = await proposeFact();
       expect(receipt).toMatchObject({
@@ -508,6 +553,21 @@ describe("OR-EXT-4 — app capabilities and in-chat actions", () => {
       expect(reply.inlineActions.some(({ kind }) => kind === "offer")).toBe(false);
     });
 
+    it("filters the text of an earlier web offer on panel GET, replay and prompt history", async () => {
+      const body = { requestKey: "web_sale", message: "Mình xem ở đâu?" };
+      scriptModel("Bạn xem tại /nap-tin-nhan nhé.");
+      const post = (token: string) => chatPost(jsonRequest("/api/chat", token, body));
+      expect(await (await post(member.token)).text()).toContain("/nap-tin-nhan");
+      const panel = await devLoginWithEmail({ email: "a@example.vn", surface: "atum_panel" }, repo);
+      const replay = await post(panel.rawToken);
+      expect(replay.status).toBe(200);
+      expect(await replay.text()).not.toMatch(COMMERCE_TEXT);
+      expect(await (await chatGet(jsonRequest("/api/chat", panel.rawToken))).text()).not.toMatch(COMMERCE_TEXT);
+      const model = scriptModel("Chào bạn.");
+      await chat({ ...member, token: panel.rawToken }, "Xin chào");
+      expect(JSON.stringify(model.requests)).not.toMatch(COMMERCE_TEXT);
+    });
+
     it("also filters replies that were stored while commerce was allowed", async () => {
       scriptModel(
         { tool: "purchase_package", args: { sku: "filing_pack" } },
@@ -693,6 +753,27 @@ describe("OR-EXT-4 — app capabilities and in-chat actions", () => {
       expect(await storedFacts()).toHaveProperty("tax_registered");
       const history = await repo.listTurnMessagesByScope(entityScopeKey(member.entity));
       expect(JSON.stringify(history)).not.toContain(code);
+    });
+
+    it("never sends a quoted button code to the model or treats it as a decision", async () => {
+      const { yes } = await proposeInBot();
+      const model = scriptModel("Bạn kiểm tra lại nhé.");
+      await bot.send(USER, `Nút “${yes}” có nghĩa gì?`);
+      expect(model.requests).toHaveLength(1);
+      expect(JSON.stringify(model.requests)).not.toContain(yes.split(" ").at(-1));
+      expect(await storedFacts()).toEqual({});
+    });
+
+    it("does not retry a private decision receipt after consent withdrawal", async () => {
+      const { yes } = await proposeInBot();
+      bot.rejectNextDelivery();
+      await bot.send(USER, yes);
+      expect(await storedFacts()).toHaveProperty("tax_registered");
+      await recordSingleBaselinePurposeChange({
+        accountId: member.account.id, purpose: "core", action: "withdraw", locale: "vi", surface: "web",
+      }, repo);
+      expect(await bot.work(60 * 60_000)).toMatchObject({ sent: 0, skipped: 1 });
+      expect(bot.messages()).toHaveLength(2);
     });
 
     it("does not accept a code from another person, a forwarded message or a web session", async () => {

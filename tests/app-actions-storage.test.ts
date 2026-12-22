@@ -238,6 +238,30 @@ describe.each(pgUrl ? ["memory", "postgres"] : ["memory"])("app action storage �
     expect(await repo.getDeclaredFacts(other.account.id, entity.id)).toBeNull();
   });
 
+  it("does not let a delayed bot update supersede a newer confirmation", async () => {
+    const user = randomInt(1_000_000, 2_000_000_000);
+    await bot.link(user, member.account.id);
+    const older = await bot.receive(user, "Tôi chưa đăng ký thuế");
+    const newer = await bot.receive(user, "Tôi đã đăng ký thuế");
+    const propose = (value: string) => scriptModel({
+      tool: "record_declared_fact",
+      args: { fact: "tax_registered", value, effective_date: "2026-01-15" },
+    }, "Bạn kiểm tra lại nhé.");
+    propose("true");
+    await bot.work(1000, newer);
+    const buttons = bot.messages().at(-1)!.body.reply_markup as {
+      inline_keyboard: Array<Array<{ atum_reply: { text: string } }>>;
+    };
+    const confirm = buttons.inline_keyboard[0]![0]!.atum_reply.text;
+    propose("false");
+    await bot.work(1000, older);
+    expect(bot.messages().at(-1)!.body.reply_markup).toBeUndefined();
+    await bot.send(user, confirm);
+    expect(await peer.getDeclaredFacts(member.account.id, member.entity.id)).toMatchObject({
+      tax_registered: { value: "true" },
+    });
+  });
+
   it("runs a bot message with panel context, a proposal and its confirmation end to end", async () => {
     const user = randomInt(1_000_000, 2_000_000_000);
     await bot.link(user, member.account.id);
