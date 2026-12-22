@@ -4,12 +4,22 @@ import { z } from "zod";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
 import { requireBaselineConsent } from "@/lib/consent/service";
 import { formatScopeKey, getRepository } from "@/lib/db";
+import type { InlineActionChip } from "@anka-ventures/expert-runtime";
+import {
+  ACTION_MESSAGE_PREFIX,
+  actionBindingOf,
+  actionPart,
+  filterInlineActions,
+  hydrateActionReceipts,
+} from "@/lib/nobi/app-actions";
+import { resolveNobitaxView } from "@/lib/nobi/capabilities";
 import { getEntityFilingProfileAsync } from "@/lib/nobi/state";
+import { sessionActionContext } from "@/lib/nobi/session-actions";
 import {
   resolvePersistedWalkthroughCard,
   type PersistedWalkthroughCard,
 } from "@/lib/nobi/visual-guides";
-import { executePrivateVerifiedTurn } from "@/lib/turn/executor";
+import { executePrivateVerifiedTurn, storedActionReceipts } from "@/lib/turn/executor";
 
 const ChatRequestSchema = z.object({
   message: z.string().min(1).max(8000),
@@ -60,14 +70,19 @@ export async function GET(request: Request) {
     revision: entity.entityRevision,
   });
 
-  const commerceFree = Boolean(auth.session.commerceFree);
-  const [rows, profile] = await Promise.all([
+  const { binding, commerceFree } = sessionActionContext(auth);
+  const view = resolveNobitaxView({ channel: binding.channel, commerceFree, locale: "vi" });
+  const [storedRows, profile] = await Promise.all([
     repo.listTurnMessagesByScope(scopeKey),
     commerceFree ? Promise.resolve(null) : getEntityFilingProfileAsync(entity),
   ]);
 
+  // A decision is already visible in its card. Its history line is for the next turn only.
+  const rows = storedRows.filter((m) => !m.id.startsWith(ACTION_MESSAGE_PREFIX));
+
   const citationsByTurnId = new Map<string, unknown[]>();
   const actionsByTurnId = new Map<string, unknown[]>();
+  const actionPartByTurnId = new Map<string, unknown>();
   const walkthroughByTurnId = new Map<string, unknown>();
 
   if (rows.length > 0) {
@@ -86,18 +101,25 @@ export async function GET(request: Request) {
       }
 
       const actCard = cards.find(
-        (c: unknown): c is { kind?: string; payload?: { actions?: Array<{ kind?: string; route?: string }> } } =>
+        (c: unknown): c is { kind?: string; payload?: { actions?: InlineActionChip[] } } =>
           Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
       );
-      if (actCard?.payload?.actions && Array.isArray(actCard.payload.actions)) {
-        const filtered = commerceFree
-          ? actCard.payload.actions.filter(
-              (a) =>
-                a.kind !== "offer" &&
-                !(typeof a.route === "string" && (a.route.includes("/goi-ho-so") || a.route.includes("/nap-tin-nhan"))),
-            )
-          : actCard.payload.actions;
-        actionsByTurnId.set(t.id, filtered);
+      if (Array.isArray(actCard?.payload?.actions)) {
+        actionsByTurnId.set(t.id, filterInlineActions(actCard.payload.actions, view));
+      }
+
+      const receipts = storedActionReceipts(cards);
+      if (receipts.length > 0) {
+        const part = actionPart(
+          await hydrateActionReceipts({
+            repo,
+            accountId: auth.account.id,
+            receipts,
+            view,
+            binding: actionBindingOf(entity, binding),
+          }),
+        );
+        if (part) actionPartByTurnId.set(t.id, part);
       }
 
       const vwCard = cards.find(
@@ -135,6 +157,10 @@ export async function GET(request: Request) {
         m.role === "assistant" && m.turnId
           ? actionsByTurnId.get(m.turnId) ?? []
           : undefined,
+      actionPart:
+        m.role === "assistant" && m.turnId
+          ? actionPartByTurnId.get(m.turnId) ?? null
+          : undefined,
       visualWalkthrough:
         m.role === "assistant" && m.turnId
           ? walkthroughByTurnId.get(m.turnId) ?? null
@@ -168,6 +194,7 @@ export async function POST(request: Request) {
     );
   }
 
+  const { binding, commerceFree } = sessionActionContext(auth, request);
   const requestKey = parsed.data.requestKey ?? `web_${randomUUID()}`;
   const result = await executePrivateVerifiedTurn({
     accountId: auth.account.id,
@@ -175,7 +202,8 @@ export async function POST(request: Request) {
     userText: parsed.data.message,
     surface: "web",
     locale: parsed.data.locale ?? "vi",
-    commerceFree: auth.session.commerceFree,
+    commerceFree,
+    actions: binding,
     signal: request.signal,
   });
 

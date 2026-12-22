@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import type { AtumPanelEntity } from "@anka-ventures/expert-react";
 import { CHAT_COPY, ENTITY_COPY } from "@/lib/copy/nobi-copy";
 import { PageColumn } from "../AppShell";
 import { EntityReadinessRing } from "../EntityReadinessRing";
 import { Icon } from "../Icon";
+import { reportPanelEntity } from "../panel-entity";
 import { useShell } from "../ShellContext";
 import { ApiError, listDeliverables, type DeliverableRunRecord } from "../client/api";
 import { readQueryParam } from "../client/hooks";
@@ -16,7 +18,12 @@ import { ENTITY_ICON, RUN_STATUS_BADGE, entityTypeFull, formatDate } from "../fo
 type Tab = "reports" | "entities";
 
 /** `/kho-ho-so` — Moon `/thu-vien` two-tab layout (M25); Tab 1 lists real deliverable runs. */
-export function VaultScreen() {
+export function VaultScreen({
+  onSelect,
+}: {
+  /** Told which report is selected in the Atum panel, and null once none is. */
+  onSelect?: (item: AtumPanelEntity | null) => void;
+} = {}) {
   const router = useRouter();
   const { entities, activeEntity, switchEntity, openAddEntity, session } = useShell();
   const [tab, setTab] = useState<Tab>("entities");
@@ -24,6 +31,20 @@ export function VaultScreen() {
   const [runs, setRuns] = useState<DeliverableRunRecord[] | null>(null);
   const [runsError, setRunsError] = useState<string | null>(null);
   const commerceFree = Boolean(session?.session.commerceFree);
+
+  // Beside the Atum chat a tap selects a report to ask about. On the web it opens the report.
+  const inPanel = session !== null && session.session.surface !== "web";
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const selectedRun =
+    inPanel && tab === "reports"
+      ? (runs?.find((r) => r.id === selectedRunId && r.entityId === activeEntity?.id) ?? null)
+      : null;
+  const selectedItem = selectedRun ? reportPanelEntity(selectedRun) : null;
+  const selectedKey = selectedItem ? JSON.stringify(selectedItem) : null;
+
+  useEffect(() => {
+    onSelect?.(selectedKey ? (JSON.parse(selectedKey) as AtumPanelEntity) : null);
+  }, [onSelect, selectedKey]);
 
   const loadRuns = useCallback(async () => {
     try {
@@ -143,30 +164,55 @@ export function VaultScreen() {
             <ul className="grid gap-2.5">
               {runs.map((run) => {
                 const entity = entities.find((e) => e.id === run.entityId);
+                const href = `/ho-so/${encodeURIComponent(run.id)}`;
+                const summary = (
+                  <>
+                    <span
+                      className="grid flex-none place-items-center"
+                      style={{ width: 40, height: 40, borderRadius: 12, background: "var(--surf2)", color: "var(--brand)" }}
+                    >
+                      <Icon name={run.sku === "filing_pack" ? "table" : "shield-check"} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <b className="nx-h3 truncate">{DRAFT_UI.skuNames[run.sku] ?? run.sku}</b>
+                        <span className={`nx-bdg ${RUN_STATUS_BADGE[run.status] ?? "na"}`}>
+                          {DRAFT_UI.runStatus[run.status] ?? run.status}
+                        </span>
+                      </span>
+                      <span className="nx-cap block tabular-nums">
+                        {entity?.customName ?? run.entityId} · Kỳ {run.taxYear} · {formatDate(run.createdAt)}
+                      </span>
+                    </span>
+                  </>
+                );
+                const cardStyle = { padding: 16, marginTop: 0, textDecoration: "none", color: "inherit" };
+                if (inPanel && run.entityId === activeEntity?.id) {
+                  const selected = run.id === selectedRunId;
+                  return (
+                    <li
+                      key={run.id}
+                      className="nx-card flex items-start gap-3"
+                      style={{ ...cardStyle, ...(selected ? { borderColor: "var(--brand)" } : {}) }}
+                    >
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedRunId(selected ? null : run.id)}
+                      >
+                        {summary}
+                      </button>
+                      <Link href={href} className="nx-btn nx-btn-q sm">
+                        {DRAFT_UI.deliverableOpen}
+                      </Link>
+                    </li>
+                  );
+                }
                 return (
                   <li key={run.id}>
-                    <Link
-                      href={`/ho-so/${encodeURIComponent(run.id)}`}
-                      className="nx-card flex items-start gap-3"
-                      style={{ padding: 16, marginTop: 0, textDecoration: "none", color: "inherit" }}
-                    >
-                      <span
-                        className="grid flex-none place-items-center"
-                        style={{ width: 40, height: 40, borderRadius: 12, background: "var(--surf2)", color: "var(--brand)" }}
-                      >
-                        <Icon name={run.sku === "filing_pack" ? "table" : "shield-check"} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <b className="nx-h3 truncate">{DRAFT_UI.skuNames[run.sku] ?? run.sku}</b>
-                          <span className={`nx-bdg ${RUN_STATUS_BADGE[run.status] ?? "na"}`}>
-                            {DRAFT_UI.runStatus[run.status] ?? run.status}
-                          </span>
-                        </span>
-                        <span className="nx-cap block tabular-nums">
-                          {entity?.customName ?? run.entityId} · Kỳ {run.taxYear} · {formatDate(run.createdAt)}
-                        </span>
-                      </span>
+                    <Link href={href} className="nx-card flex items-start gap-3" style={cardStyle}>
+                      {summary}
                       <span className="nx-btn nx-btn-q sm" aria-hidden>
                         {DRAFT_UI.deliverableOpen}
                       </span>

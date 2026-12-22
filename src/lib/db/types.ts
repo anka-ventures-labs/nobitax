@@ -1,3 +1,4 @@
+import type { PendingActionRepository } from "./pending-actions";
 import type { CopyLocale } from "@/lib/copy/nobi-copy";
 import type {
   ConsentReceipt,
@@ -372,7 +373,23 @@ export interface AuditLogRecord {
   createdAt: string;
 }
 
+export interface DeclaredFactWrite {
+  accountId: string;
+  entityId: string;
+  fact: string;
+  next: Record<string, unknown>;
+  expected?: {
+    entityRevision: number;
+    evidenceRevision: number;
+    taxYear: number;
+    /** The stored fact this write replaces. Null: it must not exist yet. */
+    prior: Record<string, unknown> | null;
+  };
+}
+
 export interface NobitaxRepository {
+  /** Single-use `confirm_first` proposals. Server-owned. */
+  readonly pendingActions: PendingActionRepository;
   readonly backend: "memory" | "postgres";
   ping(): Promise<boolean>;
 
@@ -524,6 +541,16 @@ export interface NobitaxRepository {
     accountId: string,
     entityId: string,
   ): Promise<TaxEntityRecord>;
+  /** Durable declared facts by fact id, or null when the account has no such entity. */
+  getDeclaredFacts(
+    accountId: string,
+    entityId: string,
+  ): Promise<Record<string, unknown> | null>;
+  /**
+   * Write one fact only if the entity still matches `expected`. False means a
+   * missing entity, a changed scope or a concurrent edit: nothing was written.
+   */
+  compareAndSetDeclaredFact(input: DeclaredFactWrite): Promise<boolean>;
   getOrCreateActiveContext(
     entity: TaxEntityRecord,
   ): Promise<ConversationContextRecord>;

@@ -195,6 +195,8 @@ export interface DeclaredFactRecord {
   date: string;
   source: "user_declared" | "public_lookup";
   recordedAt: string;
+  /** Hash of the confirmed proposal that wrote it, so an interrupted write can be told apart. */
+  proposalRef?: string;
 }
 
 export interface StoredRiskAuditRecord {
@@ -331,6 +333,78 @@ export function saveEntityIntakeState(state: EntityIntakeState): EntityIntakeSta
   };
   getStore().intakeByEntity.set(state.entityId, updated);
   return updated;
+}
+
+function parseDeclaredFacts(raw: Record<string, unknown>): Record<string, DeclaredFactRecord> {
+  const facts: Record<string, DeclaredFactRecord> = {};
+  for (const [fact, value] of Object.entries(raw)) {
+    if (!value || typeof value !== "object") continue;
+    const r = value as Partial<DeclaredFactRecord>;
+    if (typeof r.value !== "string" || typeof r.date !== "string" || typeof r.recordedAt !== "string") {
+      continue;
+    }
+    facts[fact] = {
+      fact,
+      value: r.value,
+      date: r.date,
+      source: r.source === "public_lookup" ? "public_lookup" : "user_declared",
+      recordedAt: r.recordedAt,
+      ...(typeof r.proposalRef === "string" ? { proposalRef: r.proposalRef } : {}),
+    };
+  }
+  return facts;
+}
+
+/**
+ * Replace the process-local declared facts with the stored ones. Throws when the
+ * entity is gone or the read fails: a missing answer must not look like "no facts".
+ */
+export async function hydrateDeclaredFacts(
+  entity: TaxEntityRecord,
+  repo: NobitaxRepository = getRepository(),
+): Promise<Record<string, DeclaredFactRecord>> {
+  const stored = await repo.getDeclaredFacts(entity.accountId, entity.id);
+  if (stored === null) throw new Error("declared_facts_entity_not_found");
+  const facts = parseDeclaredFacts(stored);
+  getOrCreateEntityIntakeState(entity).declaredFacts = facts;
+  return facts;
+}
+
+/**
+ * The single write path for declared facts. With `expectedPrior` the write also
+ * requires the same active entity, revision, evidence, year and prior value.
+ * Returns false when nothing was written.
+ */
+export async function saveDeclaredFact(
+  input: {
+    entity: TaxEntityRecord;
+    record: DeclaredFactRecord;
+    expectedPrior?: DeclaredFactRecord | null;
+  },
+  repo: NobitaxRepository = getRepository(),
+): Promise<boolean> {
+  const { entity, record, expectedPrior } = input;
+  const written = await repo.compareAndSetDeclaredFact({
+    accountId: entity.accountId,
+    entityId: entity.id,
+    fact: record.fact,
+    next: { ...record },
+    ...(expectedPrior === undefined
+      ? {}
+      : {
+          expected: {
+            entityRevision: entity.entityRevision,
+            evidenceRevision: entity.evidenceRevision,
+            taxYear: entity.taxYear,
+            prior: expectedPrior === null ? null : { ...expectedPrior },
+          },
+        }),
+  });
+  if (written) {
+    const state = getOrCreateEntityIntakeState(entity);
+    state.declaredFacts = { ...state.declaredFacts, [record.fact]: record };
+  }
+  return written;
 }
 
 export async function getEntityFilingProfileAsync(
@@ -506,6 +580,7 @@ export async function evaluateEntityEvidence(
   entity: TaxEntityRecord,
   repo: NobitaxRepository = getRepository(),
 ): Promise<EvaluatedEntityEvidence> {
+  await hydrateDeclaredFacts(entity, repo);
   const state = getOrCreateEntityIntakeState(entity);
   const allAccountEntities = await repo.listTaxEntities(entity.accountId);
   const samePersonHkdEntities = allAccountEntities.filter(

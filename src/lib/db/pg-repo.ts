@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Pool, type PoolClient, type QueryResult } from "pg";
 import type { WithdrawalEffect } from "@anka-ventures/expert-consent";
 import { ConsentFenceError } from "./memory-repo";
+import { PgPendingActions } from "./pending-actions";
 import {
   formatScopeKey,
   type AccountRecord,
@@ -18,6 +19,7 @@ import {
   type ConsentEpochRecord,
   type ConsentIntentRecord,
   type ConversationContextRecord,
+  type DeclaredFactWrite,
   type EntityScopeKeyParts,
   type ErasureTombstoneRecord,
   type MemoryNoteRecord,
@@ -92,6 +94,7 @@ export function getActivePgTxClient(): PoolClient | null {
 
 export class PgNobitaxRepository implements NobitaxRepository {
   readonly backend = "postgres" as const;
+  readonly pendingActions = new PgPendingActions(this);
   private readonly pool: Pool;
   private readonly localLocks = new Map<string, Promise<unknown>>();
   private readonly txStorage = sharedPgTxStorage;
@@ -1189,6 +1192,46 @@ export class PgNobitaxRepository implements NobitaxRepository {
     );
     if (!res.rows[0]) throw new Error("Entity not found");
     return mapTaxEntity(res.rows[0]);
+  }
+
+  async getDeclaredFacts(
+    accountId: string,
+    entityId: string,
+  ): Promise<Record<string, unknown> | null> {
+    const res = await this.executor.query(
+      "SELECT declared_facts_json FROM tax_entities WHERE account_id = $1 AND id = $2",
+      [accountId, entityId],
+    );
+    return res.rows[0] ? (res.rows[0].declared_facts_json ?? {}) : null;
+  }
+
+  async compareAndSetDeclaredFact(input: DeclaredFactWrite): Promise<boolean> {
+    const { expected } = input;
+    const res = await this.executor.query(
+      `UPDATE tax_entities
+       SET declared_facts_json = jsonb_set(declared_facts_json, ARRAY[$3::text], $4::jsonb, TRUE),
+           updated_at = NOW()
+       WHERE account_id = $1 AND id = $2
+         AND ($5::boolean IS FALSE OR (
+           is_active = TRUE
+           AND entity_revision = $6::int
+           AND evidence_revision = $7::int
+           AND tax_year = $8::int
+           AND (declared_facts_json -> $3::text) IS NOT DISTINCT FROM $9::jsonb
+         ))`,
+      [
+        input.accountId,
+        input.entityId,
+        input.fact,
+        JSON.stringify(input.next),
+        expected !== undefined,
+        expected?.entityRevision ?? null,
+        expected?.evidenceRevision ?? null,
+        expected?.taxYear ?? null,
+        expected?.prior ? JSON.stringify(expected.prior) : null,
+      ],
+    );
+    return res.rowCount === 1;
   }
 
   async getOrCreateActiveContext(

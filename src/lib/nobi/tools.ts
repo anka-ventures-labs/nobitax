@@ -30,8 +30,9 @@ import {
 } from "./state";
 
 /**
- * Exact 16-tool inventory in fixed alphabetical order for prompt-cache stability
+ * Exact 15-tool native inventory in fixed alphabetical order for prompt-cache stability
  * (PRODUCT_AND_TOOLS.md §3 & ARCHITECTURE_PLAN.md §6.2).
+ * Anything that changes data or opens a screen is an app action (`capabilities.ts`), not a tool here.
  * ZERO tools accept `entity_id`, `taxpayer_key`, or `account_id` (I1.1-5).
  */
 export const NOBI_TOOL_NAMES = [
@@ -48,7 +49,6 @@ export const NOBI_TOOL_NAMES = [
   "get_tax_calendar",
   "load_skill",
   "lookup_legal_provision",
-  "propose_declared_fact",
   "run_risk_snapshot",
   "search_legal_corpus",
 ] as const;
@@ -410,35 +410,6 @@ export const NOBI_TOOL_SCHEMAS: readonly OpenRouterToolDefinition[] = Object.fre
   {
     type: "function",
     function: {
-      name: "propose_declared_fact",
-      description:
-        "Propose storing a user-declared tax fact (returns pending_confirmation; never mutates until user presses confirm).",
-      parameters: {
-        type: "object",
-        properties: {
-          fact: {
-            type: "string",
-            enum: [
-              "tax_registered",
-              "return_filed",
-              "method_chosen",
-              "einvoice_registered",
-              "bank_accounts_notified",
-              "dependents_registered",
-              "resident_status",
-              "other_business_activity",
-            ],
-          },
-          value: { type: "string" },
-          date: { type: "string" },
-        },
-        required: ["fact", "value"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "run_risk_snapshot",
       description:
         "Run the free 4-rule self-declared risk snapshot (R01, R03, R05, R11). Structurally incapable of returning green.",
@@ -496,7 +467,6 @@ export type ToolResultStatus =
   | "insufficient_evidence"
   | "uncertain"
   | "not_found"
-  | "pending_confirmation"
   | "wrong_entity"
   | "error";
 
@@ -1398,27 +1368,6 @@ export async function executeNobiTool(
           kind: "invoice_check",
           ref: doc.id,
           payload: { valid: report.valid, checks: report.checks, note: report.note },
-        },
-      });
-    }
-
-    case "propose_declared_fact": {
-      // NEVER mutates state directly — returns pending_confirmation for explicit user button press (§3.1)
-      const fact = String(args.fact ?? "").trim();
-      const value = String(args.value ?? "").trim();
-      const date = typeof args.date === "string" ? args.date : ctx.asOfDate;
-      return makeBaseResult(ctx, "pending_confirmation", {
-        data: {
-          fact,
-          value,
-          date,
-          requires_user_button: true,
-          evidence_revision: ctx.entity.evidenceRevision,
-        },
-        card: {
-          kind: "confirm_declared_fact",
-          ref: `decl_${fact}_r${ctx.entity.evidenceRevision}`,
-          payload: { fact, value, date, evidenceRevision: ctx.entity.evidenceRevision },
         },
       });
     }

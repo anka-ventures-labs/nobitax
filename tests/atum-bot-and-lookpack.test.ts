@@ -404,7 +404,9 @@ describe("Slice A1 — Atum Bot API DM Channel, Look Pack & Registration Manifes
       const firstSend = calls.find((c) => c.method === "sendMessage");
       expect(firstSend).toBeDefined();
       expect(firstSend!.idempotencyKey).toBe(`${TEST_BOT_ID}:5001:0`);
-      expect(String(firstSend!.body.text)).not.toContain("https://");
+      expect(firstSend!.body.text).toBe(
+        "Chào bạn! Mình là Nobitax — trợ lý AI chuyên về thuế Việt Nam. Mình có thể giúp bạn tra cứu quy định thuế có trích dẫn điều khoản, tính thuế, rà soát rủi ro tuân thủ và chuẩn bị hồ sơ kê khai ngay trong cuộc trò chuyện này.\n\nBấm nút bên dưới để đăng nhập hoặc liên kết tài khoản Nobitax và bắt đầu nhé.",
+      );
       const keyboard = (
         firstSend!.body.reply_markup as {
           inline_keyboard: Array<Array<{ text: string; url: string }>>;

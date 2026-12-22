@@ -35,20 +35,36 @@ import {
   type TurnRecord,
   type TurnSurface,
 } from "@/lib/db";
+import type { AtumPanelContext } from "@anka-ventures/expert-atum/bot-api";
 import { verifyAtumLinkEpochCurrent } from "@/lib/atum/account-link";
+import { describeAtumPanelItem } from "@/lib/atum-bot/panel-context";
 import {
-  buildInlineActionsForTurn,
+  actionBindingOf,
+  actionCardPayload,
+  actionChips,
+  actionPart,
+  buildSalesOfferChip,
   ConsentWithdrawnMidTurnError,
   evaluateNobitaxSalesOpportunity,
+  EXPERT_ACTION_CARD_KIND,
+  filterInlineActions,
   getEntityFilingProfileAsync,
+  guardActionClaims,
+  hydrateActionReceipts,
+  MAX_INLINE_ACTIONS,
+  receiptText,
+  resolveNobitaxView,
   resolvePersistedWalkthroughCard,
   runLc2Localizer,
   runLc2RepairWriter,
   runLc2WriterPipeline,
   selectPersistedWalkthroughForTurn,
+  startTurnActions,
+  type ActionReceiptView,
   type CacheTelemetry,
   type NobiToolName,
   type PersistedWalkthroughCard,
+  type TurnActionBinding,
 } from "@/lib/nobi";
 import {
   getHonestNoChargeFallback,
@@ -92,6 +108,8 @@ export interface WriterContextPayload {
   locale: CopyLocale;
   asOfDate: string;
   versionSetId: string;
+  /** The item open in the Atum panel, resolved from the user's own records. */
+  openItem?: string;
 }
 
 export interface TurnPipelineHooks {
@@ -131,6 +149,10 @@ export interface ExecuteTurnInput {
   botDelivery?: "dm_queue";
   /** Never mix group input or replies with the private taxpayer conversation. */
   sharedRoom?: boolean;
+  /** The authenticated session or chat that may use app actions. Without it: guidance only. */
+  actions?: TurnActionBinding;
+  /** Untrusted hint about what the Atum panel shows. Resolved again before use. */
+  panelContext?: AtumPanelContext | null;
   signal?: AbortSignal;
   claimLeaseMs?: number;
   hooks?: TurnPipelineHooks;
@@ -157,6 +179,8 @@ export type ExecuteTurnResult =
       toolsUsed: NobiToolName[];
       citations: readonly RenderedCitation[];
       inlineActions?: readonly InlineActionChip[];
+      /** Server-written receipts and confirmations of this turn. */
+      actionPart: ReturnType<typeof actionPart>;
       visualWalkthrough?: VisualWalkthroughSpec | null;
       claims: readonly LedgerClaim[];
       telemetry?: CacheTelemetry;
@@ -176,6 +200,27 @@ export type ExecuteTurnResult =
       starterRemaining?: number;
       paidRemaining?: number;
     };
+
+/** Cards the result already carries in a field of its own. */
+const DEDICATED_CARD_KINDS = new Set([
+  "verified_citations",
+  "inline_actions",
+  "visual_walkthrough",
+  EXPERT_ACTION_CARD_KIND,
+]);
+
+function isPublicCard(card: unknown): boolean {
+  const kind = card && typeof card === "object" ? (card as { kind?: string }).kind : undefined;
+  return kind === undefined || !DEDICATED_CARD_KINDS.has(kind);
+}
+
+export function storedActionReceipts(cards: readonly unknown[]): readonly ActionReceiptView[] {
+  const card = cards.find(
+    (candidate): candidate is { payload?: { receipts?: ActionReceiptView[] } } =>
+      (candidate as { kind?: string } | null)?.kind === EXPERT_ACTION_CARD_KIND,
+  );
+  return card?.payload?.receipts ?? [];
+}
 
 async function* singleChunkStream(text: string): AsyncIterable<string> {
   yield text;
@@ -272,7 +317,7 @@ function createNobitaxRuntime(
 
 /**
  * Shared Private-Verified Turn Executor (ARCHITECTURE_PLAN §6.1, §6.3; P1.2 invariants I1.2-1..8).
- * Wired to `src/lib/nobi` (16 tools, 12 skills, LC2 pipeline) + `@nobitax/tax-engine` + `@nobitax/legal-core` `verifyTurnOutput`.
+ * Wired to `src/lib/nobi` (15 native tools + app actions, 12 skills, LC2 pipeline) + `@nobitax/tax-engine` + `@nobitax/legal-core` `verifyTurnOutput`.
  * Used identically by Web (`/api/chat`), Atum Specialist (`/api/atum/turn`), and Atum Bot (`/api/atum/bot/webhook`).
  */
 export async function executePrivateVerifiedTurn(
@@ -281,8 +326,18 @@ export async function executePrivateVerifiedTurn(
 ): Promise<ExecuteTurnResult> {
   const startedAt = Date.now();
   const locale: CopyLocale = input.locale ?? "vi";
+  const actionBinding = input.sharedRoom ? undefined : input.actions;
   const commerceFree =
-    input.surface === "atum_bot" ? true : Boolean(input.commerceFree);
+    input.surface === "atum_bot" || (actionBinding && actionBinding.channel !== "web")
+      ? true
+      : Boolean(input.commerceFree);
+  const guidanceView = resolveNobitaxView({
+    shared: actionBinding === undefined,
+    channel: actionBinding?.channel ?? (input.surface === "web" ? "web" : "atum_bot"),
+    commerceFree,
+    locale,
+  });
+  let turnActions: ReturnType<typeof startTurnActions> | undefined;
   const budgets: TurnStageBudgets = {
     ...DEFAULT_STAGE_BUDGETS,
     ...(input.hooks?.stageBudgets ?? {}),
@@ -516,6 +571,7 @@ export async function executePrivateVerifiedTurn(
         return {
           kind: "replay" as const,
           turn: existingTurn,
+          entity,
           outboxDeliveryId: existingOutbox?.id,
           starterRemaining: Math.max(0, DEFAULT_STARTER_MESSAGES - used),
           paidRemaining: paidBal.totalPaidRemaining,
@@ -658,17 +714,17 @@ export async function executePrivateVerifiedTurn(
       (c): c is { kind: string; payload?: { actions?: InlineActionChip[] } } =>
         Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
     );
-    const rawActions = actionsCard?.payload?.actions ?? [];
-    const filteredActions = commerceFree
-      ? rawActions.filter(
-          (a) =>
-            a.kind !== "offer" &&
-            !(
-              typeof a.href === "string" &&
-              (a.href.includes("/goi-ho-so") || a.href.includes("/nap-tin-nhan"))
-            ),
-        )
-      : rawActions;
+    const filteredActions = filterInlineActions(
+      actionsCard?.payload?.actions ?? [],
+      guidanceView,
+    );
+    const actionReceipts = await hydrateActionReceipts({
+      repo,
+      accountId: input.accountId,
+      receipts: storedActionReceipts(replayCards),
+      view: guidanceView,
+      binding: actionBinding ? actionBindingOf(admission.entity, actionBinding) : null,
+    });
 
     const vwCard = replayCards.find(
       (c): c is { kind: string; payload?: PersistedWalkthroughCard } =>
@@ -705,17 +761,11 @@ export async function executePrivateVerifiedTurn(
       paidRemaining: admission.paidRemaining,
       scopeKey: admission.turn.scopeKey,
       versionSetId: admission.turn.versionSetId,
-      cards: replayCards.filter((c) => {
-        const k = c && typeof c === "object" ? (c as { kind?: string }).kind : null;
-        return (
-          k !== "verified_citations" &&
-          k !== "inline_actions" &&
-          k !== "visual_walkthrough"
-        );
-      }),
+      cards: replayCards.filter(isPublicCard),
       toolsUsed: [],
       citations: citationCard?.payload?.citations ?? [],
       inlineActions: filteredActions,
+      actionPart: actionPart(actionReceipts),
       visualWalkthrough: resolvedReplayWalkthrough,
       claims: [],
     };
@@ -754,6 +804,24 @@ export async function executePrivateVerifiedTurn(
     claims: collectedClaims,
   });
 
+  if (actionBinding) {
+    turnActions = startTurnActions({
+      repo,
+      entity,
+      binding: actionBinding,
+      turnId: turn.id,
+      commerceFree,
+      locale,
+      legalDataAsOf: activeVersion.legalDataAsOf,
+      userText: input.userText,
+      signal: rootAbortController.signal,
+    });
+  }
+  const openItem =
+    input.panelContext && actionBinding?.channel === "atum_bot"
+      ? await describeAtumPanelItem(repo, entity, input.panelContext)
+      : null;
+
   // Build PII-scrubbed outbound payload with ZERO entity name & ZERO previous-entity history (I1.1-7, I1.4-7)
   const outboundPayload: WriterContextPayload = {
     userText: sanitizedUserText,
@@ -767,6 +835,7 @@ export async function executePrivateVerifiedTurn(
     locale,
     asOfDate: activeVersion.legalDataAsOf,
     versionSetId: activeVersion.versionSetId,
+    ...(openItem ? { openItem } : {}),
   };
   input.hooks?.onOutboundPayload?.(outboundPayload);
 
@@ -829,6 +898,9 @@ export async function executePrivateVerifiedTurn(
       locale: ctxPayload.locale,
       repo,
       commerceFree,
+      view: guidanceView,
+      actions: turnActions,
+      openItem: ctxPayload.openItem,
       signal,
       checkConsentStillCurrent,
     });
@@ -1001,6 +1073,18 @@ export async function executePrivateVerifiedTurn(
     canonicalText = getHonestNoChargeFallback(locale);
   }
 
+  // Nothing may take effect after this point, or the reply could not mention it.
+  await turnActions?.close();
+  const receipts = turnActions?.receipts ?? [];
+  if (outcome !== "fallback") {
+    // Last text pass: what the model says it did must match a receipt.
+    canonicalText = await guardActionClaims(canonicalText, receipts);
+    if (!canonicalText) outcome = "fallback";
+  }
+  if (outcome === "fallback") {
+    canonicalText = receiptText(receipts) || getHonestNoChargeFallback(locale);
+  }
+
   // Optional hook (e.g. typing wait in tests for F1.1-03 / F1.1-04) before final commit & delivery
   if (!consentWithdrawnDuringDispatch && input.hooks?.onBeforeDelivery) {
     await input.hooks.onBeforeDelivery();
@@ -1147,15 +1231,16 @@ export async function executePrivateVerifiedTurn(
           history: scopedHistory.map((m) => ({ role: m.role, content: m.content })),
           commerceFree,
         });
-    const inlineActions = isFallback
-      ? []
-      : buildInlineActionsForTurn({
-          userText: sanitizedUserText,
-          replyText: canonicalText,
-          toolsUsed: collectedToolsUsed,
-          salesOpportunity,
-          commerceFree,
-        });
+    const chips = turnActions ? actionChips(receipts, turnActions.view) : [];
+    const offer = buildSalesOfferChip(salesOpportunity, {
+      commerceFree,
+      primary: chips.length === 0,
+    });
+    const inlineActions = filterInlineActions(
+      offer ? [...chips, offer] : chips,
+      guidanceView,
+    ).slice(0, MAX_INLINE_ACTIONS);
+    const actionCard = actionCardPayload(receipts);
 
     // Deterministic walkthrough card selection (TA-10: reads ONLY tool calls, claims, & sanitized userText — NEVER model reply!)
     const boundClaimsMap: Record<string, { value: string; claimId: string }> = {};
@@ -1205,8 +1290,17 @@ export async function executePrivateVerifiedTurn(
         })
       : null;
 
+    // Action cards are kept on a fallback turn too: they show what the server did.
+    const actionCards = [
+      ...(actionCard
+        ? [{ kind: EXPERT_ACTION_CARD_KIND, ref: "app_actions", payload: actionCard }]
+        : []),
+      ...(inlineActions.length > 0
+        ? [{ kind: "inline_actions", ref: "actions", payload: { actions: inlineActions } }]
+        : []),
+    ];
     const finalCards = isFallback
-      ? []
+      ? actionCards
       : [
           ...collectedCards,
           ...(collectedCitations.length > 0
@@ -1218,15 +1312,7 @@ export async function executePrivateVerifiedTurn(
                 },
               ]
             : []),
-          ...(inlineActions.length > 0
-            ? [
-                {
-                  kind: "inline_actions",
-                  ref: "actions",
-                  payload: { actions: inlineActions },
-                },
-              ]
-            : []),
+          ...actionCards,
           ...(walkthroughWithinBudget
             ? [
                 {
@@ -1323,23 +1409,18 @@ export async function executePrivateVerifiedTurn(
       paidRemaining: paidBal.totalPaidRemaining,
       scopeKey: turn.scopeKey,
       versionSetId: turn.versionSetId,
-      cards: finalCards.filter((c) => {
-        const k = c && typeof c === "object" ? (c as { kind?: string }).kind : null;
-        return (
-          k !== "verified_citations" &&
-          k !== "inline_actions" &&
-          k !== "visual_walkthrough"
-        );
-      }),
+      cards: finalCards.filter(isPublicCard),
       toolsUsed: collectedToolsUsed,
       citations: isFallback ? [] : collectedCitations,
       inlineActions,
+      actionPart: actionPart(actionCard?.receipts ?? []),
       visualWalkthrough: resolvedWalkthrough,
       claims: isFallback ? [] : collectedClaims,
       telemetry: collectedTelemetry,
     };
   });
   } finally {
+    await turnActions?.close();
     clearTimeout(rootDeadlineTimer);
     if (input.signal) {
       input.signal.removeEventListener("abort", onCallerAbort);

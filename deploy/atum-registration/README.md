@@ -34,6 +34,8 @@ All Atum integration lanes ship **dormant by default** (`enabled: false`):
    on production PostgreSQL and verify `atum_bot_queue`, `atum_bot_welcome_throttle`,
    `atum_bot_login_nonces`, `atum_identity_links`, `atum_lifecycle_events`,
    `atum_launch_redemptions`, and `atum_group_reply_cache`.
+   Every later release also needs all pending migrations before its app build: `014` and `015`
+   add columns that the bot queue and declared facts write to.
 2. **Provision Independent Secrets on Nobitax Runtime** (never copy into git or logs):
    - `ATUM_BOT_TOKEN`, `ATUM_BOT_ID`, `ATUM_BOT_REGISTRATION_ID`
    - `ATUM_WEBHOOK_SECRET` (independent `setWebhook.secret_token`)

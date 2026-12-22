@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { AtumPanelEntity } from "@anka-ventures/expert-react";
 import { CHAT_COPY, RISK_CATEGORIES } from "@/lib/copy/nobi-copy";
 import { parseLegalBasisSegments } from "@/lib/legal-links";
 import { PageColumn } from "../AppShell";
 import { Icon } from "../Icon";
+import { riskPanelEntity } from "../panel-entity";
 import { useShell } from "../ShellContext";
 import {
   ApiError,
@@ -103,7 +105,12 @@ function claimValueText(claim: ClaimLike): string {
 }
 
 /** `/rui-ro` — free 4-rule quick snapshot + live 14-category traffic-light scorecard (M14–M15). */
-export function RiskScreen() {
+export function RiskScreen({
+  onSelect,
+}: {
+  /** Told which finding is open, and null once it is closed. */
+  onSelect?: (item: AtumPanelEntity | null) => void;
+} = {}) {
   const { activeEntity, entityEpoch, session } = useShell();
   const isSme = activeEntity?.entityType === "sme";
   const commerceFree = Boolean(session?.session.commerceFree);
@@ -113,6 +120,11 @@ export function RiskScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [openRisk, setOpenRisk] = useState<RiskId | null>(null);
+
+  useEffect(() => {
+    setOpenRisk(null);
+  }, [activeEntity?.id]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -147,6 +159,11 @@ export function RiskScreen() {
   const findings = new Map<string, RiskFinding>();
   if (auditOut) auditOut.categories.forEach((c) => findings.set(c.id, c));
   else if (snapshot) snapshot.findings.forEach((f) => findings.set(f.id, f as unknown as RiskFinding));
+
+  const shownRisk = openRisk && !isSme && findings.has(openRisk) ? openRisk : null;
+  useEffect(() => {
+    onSelect?.(activeEntity && shownRisk ? riskPanelEntity(activeEntity, shownRisk) : null);
+  }, [onSelect, activeEntity, shownRisk]);
 
   const penaltyClaims = (auditOut?.claims ?? snapshot?.claims ?? []).filter((c) => c.field.startsWith("penalty."));
 
@@ -302,7 +319,15 @@ export function RiskScreen() {
                   <span className={`nx-bdg ${BADGE_CLASS[level]}`}>{LOCKED_RISK_LEVELS[level].short}</span>
                 </div>
                 {f && !isSme ? (
-                  <details className="mt-1.5" style={{ paddingLeft: 22 }}>
+                  <details
+                    key={activeEntity?.id}
+                    className="mt-1.5"
+                    style={{ paddingLeft: 22 }}
+                    onToggle={(event) => {
+                      const { open } = event.currentTarget;
+                      setOpenRisk((current) => (open ? cat.id : current === cat.id ? null : current));
+                    }}
+                  >
                     <summary className="nx-cap" style={{ cursor: "pointer", color: "var(--link)", fontWeight: 600 }}>
                       {DRAFT_UI.auditDetails}
                     </summary>

@@ -181,7 +181,7 @@ export const COMPILED_SKILLS: readonly CompiledSkill[] = Object.freeze([
     name: "platform-sellers-and-creators",
     title: "Platform Sellers and Creators",
     useWhen: "E-commerce marketplaces, affiliate commissions, and digital creator income",
-    directsTools: ["calc_hkd_tax", "propose_declared_fact", "search_legal_corpus", "lookup_legal_provision"],
+    directsTools: ["calc_hkd_tax", "record_declared_fact", "search_legal_corpus", "lookup_legal_provision"],
     body: [
       "# Platform Sellers and Creators",
       "1. Classify income nature before any calculation.",

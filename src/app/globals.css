@@ -1094,6 +1094,18 @@ dd {
   padding: 14px 14px 12px;
   box-shadow: var(--sh);
 }
+.nx-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  --expert-action-border: var(--line);
+  --expert-action-card-bg: var(--surf);
+  --expert-action-fg: var(--tx);
+  --expert-action-link: var(--link);
+}
+.nx-actions span {
+  white-space: pre-line;
+}
 .nx-acard .t {
   font: 600 16px/22px var(--font-be-vietnam-pro), sans-serif;
   margin-top: 2px;

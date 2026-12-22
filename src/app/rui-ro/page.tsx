@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
-import { RiskScreen } from "@/components/screens/RiskScreen";
+import { RiskPanelScreen } from "@/components/screens/PanelScreens";
 
 export const metadata: Metadata = { title: "Kiểm tra rủi ro · Nobitax" };
 
 export default function RiskPage() {
   return (
     <AppShell guard="full">
-      <RiskScreen />
+      <RiskPanelScreen />
     </AppShell>
   );
 }

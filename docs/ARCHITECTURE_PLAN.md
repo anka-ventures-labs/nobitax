@@ -81,7 +81,7 @@ Statute numbers, thresholds and deadlines elsewhere in this document still come 
 | Paid completion | Coverage percentage per requirement | Cell-level completeness per person, entity, year, SKU, obligation, source and period; server-side SKU eligibility; person-year aggregation (§4.3, §4.5) |
 | Checkout timing | Pay first; the run waited inside `prepare` | **Intake first**: no checkout until the completeness gate passes for that SKU; a hold after payment is the rare case of evidence changing after checkout (§4.5.3) |
 | Risk catalogue | IDs drifted from the copy | One versioned catalogue, IDs and labels identical to copy pack v0.4 (§4.1) |
-| Tools | 26 callable schemas | 16 (`PRODUCT_AND_TOOLS.md` §3) |
+| Tools | 26 callable schemas | 15 native tools plus app actions (`PRODUCT_AND_TOOLS.md` §3, §3.8) |
 | Onboarding in Atum | Native intake, with a fallback | One shared signed panel page; `app-intake-direct` is not used (§1.2 row 7) |
 
 ## 1. Adopt and reuse inventory
@@ -174,7 +174,7 @@ Deleted from the v0.1 custom list: the TypeScript citation extractor, the 170k-r
  │                                   ▼                                                                   │
  │  SHARED TURN EXECUTOR (expert-runtime)          one 55 s deadline; nothing below is visible           │
  │   Jev hint (≤900 ms, hint only)                                                                       │
- │     └► Stage A  writer + 16 tools ─────────────────► DETERMINISTIC ENGINES (in-process, pure TS)      │
+ │     └► Stage A  writer + 15 tools ─────────────────► DETERMINISTIC ENGINES (in-process, pure TS)      │
  │          tools return TYPED CLAIMS                    E1 Risk Check    E2 Tax & Method Calculator     │
  │     └► private gate ─► ≤1 repair                      E3 Intake + completeness cells / Gap Detector   │
  │     └► Stage B  localizer (claim tokens kept)         E4 Legal corpus + validity projection           │
@@ -237,7 +237,7 @@ Moon is the bar. Each difference has a reason; "same" means the Moon design is t
 | Writer | LC2: Luna at **medium**, then Gemini conversation-izer at low | Luna at **high** (Terra as bake-off), then Gemini localizer at low, which also renders English | Tax answers need multi-step statutory reasoning. The second stage also carries the VI/EN requirement Moon does not have. |
 | Post-writer checks | Deterministic family checks, mostly **observational** on the one path; delivery guards enforce | Deterministic gate that **enforces privately, before anything is visible**: typed-claim binding, server-built citations with projected validity, guarantee guard, code-rendered status and scope. Outcomes are pass, repaired, or the no-charge fallback. No sentence stripping. | A wrong number or a repealed citation in a tax answer is the product's main liability. Moon's history (retired LLM claim checker) is why the gate uses no model. |
 | Tools and skills | Static Markdown skills compiled by `scripts/build-skills.mjs`; chart, timing, tarot, compatibility and report tools | Same compiler; tools call four deterministic engines; the model never does arithmetic | Same architecture, different domain. The "tính bằng code" rule comes from `skill-ho-kinh-doanh`. |
-| Stateful confirmation | `remember_person`: pending → explicit yes → lease-fenced write | Checklist actions (confirm a `[?]` value, declare a zero-activity period), `propose_declared_fact` and the pre-export modal: pending → button → revalidated, scope-fenced write | Same pattern. The button carries the scope key and evidence revision, so a stale button is refused. |
+| Stateful confirmation | `remember_person`: pending → explicit yes → lease-fenced write | Checklist actions (confirm a `[?]` value, declare a zero-activity period), the app actions `record_declared_fact` and `request_data_export` (`app_pending_actions`), and the pre-export modal: pending → button → revalidated, scope-fenced write | Same pattern. The button carries the scope key and evidence revision, so a stale button is refused. |
 | Durable deliverables | `moon-jobs`: pg-boss, kernel compute → interpret → render, restricted DB role; legacy synchronous path still exists | `nobitax-jobs`: `expert-workflows` prepare → interpret → render → publish; **no synchronous path** | Greenfield, so no legacy executor to fence. The SDK stage names map one-to-one onto Moon's kernel plus an explicit publish. |
 | Worker hosting | Fly `sin`, `shared-cpu-1x`, 512 MB, always on, no public service | Fly `sin`, `shared-cpu-1x`, **1 GB**, **scale to zero**, one authenticated wake endpoint | Decision 7 (scale to zero). 1 GB because overlay activation peaks at about 660 MiB and Chromium printing needs headroom. |
 | Commerce | PayOS; Postgres commands own every financial transition; first-time pack price; many SKUs, vouchers, affiliates, promo codes | Same PayOS and command model through `expert-commerce`; six SKUs, of which `tax_rescue` has `sellable = false`; server-side SKU eligibility; no vouchers, affiliates or promo codes in v1 | Decision 3. A domain hold (evidence) and an uncertain external result have different recovery paths (§4.5). |
@@ -631,7 +631,7 @@ Retention per class (values marked *proposed* are A10):
 | Stage | Model | Tools | On failure |
 |---|---|---|---|
 | Hint | Jev (typed decisions through OpenRouter) | none | Proceed without a hint at the default effort |
-| A Writer | `openai/gpt-6-luna`, effort high; medium when the hint says simple lookup. `openai/gpt-6.1-terra` is the bake-off candidate behind one setting | The 16 tools of `PRODUCT_AND_TOOLS.md` §3; at most 6 steps; in-turn deduplication of identical calls | No second writer call except the one repair. Timeout → no-charge fallback plus any deterministic card |
+| A Writer | `openai/gpt-6-luna`, effort high; medium when the hint says simple lookup. `openai/gpt-6.1-terra` is the bake-off candidate behind one setting | The 15 native tools of `PRODUCT_AND_TOOLS.md` §3, then the app actions of §3.8; at most 6 steps; in-turn deduplication of identical calls | No second writer call except the one repair. Timeout → no-charge fallback plus any deterministic card |
 | Private gate | none (deterministic) | — | §6.3 |
 | Repair | Same writer, tool-free, from the turn's claims | none | At most **one** per turn, whichever stage first fails. A second failure → no-charge fallback |
 | B Localizer | `google/gemini-3.8-flash`, effort low | none | Never "deliver the draft". Failure → repair if unused, else the no-charge fallback in the user's language |

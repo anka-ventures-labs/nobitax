@@ -96,16 +96,46 @@ export async function openPrivacyRequest(
     verifiedSessionRef?: string | null;
     requiresThirdPartySweep?: boolean;
     now?: Date;
+    /** Same key, same request: a repeated call returns the one already opened. */
+    dedupeKey?: string;
   },
   repo: NobitaxRepository = getRepository(),
 ): Promise<PrivacyRequestRecord> {
+  if (input.dedupeKey !== undefined) {
+    const id = privacyRequestIdForKey(input.dedupeKey);
+    const { dedupeKey: _key, ...rest } = input;
+    return repo.withAccountLock(
+      input.accountId,
+      async () =>
+        (await repo.findPrivacyRequestById(input.accountId, id)) ??
+        repo.createPrivacyRequest(buildPrivacyRequest(id, rest)),
+    );
+  }
+  return repo.createPrivacyRequest(buildPrivacyRequest(`prq_${randomUUID()}`, input));
+}
+
+export function privacyRequestIdForKey(dedupeKey: string): string {
+  return `prq_${createHash("sha256").update(dedupeKey).digest("hex").slice(0, 32)}`;
+}
+
+function buildPrivacyRequest(
+  id: string,
+  input: {
+    accountId: string;
+    requestType: PrivacyRequestType;
+    surface?: string;
+    verifiedSessionRef?: string | null;
+    requiresThirdPartySweep?: boolean;
+    now?: Date;
+  },
+): PrivacyRequestRecord {
   const now = input.now ?? new Date();
   const respondDue = addWorkingDays(now, 2);
   const completeDays = input.requiresThirdPartySweep ? 30 : 20;
   const completeDue = addCalendarDays(now, completeDays);
 
-  const req: PrivacyRequestRecord = {
-    id: `prq_${randomUUID()}`,
+  return {
+    id,
     accountId: input.accountId,
     requestType: input.requestType,
     status: "requested",
@@ -122,8 +152,6 @@ export async function openPrivacyRequest(
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
-
-  return repo.createPrivacyRequest(req);
 }
 
 export async function transitionPrivacyRequestStatus(
@@ -188,6 +216,7 @@ export async function buildBoundedSelfExport(
     taxYear: number;
     softwareStack: string[];
     urgentGoal: string | null;
+    declaredFacts: Record<string, unknown>;
   }>;
   documents: Array<{
     id: string;
@@ -242,6 +271,14 @@ export async function buildBoundedSelfExport(
     repo.listTermsAcceptances(accountId),
   ]);
 
+  const declaredFacts = new Map(
+    await Promise.all(
+      entities.map(
+        async ({ id }) => [id, (await repo.getDeclaredFacts(accountId, id)) ?? {}] as const,
+      ),
+    ),
+  );
+
   return {
     exportedAt: new Date().toISOString(),
     requestId,
@@ -257,6 +294,7 @@ export async function buildBoundedSelfExport(
       taxYear: e.taxYear,
       softwareStack: e.softwareStack,
       urgentGoal: e.urgentGoal,
+      declaredFacts: declaredFacts.get(e.id) ?? {},
     })),
     documents: documents.map((d) => ({
       id: d.id,

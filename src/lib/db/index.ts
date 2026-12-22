@@ -59,6 +59,7 @@ export function resetRepository(): MemoryNobitaxRepository {
 }
 
 export * from "./types";
+export type { PendingActionRepository } from "./pending-actions";
 export {
   CheckConstraintError,
   ConsentFenceError,

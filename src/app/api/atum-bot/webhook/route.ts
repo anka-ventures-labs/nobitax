@@ -167,6 +167,7 @@ export async function POST(request: Request) {
       messageText: update.text,
       photoFileId: update.photoFileId ?? null,
       firstName: update.firstName,
+      panelContext: update.panelContext ?? null,
     });
   } catch {
     return NextResponse.json(

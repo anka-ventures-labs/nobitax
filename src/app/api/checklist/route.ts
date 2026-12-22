@@ -23,6 +23,7 @@ import {
   getEntityFilingProfileAsync,
   getOrCreateEntityIntakeState,
   isFilingProfileComplete,
+  saveDeclaredFact,
   saveEntityFilingProfileAsync,
   saveEntityIntakeState,
   validateTaxId,
@@ -106,8 +107,8 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
     knownSources: z.array(z.string().min(1)).optional(),
     declaredFact: z
       .object({
-        fact: z.string().min(1),
-        value: z.string().min(1),
+        fact: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+        value: z.string().min(1).max(200),
         source: z.enum(["user_declared", "public_lookup"]).optional(),
       })
       .optional(),
@@ -149,6 +150,17 @@ const ChecklistActionSchema = z.discriminatedUnion("action", [
     delayReason: z.string().max(500).optional(),
   }),
 ]);
+
+function declaredFactNotSaved() {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: "declared_fact_not_saved",
+      message: "Hồ sơ vừa thay đổi nên thông tin chưa được lưu. Vui lòng tải lại và thử lại.",
+    },
+    { status: 409 },
+  );
+}
 
 /**
  * GET /api/checklist — cell-level evidence checklist, detected gaps, blockers & retrieval guides.
@@ -356,15 +368,20 @@ export async function POST(request: Request) {
     if (data.action === "set_overdue_periods") {
       const existing = await getEntityFilingProfileAsync(targetEntity);
       if (!existing || !isFilingProfileComplete(existing)) {
-        const state = getOrCreateEntityIntakeState(targetEntity);
-        state.declaredFacts["overdue_periods"] = {
-          fact: "overdue_periods",
-          value: JSON.stringify(data.overduePeriods),
-          date: activeVersion.legalDataAsOf,
-          source: "user_declared",
-          recordedAt: new Date().toISOString(),
-        };
-        saveEntityIntakeState(state);
+        const saved = await saveDeclaredFact(
+          {
+            entity: targetEntity,
+            record: {
+              fact: "overdue_periods",
+              value: JSON.stringify(data.overduePeriods),
+              date: activeVersion.legalDataAsOf,
+              source: "user_declared",
+              recordedAt: new Date().toISOString(),
+            },
+          },
+          repo,
+        );
+        if (!saved) return declaredFactNotSaved();
         return NextResponse.json({
           ok: true,
           action: data.action,
@@ -525,6 +542,22 @@ export async function POST(request: Request) {
     }
 
     if (data.action === "set_classification") {
+      if (data.declaredFact) {
+        const saved = await saveDeclaredFact(
+          {
+            entity: targetEntity,
+            record: {
+              fact: data.declaredFact.fact,
+              value: data.declaredFact.value,
+              date: activeVersion.legalDataAsOf,
+              source: data.declaredFact.source ?? "user_declared",
+              recordedAt: new Date().toISOString(),
+            },
+          },
+          repo,
+        );
+        if (!saved) return declaredFactNotSaved();
+      }
       const state = getOrCreateEntityIntakeState(targetEntity);
       if (data.hkdMethod) state.hkdMethod = data.hkdMethod;
       if (data.freelancerClassification) {
@@ -532,15 +565,6 @@ export async function POST(request: Request) {
       }
       if (data.knownSources) {
         state.knownSources = data.knownSources;
-      }
-      if (data.declaredFact) {
-        state.declaredFacts[data.declaredFact.fact] = {
-          fact: data.declaredFact.fact,
-          value: data.declaredFact.value,
-          date: activeVersion.legalDataAsOf,
-          source: data.declaredFact.source ?? "user_declared",
-          recordedAt: new Date().toISOString(),
-        };
       }
       saveEntityIntakeState(state);
       const after = await evaluateEntityEvidence(targetEntity, repo);
