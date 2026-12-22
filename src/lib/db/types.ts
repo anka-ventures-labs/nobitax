@@ -88,6 +88,7 @@ export interface AtumBotBindingRecord {
   botPersonId: number;
   accountId: string;
   bindingRevision: number;
+  platformBindingRevision?: number;
   chipRevision: number;
   status: "active" | "withdrawn";
   updatedAt: string;

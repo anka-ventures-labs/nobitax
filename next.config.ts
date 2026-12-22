@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
+import { ATUM_PANEL_ORIGINS } from "./src/lib/atum/panel-origins";
+
 export const ATUM_EMBEDDED_FRAME_ANCESTORS_CSP =
-  "frame-ancestors 'self' https://atumplatform.com https://*.atumplatform.com";
+  `frame-ancestors 'self' ${ATUM_PANEL_ORIGINS.join(" ")}`;
 
 const EMBEDDED_PANEL_ROUTE_SOURCES = [
   "/chat",
@@ -40,12 +42,18 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value: ATUM_EMBEDDED_FRAME_ANCESTORS_CSP,
+            value: "frame-ancestors 'none'",
           },
           {
             key: "Cache-Control",
             value: "private, no-store",
           },
+        ],
+      },
+      {
+        source: "/atum/launch/panel",
+        headers: [
+          { key: "Content-Security-Policy", value: ATUM_EMBEDDED_FRAME_ANCESTORS_CSP },
         ],
       },
     ];

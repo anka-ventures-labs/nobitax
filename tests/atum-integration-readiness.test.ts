@@ -11,6 +11,7 @@ import { gzipSync } from "node:zlib";
 import { lifecycleV2SigningInput } from "@atum/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import nextConfig, { ATUM_EMBEDDED_FRAME_ANCESTORS_CSP } from "../next.config";
+import { POST as purgeOriginals } from "@/app/api/privacy/purge-originals/route";
 import { POLICY_PAGES } from "@/components/policies";
 import { resolveSessionByRawToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { ATUM_LAUNCH_ROUTES } from "@/lib/atum/app-launch";
@@ -556,10 +557,18 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
         botUserId,
         bindingRevision: 0,
       });
+      const url = `${AUDIENCE}/atum/launch/panel?code=${randomBytes(32).toString("base64url")}`;
+      const frame = (referer: string) => new Request(url, {
+        headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe", referer },
+      });
+      const blocked = vi.fn();
+      const refused = await handlePanelLaunchRequest(
+        frame("https://other.atumplatform.com/"), { repo, env: panelEnv(), fetchImpl: blocked },
+      );
+      expect(refused.status).toBe(400);
+      expect(blocked).not.toHaveBeenCalled();
       const resRev0 = await handlePanelLaunchRequest(
-        new Request(
-          `${AUDIENCE}/atum/launch/panel?code=${randomBytes(32).toString("base64url")}`,
-        ),
+        frame("https://account.atumplatform.com/"),
         {
           repo,
           env: panelEnv(),
@@ -636,7 +645,7 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
       expect(resMismatch.headers.get("atum-launch-error")).toBe("unlinked");
     });
 
-    it("syncs pending completeLink and reportBinding and updates local bindingRevision on link and claim.redeemed", async () => {
+    it.each(["active", "withdrawn"] as const)("syncs only authorized bot identities on claim.redeemed (%s)", async (status) => {
       const account = await seedAccount("acc_sync_1");
       const botUserId = 920001;
       await repo.upsertBotBinding({
@@ -717,7 +726,10 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
         "completeLink",
         "reportBinding",
       ]);
-      expect((await repo.findBotBinding(botUserId))?.bindingRevision).toBe(5);
+      expect(await repo.findBotBinding(botUserId)).toMatchObject({
+        bindingRevision: 1, platformBindingRevision: 5,
+      });
+      if (status === "withdrawn") await repo.withdrawAtumLink(account.id);
 
       // Lifecycle claim.redeemed also triggers best-effort reportBinding sync
       const begun = await beginAtumClaimRequest(
@@ -818,8 +830,33 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
         },
       });
       expect(lifecycleResult).toMatchObject({ outcome: "applied", accountId: account.id });
+      if (status === "withdrawn") {
+        expect(lifecycleSyncMethods).toEqual([]);
+        expect(await repo.findBotBinding(botUserId)).toMatchObject({ status, bindingRevision: 2 });
+        return;
+      }
       expect(lifecycleSyncMethods).toEqual(["getLinkAttempt", "reportBinding"]);
-      expect((await repo.findBotBinding(botUserId))?.bindingRevision).toBe(6);
+      expect(await repo.findBotBinding(botUserId)).toMatchObject({
+        bindingRevision: 1, platformBindingRevision: 6,
+      });
+
+      for (const revision of [0, 1, 6]) {
+        const signed = signPanelLaunchV2({
+          keypair: launchKey, routeId: "vault", botUserId, bindingRevision: revision,
+        });
+        const result = await handlePanelLaunchRequest(
+          new Request(`${AUDIENCE}/atum/launch/panel?code=${randomBytes(32).toString("base64url")}`),
+          {
+            repo, env: panelEnv(),
+            fetchImpl: async (input) => Response.json({
+              ok: true,
+              result: String(input).endsWith("/redeemLaunch")
+                ? { outcome: "redeemed", wire: signed.wire } : true,
+            }),
+          },
+        );
+        expect(result.status).toBe(revision === 6 ? 303 : 409);
+      }
     });
   });
 
@@ -881,6 +918,17 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
       expect(minted.cookieHeader).toContain("HttpOnly; SameSite=None; Secure");
       expect(minted.embeddedCookieHeader).toContain("SameSite=None; Secure");
       expect(await resolveSessionByRawToken(minted.rawToken, repo)).not.toBeNull();
+
+      const purge = (origin?: string) => purgeOriginals(new Request(
+        `${AUDIENCE}/api/privacy/purge-originals`,
+        { method: "POST", headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${minted.rawToken}`,
+          ...(origin ? { origin } : {}),
+        } },
+      ));
+      expect((await purge("https://other.atumplatform.com")).status).toBe(401);
+      expect((await purge()).status).toBe(401);
+      expect((await purge(AUDIENCE)).status).toBe(200);
     });
 
     it("configures frame-ancestors CSP on embedded panel routes and Cache-Control: private, no-store on /atum/*", async () => {
@@ -893,18 +941,20 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
         "/kho-ho-so",
         "/rui-ro",
         "/profile",
-        "/atum/:path*",
+        "/atum/launch/panel",
       ]) {
         const headers = bySource.get(route);
         expect(headers, `missing header rule for ${route}`).toBeDefined();
         const csp = headers!.find((h) => h.key === "Content-Security-Policy");
         expect(csp?.value).toBe(ATUM_EMBEDDED_FRAME_ANCESTORS_CSP);
         expect(csp?.value).toBe(
-          "frame-ancestors 'self' https://atumplatform.com https://*.atumplatform.com",
+          "frame-ancestors 'self' https://atumplatform.com https://account.atumplatform.com https://api.atumplatform.com",
         );
       }
 
       const atumHeaders = bySource.get("/atum/:path*")!;
+      expect(atumHeaders.find((h) => h.key === "Content-Security-Policy")?.value)
+        .toBe("frame-ancestors 'none'");
       const cacheControl = atumHeaders.find((h) => h.key === "Cache-Control");
       expect(cacheControl?.value).toBe("private, no-store");
     });
@@ -1034,7 +1084,7 @@ describe("Atum Integration Readiness — Look Pack, Panel Launch v2, Cookies/CSP
         "utf8",
       );
 
-      expect(surface.declared_origin).toBe(ORIGIN);
+      expect(surface).not.toHaveProperty("declared_origin");
       const menuById = new Map<string, { id: string; icon: string; path: string }>(
         surface.panel_menu.map((r: { id: string; icon: string; path: string }) => [r.id, r]),
       );

@@ -365,26 +365,16 @@ export async function processAtumLifecycleEvent(
     if (botBinding) {
       const targetState =
         payload.operation === "claim.redeemed" ? "linked" : "unlinked";
-      let effectiveRevision = botBinding.bindingRevision;
-      if (
-        payload.operation === "claim.redeemed" &&
-        botBinding.status !== "active"
-      ) {
-        effectiveRevision = Math.max(botBinding.bindingRevision + 1, data.link_epoch);
-        await repo
-          .upsertBotBinding({
-            ...botBinding,
-            status: "active",
-            bindingRevision: effectiveRevision,
-            updatedAt: new Date().toISOString(),
-          })
-          .catch(() => undefined);
+      // A claim identifies a specialist subject, never a numeric Bot API
+      // person. Only explicit bot-link confirmation may restore bot access.
+      if ((botBinding.status === "active") !== (targetState === "linked")) {
+        return applied;
       }
       await syncAtumBotBindingWithPlatform({
         pairwiseUserId: botBinding.botPersonId,
         accountId: applied.accountId,
         state: targetState,
-        bindingRevision: effectiveRevision,
+        bindingRevision: botBinding.bindingRevision,
         repo,
         env: options?.env,
         fetchImpl: options?.fetchImpl,

@@ -645,6 +645,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
        ON CONFLICT (bot_person_id) DO UPDATE SET
          account_id = EXCLUDED.account_id,
          binding_revision = EXCLUDED.binding_revision,
+         platform_binding_revision = NULL,
          chip_revision = EXCLUDED.chip_revision,
          status = EXCLUDED.status,
          updated_at = EXCLUDED.updated_at`,
@@ -673,6 +674,8 @@ export class PgNobitaxRepository implements NobitaxRepository {
       botPersonId: Number(r.bot_person_id),
       accountId: r.account_id,
       bindingRevision: Number(r.binding_revision),
+      platformBindingRevision: r.platform_binding_revision == null
+        ? undefined : Number(r.platform_binding_revision),
       chipRevision: Number(r.chip_revision),
       status: r.status,
       updatedAt: toIso(r.updated_at),
@@ -695,6 +698,8 @@ export class PgNobitaxRepository implements NobitaxRepository {
       botPersonId: Number(r.bot_person_id),
       accountId: r.account_id,
       bindingRevision: Number(r.binding_revision),
+      platformBindingRevision: r.platform_binding_revision == null
+        ? undefined : Number(r.platform_binding_revision),
       chipRevision: Number(r.chip_revision),
       status: r.status,
       updatedAt: toIso(r.updated_at),

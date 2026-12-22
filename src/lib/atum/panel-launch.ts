@@ -7,6 +7,7 @@ import {
   parsePreservedJsonFrame,
 } from "@atum/protocol";
 import { z } from "zod";
+import { ATUM_PANEL_ORIGINS } from "./panel-origins";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
   ATUM_LAUNCH_ROUTES,
@@ -277,11 +278,6 @@ export async function redeemPanelLaunchCode(
   });
 
   for (let attempt = 0; attempt < PANEL_RETRY_LIMIT; attempt += 1) {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
-    );
     let response: Response;
     try {
       response = await fetchImpl(
@@ -294,13 +290,11 @@ export async function redeemPanelLaunchCode(
           body,
           cache: "no-store",
           redirect: "error",
-          signal: controller.signal,
+          signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
         },
       );
     } catch {
       throw new LaunchError("temporarily_unavailable", true);
-    } finally {
-      clearTimeout(timeout);
     }
 
     if (response.status === 401) {
@@ -346,11 +340,6 @@ export async function authorizePanelLaunch(
   deps: Pick<LaunchRedeemDeps, "fetchImpl" | "timeoutMs"> = {},
 ): Promise<boolean> {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
-  );
   let response: Response;
   try {
     response = await fetchImpl(
@@ -363,13 +352,11 @@ export async function authorizePanelLaunch(
         body: JSON.stringify({ launch_id: launchId }),
         cache: "no-store",
         redirect: "error",
-        signal: controller.signal,
+        signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
       },
     );
   } catch {
     throw new LaunchError("temporarily_unavailable", true);
-  } finally {
-    clearTimeout(timeout);
   }
 
   if (response.status === 401) {
@@ -409,8 +396,9 @@ async function resolveBotPanelAccount(
   // receipt yet, allowing an existing active local binding to resolve while
   // still refusing missing/withdrawn bindings (never creating a shadow account).
   if (
-    subject.binding_revision !== 0 &&
-    binding.bindingRevision !== subject.binding_revision
+    subject.binding_revision === 0
+      ? binding.platformBindingRevision !== undefined
+      : (binding.platformBindingRevision ?? binding.bindingRevision) !== subject.binding_revision
   ) {
     return { ok: false, failureClass: "unlinked" };
   }
@@ -459,7 +447,18 @@ export async function handlePanelLaunchRequest(
     return buildLaunchFailureResponse("launch_disabled");
   }
   if (!isTopLevelNavigation(request)) {
-    return buildLaunchFailureResponse("launch_invalid");
+    // Only the panel endpoint accepts iframe navigations. Reject untrusted
+    // parents before consuming a launch code or setting a cross-site cookie.
+    try {
+      const parent = new URL(request.headers.get("referer") ?? "");
+      if (request.headers.get("sec-fetch-mode") !== "navigate" ||
+          request.headers.get("sec-fetch-dest") !== "iframe" ||
+          !ATUM_PANEL_ORIGINS.includes(parent.origin)) {
+        return buildLaunchFailureResponse("launch_invalid");
+      }
+    } catch {
+      return buildLaunchFailureResponse("launch_invalid");
+    }
   }
 
   let url: URL;
@@ -584,16 +583,14 @@ export async function handlePanelLaunchRequest(
 
   let activated = false;
   try {
-    const rechecked = await resolveBotPanelAccount(subject, repo);
-    if (
-      rechecked.ok &&
-      rechecked.accountId === resolved.accountId &&
-      rechecked.bindingRevision === resolved.bindingRevision
-    ) {
-      activated = await (deps.activateLaunchFn
+    activated = await repo.withAccountLock(resolved.accountId, async () => {
+      const rechecked = await resolveBotPanelAccount(subject, repo);
+      if (!rechecked.ok || rechecked.accountId !== resolved.accountId ||
+          rechecked.bindingRevision !== resolved.bindingRevision) return false;
+      return deps.activateLaunchFn
         ? deps.activateLaunchFn(activation)
-        : activateLaunchRedemption(activation, repo));
-    }
+        : activateLaunchRedemption(activation, repo);
+    });
   } catch {
     // A failed link lookup must take the same cleanup path as a refused activation.
     activated = false;

@@ -6,10 +6,9 @@
  * - Validated native in-chat HTTPS URL button builder
  */
 
-import { randomUUID } from "node:crypto";
 import type { AtumBotMessage } from "@anka-ventures/expert-atum/bot-api";
 import { timingSafeEqualStrings } from "@/lib/auth/verify";
-import type { NobitaxRepository } from "@/lib/db";
+import { resolvePgExecutor, type NobitaxRepository } from "@/lib/db";
 import {
   assertExactHttpsOrigin,
   DEFAULT_ATUM_BOT_API_BASE_URL,
@@ -465,14 +464,15 @@ export async function syncAtumBotBindingWithPlatform(
   }
 
   // 2. Report binding state via Bot API 1.6 `reportBinding` so platform and local revisions converge.
-  const rawReportId =
-    input.reportId && SYNC_REPORT_ID_PATTERN.test(input.reportId)
-      ? input.reportId
-      : `nobitax_${input.state}_${randomUUID().replace(/-/gu, "")}`;
   const reportSeq = Math.max(
     1,
     Number.isSafeInteger(input.bindingRevision) ? input.bindingRevision : 1,
   );
+  // Atum rejects a second report_id for the same user and sequence (409).
+  const rawReportId =
+    input.reportId && SYNC_REPORT_ID_PATTERN.test(input.reportId)
+      ? input.reportId
+      : `nobitax_${input.state}_${input.pairwiseUserId}_${reportSeq}`;
   const reportResp = await postBotApiJson(
     apiBase,
     token,
@@ -491,40 +491,46 @@ export async function syncAtumBotBindingWithPlatform(
     typeof reportResp.result === "object" &&
     !Array.isArray(reportResp.result)
   ) {
-    reportedBinding = true;
-    const rev = (reportResp.result as { binding_revision?: unknown })
-      .binding_revision;
-    if (typeof rev === "number" && Number.isSafeInteger(rev) && rev > 0) {
+    const report = reportResp.result as {
+      binding_revision?: unknown;
+      stale?: unknown;
+      linked?: unknown;
+    };
+    const rev = report.binding_revision;
+    if (report.stale === false && report.linked === (input.state === "linked") &&
+        typeof rev === "number" && Number.isSafeInteger(rev) && rev > 0) {
+      reportedBinding = true;
       platformBindingRevision = Math.max(platformBindingRevision ?? 0, rev);
+    } else {
+      // A stale report describes a different generation, even on HTTP 200.
+      platformBindingRevision = null;
     }
   }
 
-  // 3. Reconcile local binding revision if platform returned an authoritative revision.
-  if (
-    platformBindingRevision !== null &&
-    platformBindingRevision > 0 &&
-    input.repo
-  ) {
+  // Keep report_seq and frozen DM replies fenced by the local generation.
+  // A late HTTP response must never overwrite a newer link or chip dismissal.
+  const revision = platformBindingRevision;
+  if (revision !== null && input.repo) {
     const repo = input.repo;
     const expectedStatus = input.state === "linked" ? "active" : "withdrawn";
-    await repo
-      .withAccountLock(input.accountId, async () => {
-        const current = await repo.findBotBinding(input.pairwiseUserId);
-        if (
-          !current ||
-          current.accountId !== input.accountId ||
-          current.status !== expectedStatus ||
-          current.bindingRevision === platformBindingRevision
-        ) {
-          return;
-        }
-        await repo.upsertBotBinding({
-          ...current,
-          bindingRevision: platformBindingRevision!,
-          updatedAt: new Date().toISOString(),
-        });
-      })
-      .catch(() => undefined);
+    await repo.withAccountLock(input.accountId, async () => {
+      const pg = resolvePgExecutor(repo);
+      if (pg) {
+        await pg.query(
+          `UPDATE atum_bot_bindings SET platform_binding_revision = $1
+           WHERE bot_person_id = $2 AND account_id = $3 AND status = $4
+             AND binding_revision = $5 AND COALESCE(platform_binding_revision, 0) < $1`,
+          [revision, input.pairwiseUserId, input.accountId, expectedStatus, input.bindingRevision],
+        );
+        return;
+      }
+      const current = await repo.findBotBinding(input.pairwiseUserId);
+      if (current?.accountId === input.accountId && current.status === expectedStatus &&
+          current.bindingRevision === input.bindingRevision &&
+          (current.platformBindingRevision ?? 0) < revision) {
+        await repo.upsertBotBinding({ ...current, platformBindingRevision: revision });
+      }
+    }).catch(() => undefined);
   }
 
   return {

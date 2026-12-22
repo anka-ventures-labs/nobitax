@@ -147,13 +147,11 @@ export function isEmbeddedPanelCookieHttps(
   )
     .trim()
     .toLowerCase();
-  if (configuredOrigin.startsWith("http://")) {
+  if (env.NOBITAX_ENV === "development" && configuredOrigin.startsWith("http://")) {
     return false;
   }
-  if (env.NODE_ENV === "production") {
-    return true;
-  }
-  return configuredOrigin.startsWith("https://");
+  return env.NODE_ENV === "production" || env.NOBITAX_ENV === "production" ||
+    configuredOrigin.startsWith("https://");
 }
 
 export function buildAtumPanelCookieHeaders(
