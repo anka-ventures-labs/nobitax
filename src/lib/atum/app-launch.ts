@@ -1,19 +1,19 @@
+import { randomUUID } from "node:crypto";
 import {
-  createHash,
-  createPublicKey,
-  randomUUID,
-  verify as verifySignature,
-} from "node:crypto";
-import {
-  APP_LAUNCH_PROFILE,
-  APP_LAUNCH_REDEEM_PROFILE,
-  AppLaunchCodeSchema,
-  AppLaunchEnvelopeWireSchema,
-  isCanonicalAppLaunchOrigin,
-  parseAppLaunchEnvelope,
-  type AppLaunchEnvelopePayload,
-  type AppLaunchEnvelopeWire,
-} from "@atum/protocol";
+  APP_LAUNCH_V1_REDEEM_PROFILE,
+  LAUNCH_FAILURE_SECURITY_HEADERS,
+  LAUNCH_REDIRECT_SECURITY_HEADERS,
+  buildLaunchFailureResponse as buildSdkLaunchFailureResponse,
+  isCanonicalAtumOrigin,
+  loadEd25519KeyRingFromEnv,
+  parseLaunchCode as parseSdkLaunchCode,
+  verifyAppLaunchV1Envelope,
+  verifyEd25519Signature,
+  type AppLaunchV1Payload,
+  type AppLaunchV1Wire,
+  type Ed25519KeyRing,
+} from "@anka-ventures/expert-atum/launch";
+import { AppLaunchEnvelopeWireSchema } from "@atum/protocol";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
   activateLaunchRedemption,
@@ -28,15 +28,14 @@ import {
   type AtumLaunchSurface,
 } from "./session-mint";
 
-const SPKI_ED25519_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+export { LAUNCH_FAILURE_SECURITY_HEADERS, LAUNCH_REDIRECT_SECURITY_HEADERS };
+
 const TRANSPORT_VERSION = "0";
 const DEFAULT_REDEEM_TIMEOUT_MS = 5_000;
 const PENDING_RETRY_LIMIT = 4;
 const PENDING_RETRY_DELAY_MS = 1_000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-const KEY_ID_PATTERN = /^[!-~]{1,128}$/u;
-const RAW_ED25519_B64URL_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 
 /**
  * Declared Nobitax Atum App Launch route ids and their fixed local destinations.
@@ -127,24 +126,6 @@ const LAUNCH_FAILURE_COPY: Readonly<
   },
 });
 
-export const LAUNCH_REDIRECT_SECURITY_HEADERS: Readonly<
-  Record<string, string>
-> = Object.freeze({
-  "cache-control": "no-store",
-  "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff",
-  "x-robots-tag": "noindex, nofollow",
-});
-
-export const LAUNCH_FAILURE_SECURITY_HEADERS: Readonly<
-  Record<string, string>
-> = Object.freeze({
-  ...LAUNCH_REDIRECT_SECURITY_HEADERS,
-  "x-frame-options": "DENY",
-  "content-security-policy":
-    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-});
-
 export class LaunchError extends Error {
   constructor(
     public readonly failureClass: LaunchFailureClass,
@@ -168,20 +149,6 @@ export function launchFailure(error: unknown): {
   return { failureClass: "temporarily_unavailable", retryable: true };
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (ch) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[ch] as string,
-  );
-}
-
 /**
  * Chromeless Vietnamese HTML refusal page carrying `atum-launch-error: <class>`.
  * Never redirects to `/login`: the Atum host owns the retry or linking flow.
@@ -190,23 +157,11 @@ export function buildLaunchFailureResponse(
   failureClass: LaunchFailureClass,
 ): Response {
   const copy = LAUNCH_FAILURE_COPY[failureClass];
-  const html = `<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nobitax</title>
-<style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f7f5f0;color:#1b1a17;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-  main{max-width:520px;margin:24px;padding:32px;border:1px solid rgba(27,26,23,.1);border-radius:20px;background:#fff}
-  h1{margin:0 0 12px;font-size:22px;font-weight:600}
-  p{margin:0;font-size:15px;line-height:1.6;color:#57534e}
-</style></head>
-<body><main data-atum-launch-error="${escapeHtml(failureClass)}"><h1>${escapeHtml(copy.title)}</h1><p>${escapeHtml(copy.body)}</p></main></body></html>`;
-
-  return new Response(html, {
-    status: LAUNCH_FAILURE_STATUS[failureClass],
-    headers: {
-      ...LAUNCH_FAILURE_SECURITY_HEADERS,
-      "content-type": "text/html; charset=utf-8",
-      "atum-launch-error": failureClass,
-    },
+  return buildSdkLaunchFailureResponse(failureClass, {
+    appName: "Nobitax",
+    lang: "vi",
+    title: copy.title,
+    body: copy.body,
   });
 }
 
@@ -218,7 +173,7 @@ export function isAtumLaunchEnabled(
 
 /**
  * Only top-level navigations may spend a one-shot launch code; prefetches,
- * subresource fetches, or cross-origin XHRs must be refused before redemption.
+ * subresource fetches, iframes, or cross-origin XHRs must be refused before redemption.
  */
 export function isTopLevelNavigation(request: Request): boolean {
   const mode = request.headers.get("sec-fetch-mode");
@@ -229,12 +184,7 @@ export function isTopLevelNavigation(request: Request): boolean {
 
 /** Strict single-parameter query parser: only `?code=<opaque base64url>`. */
 export function parseLaunchCode(url: URL): string | null {
-  const keys = Array.from(url.searchParams.keys());
-  if (keys.length !== 1 || keys[0] !== "code") return null;
-  const values = url.searchParams.getAll("code");
-  if (values.length !== 1) return null;
-  const parsed = AppLaunchCodeSchema.safeParse(values[0]);
-  return parsed.success ? parsed.data : null;
+  return parseSdkLaunchCode(url, { allowRouteParam: false });
 }
 
 export function normalizeCanonicalOrigin(
@@ -242,7 +192,7 @@ export function normalizeCanonicalOrigin(
 ): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
-  if (!isCanonicalAppLaunchOrigin(trimmed)) return null;
+  if (!isCanonicalAtumOrigin(trimmed)) return null;
   return trimmed.replace(/\/$/u, "");
 }
 
@@ -254,56 +204,24 @@ export function normalizeCanonicalOrigin(
 export function launchPublicKeys(
   env: Partial<NodeJS.ProcessEnv> = process.env,
   now: Date = new Date(),
-): ReadonlyMap<string, Buffer> {
-  const keys = new Map<string, Buffer>();
+): Ed25519KeyRing {
+  const ring = loadEd25519KeyRingFromEnv(env, {
+    prefix: "ATUM_LAUNCH",
+    ringName: "launch",
+    now,
+  });
   const lifecycleKeys = new Set(
     [
       env.ATUM_LIFECYCLE_PUBLIC_KEY_CURRENT?.trim(),
       env.ATUM_LIFECYCLE_PUBLIC_KEY_PREVIOUS?.trim(),
     ].filter((v): v is string => Boolean(v)),
   );
-
-  for (const slot of ["CURRENT", "PREVIOUS"] as const) {
-    const id = env[`ATUM_LAUNCH_KEY_ID_${slot}`]?.trim();
-    const keyB64 = env[`ATUM_LAUNCH_PUBLIC_KEY_${slot}`]?.trim();
-    if (Boolean(id) !== Boolean(keyB64)) {
-      throw new Error(`incomplete launch key slot ${slot}`);
-    }
-    if (!id || !keyB64) continue;
-
-    if (slot === "PREVIOUS") {
-      const verifyUntilRaw = env.ATUM_LAUNCH_PREVIOUS_VERIFY_UNTIL?.trim();
-      if (verifyUntilRaw) {
-        const untilMs = Date.parse(verifyUntilRaw);
-        if (!Number.isFinite(untilMs)) {
-          throw new Error("invalid ATUM_LAUNCH_PREVIOUS_VERIFY_UNTIL");
-        }
-        if (untilMs <= now.getTime()) {
-          continue; // retired previous key
-        }
-      }
-    }
-
-    if (
-      !KEY_ID_PATTERN.test(id) ||
-      !RAW_ED25519_B64URL_PATTERN.test(keyB64)
-    ) {
-      throw new Error(`invalid launch key slot ${slot}`);
-    }
-    const rawKey = Buffer.from(keyB64, "base64url");
-    if (rawKey.length !== 32 || rawKey.toString("base64url") !== keyB64) {
-      throw new Error(`non-canonical launch public key in slot ${slot}`);
-    }
-    if (keys.has(id)) {
-      throw new Error("duplicate launch key id");
-    }
-    if (lifecycleKeys.has(keyB64)) {
+  for (const entry of ring.values()) {
+    if (lifecycleKeys.has(entry.publicKeyBase64url)) {
       throw new Error("launch key collides with lifecycle ring");
     }
-    keys.set(id, rawKey);
   }
-
-  return keys;
+  return ring;
 }
 
 export interface LaunchVerificationConfig {
@@ -311,7 +229,7 @@ export interface LaunchVerificationConfig {
   audience: string;
   appId: string;
   appVersionId: string;
-  publicKeys: ReadonlyMap<string, Buffer>;
+  publicKeys: Ed25519KeyRing;
   otpLifetimeSeconds: number;
 }
 
@@ -349,7 +267,7 @@ export function launchVerificationConfig(
     return null;
   }
 
-  let publicKeys: ReadonlyMap<string, Buffer>;
+  let publicKeys: Ed25519KeyRing;
   try {
     publicKeys = launchPublicKeys(env, now);
   } catch {
@@ -405,32 +323,10 @@ export function verifyEd25519WithRing(
   signingInput: Uint8Array,
   signature: string,
   keyId: string,
-  publicKeys: ReadonlyMap<string, Buffer>,
+  publicKeys: Ed25519KeyRing,
+  now: Date = new Date(),
 ): boolean {
-  const rawKey = publicKeys.get(keyId);
-  if (!rawKey) return false;
-  try {
-    const signatureBytes = Buffer.from(signature, "base64url");
-    if (
-      signatureBytes.length !== 64 ||
-      signatureBytes.toString("base64url") !== signature
-    ) {
-      return false;
-    }
-    const publicKey = createPublicKey({
-      key: Buffer.concat([SPKI_ED25519_PREFIX, rawKey]),
-      format: "der",
-      type: "spki",
-    });
-    return verifySignature(
-      null,
-      Buffer.from(signingInput),
-      publicKey,
-      signatureBytes,
-    );
-  } catch {
-    return false;
-  }
+  return verifyEd25519Signature(signingInput, signature, keyId, publicKeys, now);
 }
 
 export interface LaunchRedeemDeps {
@@ -448,7 +344,7 @@ export async function redeemLaunchCode(
   idempotencyKey: string,
   config: AppLaunchConfig,
   deps: LaunchRedeemDeps = {},
-): Promise<AppLaunchEnvelopeWire> {
+): Promise<AppLaunchV1Wire> {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   const sleep =
     deps.sleep ??
@@ -471,7 +367,7 @@ export async function redeemLaunchCode(
           "atum-app-protocol-version": config.protocolVersion,
         },
         body: JSON.stringify({
-          profile: APP_LAUNCH_REDEEM_PROFILE,
+          profile: APP_LAUNCH_V1_REDEEM_PROFILE,
           code,
           idempotency_key: idempotencyKey,
         }),
@@ -517,65 +413,39 @@ export async function redeemLaunchCode(
 }
 
 export interface VerifiedAppLaunch {
-  payload: AppLaunchEnvelopePayload;
+  payload: AppLaunchV1Payload;
   keyId: string;
   payloadSha256: string;
 }
 
 /**
- * Verify a signed `atum.app-launch/1` wire envelope using `@atum/protocol`'s
- * `parseAppLaunchEnvelope` against the launch key ring, testing each declared
- * `route_id` in turn so the payload is never parsed before the Ed25519 signature verifies.
+ * Verify a signed `atum.app-launch/1` wire envelope via `@anka-ventures/expert-atum/launch`
+ * (Ed25519 verify before JSON parse, strict preserved JSON, allowed route check).
  */
 export function verifyLaunchWire(
   wire: unknown,
   config: LaunchVerificationConfig,
   now: Date = new Date(),
 ): VerifiedAppLaunch {
-  const wireParsed = AppLaunchEnvelopeWireSchema.safeParse(wire);
-  if (!wireParsed.success || !config.publicKeys.has(wireParsed.data.key_id)) {
+  try {
+    const verified = verifyAppLaunchV1Envelope(wire, {
+      issuer: config.issuer,
+      audience: config.audience,
+      appId: config.appId,
+      appVersionId: config.appVersionId,
+      publicKeys: config.publicKeys,
+      allowedRoutes: Object.keys(ATUM_LAUNCH_ROUTES),
+      now,
+    });
+    return {
+      payload: verified.payload,
+      keyId: verified.keyId,
+      payloadSha256: verified.payloadSha256,
+    };
+  } catch (error) {
+    if (error instanceof LaunchError) throw error;
     throw new LaunchError("launch_invalid");
   }
-
-  const verify = (
-    signingInput: Uint8Array,
-    signature: string,
-    keyId: string,
-  ): boolean =>
-    verifyEd25519WithRing(signingInput, signature, keyId, config.publicKeys);
-
-  for (const routeId of Object.keys(ATUM_LAUNCH_ROUTES)) {
-    try {
-      const parsed = parseAppLaunchEnvelope(wireParsed.data, {
-        issuer: config.issuer,
-        audience: config.audience,
-        appId: config.appId,
-        appVersionId: config.appVersionId,
-        routeId,
-        now,
-        verify,
-      });
-      if (parsed.payload.profile !== APP_LAUNCH_PROFILE) {
-        throw new LaunchError("launch_invalid");
-      }
-      return {
-        payload: parsed.payload,
-        keyId: parsed.key_id,
-        payloadSha256: createHash("sha256")
-          .update(parsed.payload_utf8, "utf8")
-          .digest("hex"),
-      };
-    } catch (error) {
-      if (error instanceof LaunchError) throw error;
-      const msg = error instanceof Error ? error.message : "";
-      if (msg.includes("route binding")) {
-        continue;
-      }
-      throw new LaunchError("launch_invalid");
-    }
-  }
-
-  throw new LaunchError("launch_invalid");
 }
 
 type ResolvedLaunchAccount =
@@ -583,10 +453,12 @@ type ResolvedLaunchAccount =
   | { ok: false; failureClass: "not_linked" | "unlinked" };
 
 async function resolveLinkedLaunchAccount(
-  subject: AppLaunchEnvelopePayload["subject"],
+  subject: AppLaunchV1Payload["subject"],
   repo: NobitaxRepository,
 ): Promise<ResolvedLaunchAccount> {
-  if (subject.link_state !== "linked") return { ok: false, failureClass: "not_linked" };
+  if (subject.link_state !== "linked") {
+    return { ok: false, failureClass: "not_linked" };
+  }
   // Primary authority: `atum_identity_links` matching (subject_id, installation_id)
   const identityLink = await findAtumIdentityLink(
     subject.pairwise_subject,
@@ -755,8 +627,11 @@ export async function handleAppLaunchRequest(
     };
     await deps.onBeforeActivate?.(activation);
     const rechecked = await resolveLinkedLaunchAccount(subject, repo);
-    if (rechecked.ok && rechecked.accountId === resolved.accountId &&
-        rechecked.linkEpoch === resolved.linkEpoch) {
+    if (
+      rechecked.ok &&
+      rechecked.accountId === resolved.accountId &&
+      rechecked.linkEpoch === resolved.linkEpoch
+    ) {
       activated = await (deps.activateLaunchFn
         ? deps.activateLaunchFn(activation)
         : activateLaunchRedemption(activation, repo));

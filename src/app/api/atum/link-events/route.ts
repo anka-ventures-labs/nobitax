@@ -82,7 +82,7 @@ export async function POST(request: Request): Promise<Response> {
   const audience = exactHttpsOrigin(process.env.ATUM_LIFECYCLE_AUDIENCE?.trim());
   const appId = process.env.ATUM_PLATFORM_APP_ID?.trim() || process.env.ATUM_APP_ID?.trim() || "";
   const appVersionId = process.env.ATUM_APP_VERSION_ID?.trim() ?? "";
-  let publicKeys: ReadonlyMap<string, string>;
+  let publicKeys: ReturnType<typeof lifecyclePublicKeys>;
   try {
     publicKeys = lifecyclePublicKeys();
   } catch {

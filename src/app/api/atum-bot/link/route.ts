@@ -11,6 +11,11 @@
  *   `/chat?atumLinked=1`.
  */
 
+import {
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  extractCookieValue,
+} from "@anka-ventures/expert-runtime/proxy";
 import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { NextResponse } from "next/server";
 import { resolveAuthenticatedSession } from "@/lib/auth/session";
@@ -30,25 +35,6 @@ export const runtime = "nodejs";
 const ATUM_BOT_LINK_COOKIE_NAME = "nobitax_atum_bot_link";
 const LINK_COOKIE_MAX_AGE_SECONDS = 600;
 
-function readCookieValue(request: Request, name: string): string {
-  const cookieHeader = request.headers.get("cookie");
-  if (!cookieHeader) return "";
-  for (const part of cookieHeader.split(";")) {
-    const trimmed = part.trim();
-    const eqIndex = trimmed.indexOf("=");
-    if (eqIndex <= 0) continue;
-    const key = trimmed.slice(0, eqIndex).trim();
-    if (key === name) {
-      try {
-        return decodeURIComponent(trimmed.slice(eqIndex + 1));
-      } catch {
-        return trimmed.slice(eqIndex + 1);
-      }
-    }
-  }
-  return "";
-}
-
 function isSecureCookieEnvironment(): boolean {
   const appUrl = (
     process.env.NOBITAX_APP_URL ??
@@ -63,13 +49,25 @@ function isSecureCookieEnvironment(): boolean {
 }
 
 function buildLinkCookieHeader(token: string, maxAgeSeconds: number): string {
-  const secure = isSecureCookieEnvironment() ? "; Secure" : "";
-  return `${ATUM_BOT_LINK_COOKIE_NAME}=${encodeURIComponent(token)}; Path=${ATUM_BOT_LINK_PATH}; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+  return buildSessionCookieHeader({
+    name: ATUM_BOT_LINK_COOKIE_NAME,
+    value: token,
+    path: ATUM_BOT_LINK_PATH,
+    httpOnly: true,
+    sameSite: "Lax",
+    maxAgeSeconds,
+    secure: isSecureCookieEnvironment(),
+  });
 }
 
 function buildClearLinkCookieHeader(): string {
-  const secure = isSecureCookieEnvironment() ? "; Secure" : "";
-  return `${ATUM_BOT_LINK_COOKIE_NAME}=; Path=${ATUM_BOT_LINK_PATH}; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  return buildClearSessionCookieHeader({
+    name: ATUM_BOT_LINK_COOKIE_NAME,
+    path: ATUM_BOT_LINK_PATH,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: isSecureCookieEnvironment(),
+  });
 }
 
 async function extractTokenFromRequest(
@@ -81,7 +79,11 @@ async function extractTokenFromRequest(
     return { token: queryToken, fromCookie: false };
   }
 
-  const cookieToken = readCookieValue(request, ATUM_BOT_LINK_COOKIE_NAME).trim();
+  const cookieToken =
+    extractCookieValue(
+      request.headers.get("cookie"),
+      ATUM_BOT_LINK_COOKIE_NAME,
+    )?.trim() ?? "";
   if (cookieToken) {
     return { token: cookieToken, fromCookie: true };
   }

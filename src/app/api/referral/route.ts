@@ -63,6 +63,13 @@ export async function POST(request: Request) {
   if (result.status === "already_claimed") {
     return NextResponse.json({ ok: true, alreadyClaimed: true });
   }
+  if (result.status === "reward_unconfirmed") {
+    return NextResponse.json({
+      ok: true,
+      rewarded: false,
+      rewardUnconfirmed: true,
+    });
+  }
 
   return NextResponse.json({
     ok: true,

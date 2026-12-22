@@ -1,5 +1,12 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  buildClearSessionCookieHeader as buildSdkClearSessionCookieHeader,
+  buildSessionCookieHeader as buildSdkSessionCookieHeader,
+  extractBearerToken,
+  extractCookieValue,
+  resolveClientIp,
+} from "@anka-ventures/expert-runtime/proxy";
+import {
   getRepository,
   type AccountRecord,
   type NobitaxRepository,
@@ -9,6 +16,16 @@ import {
 import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { ensureNobitaxAccountForAuthUser } from "./account-bridge";
 import { getBetterAuthSession } from "./better-auth";
+
+export function resolveRequestClientIp(
+  headers: Pick<Headers, "get">,
+  fallback?: string | null,
+): string | null {
+  return resolveClientIp(headers, {
+    trustCloudflare: process.env.NOBITAX_ENV === "production",
+    fallback,
+  });
+}
 
 export const SESSION_COOKIE_NAME = "nobitax_session";
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -108,20 +125,10 @@ export async function devLoginWithEmail(
 }
 
 export function extractRawSessionToken(request: Request): string | null {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader?.toLowerCase().startsWith("bearer ")) {
-    const token = authHeader.slice(7).trim();
-    if (token) return token;
-  }
-  const cookieHeader = request.headers.get("cookie");
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name === SESSION_COOKIE_NAME) {
-      return decodeURIComponent(rest.join("="));
-    }
-  }
-  return null;
+  return (
+    extractBearerToken(request.headers) ??
+    extractCookieValue(request.headers.get("cookie"), SESSION_COOKIE_NAME)
+  );
 }
 
 export async function resolveAuthenticatedSession(
@@ -214,8 +221,7 @@ export async function logoutSession(
   await repo.revokeSession(hashSessionToken(rawToken));
 }
 
-export function buildSessionCookieHeader(rawToken: string): string {
-  const maxAge = Math.floor(DEFAULT_SESSION_TTL_MS / 1000);
+function isSecureSessionCookieEnv(): boolean {
   const appUrl = (
     process.env.NOBITAX_APP_URL ??
     process.env.NEXT_PUBLIC_APP_URL ??
@@ -225,11 +231,27 @@ export function buildSessionCookieHeader(rawToken: string): string {
     .toLowerCase();
   const isHttpDev =
     process.env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
-  const secure =
-    process.env.NODE_ENV === "production" && !isHttpDev ? "; Secure" : "";
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+  return process.env.NODE_ENV === "production" && !isHttpDev;
+}
+
+export function buildSessionCookieHeader(rawToken: string): string {
+  return buildSdkSessionCookieHeader({
+    name: SESSION_COOKIE_NAME,
+    value: rawToken,
+    path: "/",
+    httpOnly: true,
+    sameSite: "Lax",
+    maxAgeSeconds: Math.floor(DEFAULT_SESSION_TTL_MS / 1000),
+    secure: isSecureSessionCookieEnv(),
+  });
 }
 
 export function buildClearSessionCookieHeader(): string {
-  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return buildSdkClearSessionCookieHeader({
+    name: SESSION_COOKIE_NAME,
+    path: "/",
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: isSecureSessionCookieEnv(),
+  });
 }

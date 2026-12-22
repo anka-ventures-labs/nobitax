@@ -16,6 +16,7 @@ import {
   ExpertNudgeBar,
   ExpertVisualWalkthrough,
   selectActiveNudges,
+  useMobileChatViewport,
   type DeliverableResumeSignal,
   type ExpertNudgeItem,
   type InlineActionChipItem,
@@ -102,6 +103,7 @@ export function ChatScreen() {
   const endRef = useRef<HTMLDivElement>(null);
   const epochRef = useRef(entityEpoch);
   const commerceFree = Boolean(session?.session.commerceFree);
+  useMobileChatViewport(true);
 
   // Hydrate persisted PostgreSQL chat history for the active entity on mount & on entity switch.
   useEffect(() => {

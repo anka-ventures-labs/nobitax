@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { detectEmbeddedSurface } from "@anka-ventures/expert-react";
 import { ENTITY_COPY } from "@/lib/copy/nobi-copy";
 import { Dialog } from "./Dialog";
 import { EntityOnboarding } from "./EntityOnboarding";
@@ -35,17 +36,6 @@ const THEME_KEY = "nobitax.chat-theme";
 const DESKTOP_QUERY = "(min-width: 1024px)";
 /** Set by the Atum launch hop when Nobitax opens inside Atum's side panel. */
 const EMBEDDED_COOKIE = "nobitax_atum_embedded";
-const EMBEDDED_SURFACES = new Set(["atum_panel", "atum_reader"]);
-
-/** `?embedded=1` or the `nobitax_atum_embedded=1` cookie (client-only signals). */
-function detectEmbeddedFromLocation(): boolean {
-  try {
-    if (new URLSearchParams(window.location.search).get("embedded") === "1") return true;
-    return document.cookie.split(";").some((c) => c.trim() === `${EMBEDDED_COOKIE}=1`);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Guards:
@@ -132,7 +122,9 @@ export function AppShell({
   }, [refresh]);
 
   useEffect(() => {
-    setLocationEmbedded(detectEmbeddedFromLocation());
+    setLocationEmbedded(
+      detectEmbeddedSurface({ cookieNames: [EMBEDDED_COOKIE] }),
+    );
   }, [pathname]);
 
   // Guard redirects: anonymous deep links go to `/login?next=...`; signed-in users
@@ -240,7 +232,13 @@ export function AppShell({
       (guard === "session" || (session?.consent.baselineGranted && activeEntity)));
 
   const isEmbedded =
-    embedded || locationEmbedded || EMBEDDED_SURFACES.has(session?.session.surface ?? "");
+    embedded ||
+    locationEmbedded ||
+    detectEmbeddedSurface({
+      surface: session?.session.surface,
+      search: "",
+      cookie: "",
+    });
   const signedIn = status === "ready" && Boolean(session);
   // Navigation chrome (docked rail / drawer / burger) — never inside Atum's panel.
   const showChrome = signedIn && !isEmbedded && session;
