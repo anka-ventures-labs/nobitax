@@ -1,8 +1,13 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   runCommerceOperation,
   type CommerceHost,
 } from "@anka-ventures/expert-commerce";
+import {
+  computePayosReceiptSha256,
+  computePayosWebhookSignature as computeSdkPayosWebhookSignature,
+  verifyPayosWebhookSignature as verifySdkPayosWebhookSignature,
+} from "@anka-ventures/expert-commerce/payos";
 import { evaluateSkuEligibility, type SkuCode } from "@nobitax/tax-engine";
 import { CHAT_COPY } from "@/lib/copy/nobi-copy";
 import { getRepository, type NobitaxRepository, type TaxEntityRecord } from "@/lib/db";
@@ -684,20 +689,7 @@ export function computePayosWebhookSignature(
   checksumKey?: string,
 ): string {
   const resolvedKey = checksumKey?.trim() || getPayosChecksumKey();
-  const sortedKeys = Object.keys(data).sort();
-  const canonical = sortedKeys
-    .map((k) => {
-      const v = data[k];
-      const str =
-        v === null || v === undefined
-          ? ""
-          : typeof v === "object"
-            ? JSON.stringify(v)
-            : String(v);
-      return `${k}=${str}`;
-    })
-    .join("&");
-  return createHmac("sha256", resolvedKey).update(canonical).digest("hex");
+  return computeSdkPayosWebhookSignature(data, resolvedKey);
 }
 
 export function verifyPayosWebhookSignature(
@@ -706,16 +698,7 @@ export function verifyPayosWebhookSignature(
   checksumKey?: string,
 ): boolean {
   const resolvedKey = checksumKey?.trim() || resolvePayosChecksumKey();
-  if (!resolvedKey) {
-    return false;
-  }
-  if (!providedSignature || !/^[0-9a-f]{64}$/i.test(providedSignature.trim())) {
-    return false;
-  }
-  const expected = computePayosWebhookSignature(data, resolvedKey);
-  const a = Buffer.from(providedSignature.trim().toLowerCase(), "utf8");
-  const b = Buffer.from(expected.toLowerCase(), "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
+  return verifySdkPayosWebhookSignature(data, providedSignature, resolvedKey);
 }
 
 export interface ConfirmPaymentInput {
@@ -767,9 +750,7 @@ export async function confirmPurchasePayment(
     };
   }
 
-  const receiptHash = createHash("sha256")
-    .update(input.rawReceiptPayload)
-    .digest("hex");
+  const receiptHash = computePayosReceiptSha256(input.rawReceiptPayload);
   const opKey = `confirm_payment:${purchase.id}`;
 
   interface ConfirmClaim {

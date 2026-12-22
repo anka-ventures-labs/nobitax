@@ -1,8 +1,14 @@
-import { createHash } from "node:crypto";
-import { z } from "zod";
+import {
+  CLAIM_IDEMPOTENCY_KEY_PATTERN,
+  CLAIM_PROFILE_V1,
+  CLAIM_PROFILE_V2,
+  EXTERNAL_ACCOUNT_REF_HASH_PATTERN,
+  LINK_ATTEMPT_PATTERN,
+  deriveClaimIdempotencyKey,
+  issueAccountClaim as issueSdkAccountClaim,
+} from "@anka-ventures/expert-atum/claims";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
-  ATUM_LINK_ATTEMPT_PATTERN,
   exactHttpsOrigin,
   exactOrigin,
   type ClaimCreateProfile,
@@ -14,47 +20,7 @@ import {
 } from "./store";
 
 const DEFAULT_CLAIM_TTL_SECONDS = 900;
-const EXPIRY_SKEW_MS = 30_000;
 const OUTBOUND_TIMEOUT_MS = 5_000;
-const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,199}$/u;
-const EXTERNAL_REF_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
-
-const ClaimCreateResponseSchema = z
-  .object({
-    profile: z.enum(["atum.claims/1", "atum.claims/2"]),
-    claim_id: z.string().uuid(),
-    claim_token: z.string().regex(/^[A-Za-z0-9_-]{43,}$/u),
-    status: z.literal("pending"),
-    expires_at: z.string().datetime({ offset: true }),
-    redemption_uri: z
-      .string()
-      .url()
-      .max(4_096)
-      .refine((value) => {
-        try {
-          const parsed = new URL(value);
-          return (
-            parsed.protocol === "https:" &&
-            parsed.username === "" &&
-            parsed.password === "" &&
-            parsed.search === "" &&
-            parsed.hash === ""
-          );
-        } catch {
-          return false;
-        }
-      }, "redemption_uri must be a clean HTTPS URL without query or fragment"),
-  })
-  .strict();
-
-const ClaimCreateReplayResponseSchema = z
-  .object({
-    profile: z.enum(["atum.claims/1", "atum.claims/2"]),
-    claim_id: z.string().uuid(),
-    expires_at: z.string().datetime({ offset: true }),
-    token_returned: z.literal(false),
-  })
-  .strict();
 
 export type ClaimIssueResult =
   | {
@@ -104,15 +70,6 @@ function resolveReturnUri(
   }
 }
 
-function derivePlatformIdempotencyKey(
-  accountId: string,
-  idempotencyKey: string,
-): string {
-  return createHash("sha256")
-    .update(`nobitax.atum.claim.create\0${accountId}\0${idempotencyKey}`, "utf8")
-    .digest("hex");
-}
-
 export interface IssueAtumAccountClaimOptions {
   accountId: string;
   idempotencyKey: string;
@@ -125,7 +82,8 @@ export interface IssueAtumAccountClaimOptions {
 }
 
 /**
- * Outbound Atum account claim issuer (`atum.claims/1` and `atum.claims/2`).
+ * Outbound Atum account claim issuer (`atum.claims/1` and `atum.claims/2`)
+ * backed by `@anka-ventures/expert-atum/claims`.
  *
  * Security invariants:
  * - Serializes claim creation per account under `repo.withAccountLock(accountId)`.
@@ -164,7 +122,7 @@ export async function issueAtumAccountClaim(
     };
   }
 
-  if (!IDEMPOTENCY_KEY_PATTERN.test(options.idempotencyKey)) {
+  if (!CLAIM_IDEMPOTENCY_KEY_PATTERN.test(options.idempotencyKey)) {
     return {
       ok: false,
       status: 400,
@@ -175,7 +133,7 @@ export async function issueAtumAccountClaim(
 
   if (
     options.nativeAttempt !== undefined &&
-    !ATUM_LINK_ATTEMPT_PATTERN.test(options.nativeAttempt)
+    !LINK_ATTEMPT_PATTERN.test(options.nativeAttempt)
   ) {
     return {
       ok: false,
@@ -186,7 +144,7 @@ export async function issueAtumAccountClaim(
   }
 
   const profile: ClaimCreateProfile =
-    options.nativeAttempt === undefined ? "atum.claims/1" : "atum.claims/2";
+    options.nativeAttempt === undefined ? CLAIM_PROFILE_V1 : CLAIM_PROFILE_V2;
   const ttlSeconds =
     options.ttlSeconds !== undefined &&
     Number.isInteger(options.ttlSeconds) &&
@@ -235,7 +193,7 @@ export async function issueAtumAccountClaim(
   }
   if (
     begun.state !== "pending" ||
-    !EXTERNAL_REF_PATTERN.test(begun.externalAccountRefHash)
+    !EXTERNAL_ACCOUNT_REF_HASH_PATTERN.test(begun.externalAccountRefHash)
   ) {
     return {
       ok: false,
@@ -245,72 +203,51 @@ export async function issueAtumAccountClaim(
     };
   }
 
-  const requestBody: Record<string, unknown> = {
+  const appScope =
+    env.ATUM_PLATFORM_APP_ID?.trim() || env.ATUM_APP_ID?.trim() || "nobitax";
+  const sdkResult = await issueSdkAccountClaim({
+    platformOrigin,
+    credential,
+    externalAccountRefHash: begun.externalAccountRefHash,
+    idempotencyKey: deriveClaimIdempotencyKey({
+      appId: appScope,
+      accountId: options.accountId,
+      idempotencyKey: options.idempotencyKey,
+    }),
+    returnUri,
+    linkAttempt: options.nativeAttempt,
     profile,
-    ...(options.nativeAttempt === undefined
-      ? {}
-      : { link_attempt: options.nativeAttempt }),
-    external_account_ref_hash: begun.externalAccountRefHash,
-    idempotency_key: derivePlatformIdempotencyKey(
-      options.accountId,
-      options.idempotencyKey,
-    ),
-    ttl_seconds: ttlSeconds,
-    return_uri: returnUri,
-  };
+    ttlSeconds,
+    allowLoopbackReturnUri: allowLoopbackApp,
+    timeoutMs: OUTBOUND_TIMEOUT_MS,
+    fetch: options.fetchImpl,
+    now: nowFn,
+  });
 
-  let response: Response;
-  const requestedAt = nowFn();
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
-  try {
-    response = await fetchFn(`${platformOrigin}/api/platform/identity/claims`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${credential}`,
-        "atum-protocol-version": "0",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(requestBody),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
-    });
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      error: "atum_unavailable",
-      retryable: true,
-    };
-  }
+  if (!sdkResult.ok) {
+    if (sdkResult.retryable) {
+      return {
+        ok: false,
+        status: 503,
+        error: sdkResult.error,
+        retryable: true,
+      };
+    }
 
-  let json: unknown;
-  try {
-    json = await response.json();
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      error: "invalid_platform_response",
-      retryable: true,
-    };
-  }
+    const released = await markAtumClaimRequestFailed(
+      { accountId: options.accountId, requestId: begun.request.id },
+      repo,
+    ).catch(() => false);
+    if (!released) {
+      return {
+        ok: false,
+        status: 503,
+        error: "claim_state_unavailable",
+        retryable: true,
+      };
+    }
 
-  if (response.status === 200) {
-    const replay = ClaimCreateReplayResponseSchema.safeParse(json);
-    if (replay.success && replay.data.profile === profile) {
-      const released = await markAtumClaimRequestFailed(
-        { accountId: options.accountId, requestId: begun.request.id },
-        repo,
-      ).catch(() => false);
-      if (!released) {
-        return {
-          ok: false,
-          status: 503,
-          error: "claim_state_unavailable",
-          retryable: true,
-        };
-      }
+    if (sdkResult.error === "claim_restart_required") {
       return {
         ok: false,
         status: 409,
@@ -318,76 +255,7 @@ export async function issueAtumAccountClaim(
         retryable: false,
       };
     }
-  }
 
-  const created = ClaimCreateResponseSchema.safeParse(json);
-  if (
-    response.status !== 201 ||
-    !created.success ||
-    created.data.profile !== profile
-  ) {
-    if (response.status < 500) {
-      const released = await markAtumClaimRequestFailed(
-        { accountId: options.accountId, requestId: begun.request.id },
-        repo,
-      ).catch(() => false);
-      if (!released) {
-        return {
-          ok: false,
-          status: 503,
-          error: "claim_state_unavailable",
-          retryable: true,
-        };
-      }
-    }
-    return {
-      ok: false,
-      status: response.status >= 500 ? 503 : 409,
-      error: "platform_rejected_claim",
-      retryable: response.status >= 500,
-    };
-  }
-
-  const redemptionOrigin = new URL(created.data.redemption_uri).origin;
-  if (redemptionOrigin !== platformOrigin) {
-    const released = await markAtumClaimRequestFailed(
-      { accountId: options.accountId, requestId: begun.request.id },
-      repo,
-    ).catch(() => false);
-    if (!released) {
-      return {
-        ok: false,
-        status: 503,
-        error: "claim_state_unavailable",
-        retryable: true,
-      };
-    }
-    return {
-      ok: false,
-      status: 409,
-      error: "platform_rejected_claim",
-      retryable: false,
-    };
-  }
-
-  const expiresAtMs = Date.parse(created.data.expires_at);
-  if (
-    !Number.isFinite(expiresAtMs) ||
-    expiresAtMs <= requestedAt ||
-    expiresAtMs > requestedAt + ttlSeconds * 1_000 + EXPIRY_SKEW_MS
-  ) {
-    const released = await markAtumClaimRequestFailed(
-      { accountId: options.accountId, requestId: begun.request.id },
-      repo,
-    ).catch(() => false);
-    if (!released) {
-      return {
-        ok: false,
-        status: 503,
-        error: "claim_state_unavailable",
-        retryable: true,
-      };
-    }
     return {
       ok: false,
       status: 409,
@@ -400,8 +268,8 @@ export async function issueAtumAccountClaim(
     {
       accountId: options.accountId,
       requestId: begun.request.id,
-      platformClaimId: created.data.claim_id,
-      expiresAt: created.data.expires_at,
+      platformClaimId: sdkResult.claimId,
+      expiresAt: sdkResult.expiresAt,
     },
     repo,
   ).catch(() => false);
@@ -418,9 +286,9 @@ export async function issueAtumAccountClaim(
   // Raw claim token lives strictly in the returned fragment URL; never stored or logged.
   return {
     ok: true,
-    claimId: created.data.claim_id,
-    expiresAt: created.data.expires_at,
-    redemptionUrl: `${created.data.redemption_uri}#${created.data.claim_token}`,
-    profile,
+    claimId: sdkResult.claimId,
+    expiresAt: sdkResult.expiresAt,
+    redemptionUrl: sdkResult.redemptionUrl,
+    profile: sdkResult.profile,
   };
 }

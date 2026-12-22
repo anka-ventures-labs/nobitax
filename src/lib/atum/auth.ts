@@ -1,4 +1,13 @@
-import { timingSafeEqualStrings } from "@/lib/auth/verify";
+import { authenticateLifecycleBearer } from "@anka-ventures/expert-atum/lifecycle";
+import {
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  exactHttpsOrigin,
+  exactOrigin as sdkExactOrigin,
+  requestIsSameOrigin as sdkRequestIsSameOrigin,
+} from "@anka-ventures/expert-runtime/proxy";
+
+export { exactHttpsOrigin };
 
 export type AtumCredentialSource = "current" | "previous";
 export type ClaimCreateProfile = "atum.claims/1" | "atum.claims/2";
@@ -24,16 +33,6 @@ export function isAtumClaimIssuancePaused(
   return env.NOBITAX_ATUM_CLAIM_ISSUANCE_PAUSED === "true";
 }
 
-function secretMatches(
-  provided: string | undefined,
-  expected: string | undefined,
-): boolean {
-  const normalizedProvided = provided?.trim();
-  const normalizedExpected = expected?.trim();
-  if (!normalizedProvided || !normalizedExpected) return false;
-  return timingSafeEqualStrings(normalizedProvided, normalizedExpected);
-}
-
 /**
  * Constant-time Bearer token check against `ATUM_LIFECYCLE_TOKEN_CURRENT` and
  * `ATUM_LIFECYCLE_TOKEN_PREVIOUS`. Fails closed when both are unset or empty.
@@ -42,37 +41,12 @@ export function authenticateAtumLifecycleRequest(
   request: Pick<Request, "headers">,
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): AtumCredentialSource | null {
-  const match = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i);
-  const token = match?.[1];
-  if (!token) return null;
-  if (secretMatches(token, env.ATUM_LIFECYCLE_TOKEN_CURRENT)) return "current";
-  if (secretMatches(token, env.ATUM_LIFECYCLE_TOKEN_PREVIOUS)) return "previous";
-  return null;
-}
-
-/**
- * Exact HTTPS origin validator: rejects non-HTTPS, credentials, non-root paths,
- * trailing slashes, query strings, and fragments.
- */
-export function exactHttpsOrigin(value: string | undefined): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== "https:" ||
-      url.username !== "" ||
-      url.password !== "" ||
-      url.pathname !== "/" ||
-      url.search !== "" ||
-      url.hash !== "" ||
-      value !== url.origin
-    ) {
-      return null;
-    }
-    return url.origin;
-  } catch {
-    return null;
-  }
+  return authenticateLifecycleBearer(request, {
+    current: env.ATUM_LIFECYCLE_TOKEN_CURRENT,
+    previous: env.ATUM_LIFECYCLE_TOKEN_PREVIOUS
+      ? [env.ATUM_LIFECYCLE_TOKEN_PREVIOUS]
+      : undefined,
+  });
 }
 
 /**
@@ -83,76 +57,37 @@ export function exactOrigin(
   value: string | undefined,
   allowLoopbackHttp = false,
 ): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    const isLoopback =
-      url.hostname === "localhost" ||
-      url.hostname === "127.0.0.1" ||
-      url.hostname === "::1";
-    const allowedProtocol =
-      url.protocol === "https:" ||
-      (allowLoopbackHttp && isLoopback && url.protocol === "http:");
-    if (
-      !allowedProtocol ||
-      url.username !== "" ||
-      url.password !== "" ||
-      url.pathname !== "/" ||
-      url.search !== "" ||
-      url.hash !== "" ||
-      value !== url.origin
-    ) {
-      return null;
-    }
-    return url.origin;
-  } catch {
-    return null;
-  }
+  return sdkExactOrigin(value, { allowLoopbackHttp });
 }
 
 /** Next's request URL may be the loopback listener behind the production tunnel. */
 export function browserOrigin(request: Request): string {
-  return exactOrigin(process.env.NOBITAX_APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim(),
-    process.env.NODE_ENV !== "production") ?? new URL(request.url).origin;
+  return (
+    exactOrigin(
+      process.env.NOBITAX_APP_URL?.trim() ||
+        process.env.NEXT_PUBLIC_APP_URL?.trim(),
+      process.env.NODE_ENV !== "production",
+    ) ?? new URL(request.url).origin
+  );
 }
 
 export function requestIsSameOrigin(
   input: { url: string; headers: Pick<Headers, "get"> },
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): boolean {
-  const originHeader = input.headers.get("origin");
-  if (!originHeader) {
-    return input.headers.get("sec-fetch-site") === "same-origin";
+  const allowLoopbackHttp = env.NODE_ENV !== "production";
+  if (sdkRequestIsSameOrigin(input, { allowLoopbackHttp })) {
+    return true;
   }
-  try {
-    const origin = new URL(originHeader).origin;
-    const requestOrigin = new URL(input.url).origin;
-    if (origin === requestOrigin) return true;
-
-    // Reverse-proxy support (e.g. Cloudflare Tunnel -> 127.0.0.1:3100)
-    const configuredAppUrl = (
-      env.NOBITAX_APP_URL ??
-      env.NEXT_PUBLIC_APP_URL ??
-      ""
-    ).trim();
-    const configuredOrigin = exactOrigin(
-      configuredAppUrl,
-      env.NODE_ENV !== "production",
-    );
-    if (configuredOrigin && origin === configuredOrigin) {
-      const forwardedHost = input.headers
-        .get("x-forwarded-host")
-        ?.split(",")[0]
-        ?.trim();
-      const host = forwardedHost || input.headers.get("host")?.trim();
-      if (host && host.toLowerCase() === new URL(configuredOrigin).host.toLowerCase()) {
-        return true;
-      }
-    }
-    return false;
-  } catch {
-    return false;
-  }
+  const configuredOrigin = exactOrigin(
+    (env.NOBITAX_APP_URL ?? env.NEXT_PUBLIC_APP_URL ?? "").trim(),
+    allowLoopbackHttp,
+  );
+  if (!configuredOrigin) return false;
+  return sdkRequestIsSameOrigin(input, {
+    configuredOrigin,
+    allowLoopbackHttp,
+  });
 }
 
 export function parseBrowserAttempt(value: unknown): {
@@ -195,28 +130,44 @@ export function atumLinkPath(
   return `${ATUM_LINK_IN_FLIGHT_PATH}?${params.toString()}`;
 }
 
-export function buildInFlightCookieHeader(
-  env: Partial<NodeJS.ProcessEnv> = process.env,
-): string {
-  const appUrl = (
-    env.NOBITAX_APP_URL ??
-    env.NEXT_PUBLIC_APP_URL ??
-    ""
-  )
+function isSecureCookieEnv(env: Partial<NodeJS.ProcessEnv>): boolean {
+  const appUrl = (env.NOBITAX_APP_URL ?? env.NEXT_PUBLIC_APP_URL ?? "")
     .trim()
     .toLowerCase();
   const isHttpDev =
     env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
-  const secure =
-    env.NODE_ENV === "production" && !isHttpDev ? "; Secure" : "";
-  return `${ATUM_LINK_IN_FLIGHT_COOKIE}=1; Path=${ATUM_LINK_IN_FLIGHT_PATH}; HttpOnly; SameSite=Lax; Max-Age=${ATUM_LINK_IN_FLIGHT_MAX_AGE_SECONDS}${secure}`;
+  return env.NODE_ENV === "production" && !isHttpDev;
 }
 
-export function buildClearInFlightCookieHeader(): string {
-  return `${ATUM_LINK_IN_FLIGHT_COOKIE}=; Path=${ATUM_LINK_IN_FLIGHT_PATH}; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function buildInFlightCookieHeader(
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+): string {
+  return buildSessionCookieHeader({
+    name: ATUM_LINK_IN_FLIGHT_COOKIE,
+    value: "1",
+    path: ATUM_LINK_IN_FLIGHT_PATH,
+    httpOnly: true,
+    sameSite: "Lax",
+    maxAgeSeconds: ATUM_LINK_IN_FLIGHT_MAX_AGE_SECONDS,
+    secure: isSecureCookieEnv(env),
+  });
 }
 
-export function isFormSubmissionRequest(request: Pick<Request, "headers">): boolean {
+export function buildClearInFlightCookieHeader(
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+): string {
+  return buildClearSessionCookieHeader({
+    name: ATUM_LINK_IN_FLIGHT_COOKIE,
+    path: ATUM_LINK_IN_FLIGHT_PATH,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: isSecureCookieEnv(env),
+  });
+}
+
+export function isFormSubmissionRequest(
+  request: Pick<Request, "headers">,
+): boolean {
   const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
   return (
     contentType.includes("application/x-www-form-urlencoded") ||

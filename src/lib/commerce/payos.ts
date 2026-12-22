@@ -1,4 +1,8 @@
 import {
+  normalizePayosStatus,
+  type NormalizedPayosStatus,
+} from "@anka-ventures/expert-commerce/payos";
+import {
   ConnectionError,
   ConnectionTimeoutError,
   InvalidSignatureError,
@@ -10,6 +14,8 @@ import {
 import QRCode from "qrcode";
 import type { NobitaxRepository } from "@/lib/db";
 import { recordErrorLog } from "./error-logs";
+
+export { normalizePayosStatus, type NormalizedPayosStatus };
 
 export class PayosUnconfiguredError extends Error {
   readonly code = "payos_unconfigured" as const;
@@ -428,13 +434,6 @@ export async function createPayosPaymentLink(
   }
 }
 
-export type NormalizedPayosStatus =
-  | "PAID"
-  | "PENDING"
-  | "CANCELLED"
-  | "EXPIRED"
-  | "UNKNOWN";
-
 export interface PayosPaymentStatusResult {
   status: NormalizedPayosStatus;
   amountPaid: number;
@@ -442,19 +441,6 @@ export interface PayosPaymentStatusResult {
   paymentLinkId: string | null;
   transactions: Array<Record<string, unknown>>;
   raw: unknown;
-}
-
-export function normalizePayosStatus(
-  status: string | null | undefined,
-): NormalizedPayosStatus {
-  const s = String(status ?? "").trim().toUpperCase();
-  if (s === "PAID") return "PAID";
-  if (s === "PENDING" || s === "PROCESSING" || s === "UNDERPAID") {
-    return "PENDING";
-  }
-  if (s === "CANCELLED") return "CANCELLED";
-  if (s === "EXPIRED") return "EXPIRED";
-  return "UNKNOWN";
 }
 
 export async function fetchPayosPaymentStatus(

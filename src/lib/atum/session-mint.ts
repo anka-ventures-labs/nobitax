@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { buildSessionCookieHeader as buildSdkSessionCookieHeader } from "@anka-ventures/expert-runtime/proxy";
 import { getMemoryStore, pairKey } from "./store";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import {
@@ -159,21 +160,42 @@ export function buildAtumPanelCookieHeaders(
   ttlSeconds: number,
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): { cookieHeader: string; embeddedCookieHeader: string } {
-  const crossSiteAttrs = isEmbeddedPanelCookieHttps(env)
-    ? "SameSite=None; Secure"
-    : "SameSite=Lax";
-  const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; ${crossSiteAttrs}; Max-Age=${ttlSeconds}`;
-  const embeddedCookieHeader = `${ATUM_EMBEDDED_COOKIE_NAME}=1; Path=/; ${crossSiteAttrs}; Max-Age=${ttlSeconds}`;
+  const https = isEmbeddedPanelCookieHttps(env);
+  const sameSite = https ? "None" : "Lax";
+  const cookieHeader = buildSdkSessionCookieHeader({
+    name: SESSION_COOKIE_NAME,
+    value: rawToken,
+    path: "/",
+    httpOnly: true,
+    sameSite,
+    secure: https,
+    maxAgeSeconds: ttlSeconds,
+  });
+  const embeddedCookieHeader = buildSdkSessionCookieHeader({
+    name: ATUM_EMBEDDED_COOKIE_NAME,
+    value: "1",
+    path: "/",
+    httpOnly: false,
+    sameSite,
+    secure: https,
+    maxAgeSeconds: ttlSeconds,
+  });
   return { cookieHeader, embeddedCookieHeader };
 }
 
 export function buildClearAtumEmbeddedCookieHeader(
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): string {
-  const crossSiteAttrs = isEmbeddedPanelCookieHttps(env)
-    ? "SameSite=None; Secure"
-    : "SameSite=Lax";
-  return `${ATUM_EMBEDDED_COOKIE_NAME}=; Path=/; ${crossSiteAttrs}; Max-Age=0`;
+  const https = isEmbeddedPanelCookieHttps(env);
+  const base = buildSdkSessionCookieHeader({
+    name: ATUM_EMBEDDED_COOKIE_NAME,
+    value: "",
+    path: "/",
+    httpOnly: false,
+    sameSite: https ? "None" : "Lax",
+    secure: https,
+  });
+  return `${base}; Max-Age=0`;
 }
 
 // ---------------------------------------------------------------------------

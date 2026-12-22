@@ -1,3 +1,4 @@
+import { isPayosRegistrationPing } from "@anka-ventures/expert-commerce/payos";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -122,12 +123,14 @@ export async function POST(request: Request) {
     });
   }
 
-  const isPayosRegistrationPing = orderCode === "123" && description === "VQRIO123";
-  const existing = isPayosRegistrationPing ? null : await findPurchaseByOrderCodeAsync(orderCode);
+  const isRegistrationPing = isPayosRegistrationPing(parsed.data.data);
+  const existing = isRegistrationPing
+    ? null
+    : await findPurchaseByOrderCodeAsync(orderCode);
   if (!existing) {
     await recordErrorLog({
       category: "payment",
-      severity: isPayosRegistrationPing ? "warning" : "critical",
+      severity: isRegistrationPing ? "warning" : "critical",
       route: WEBHOOK_ROUTE,
       message: `orphan_payment:${orderCode}`,
       contextJson: {
@@ -135,12 +138,12 @@ export async function POST(request: Request) {
         receivedAmount,
         description,
         paymentLinkId,
-        isPayosRegistrationPing,
+        isPayosRegistrationPing: isRegistrationPing,
         manualResolutionOwner: "product_owner",
       },
     });
 
-    if (isPayosRegistrationPing) {
+    if (isRegistrationPing) {
       return NextResponse.json({
         ok: true,
         orphan: true,

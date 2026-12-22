@@ -1,12 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
-  APP_LAUNCH_ISSUED_AT_SKEW_MS,
-  APP_LAUNCH_MAX_PAYLOAD_BYTES,
-  APP_LAUNCH_MAX_TTL_MS,
-  isCanonicalAppLaunchOrigin,
-  parsePreservedJsonFrame,
-} from "@atum/protocol";
-import { z } from "zod";
+  APP_LAUNCH_V2_PROFILE,
+  APP_LAUNCH_V2_REDEEM_PROFILE,
+  APP_LAUNCH_V2_SIGNING_DOMAIN,
+  appLaunchV2SigningInput,
+  bindingRevisionMatches,
+  verifyPanelLaunchEnvelope as verifySdkPanelLaunchEnvelope,
+  type PanelLaunchPayload,
+} from "@anka-ventures/expert-atum/launch";
+import { exactHttpsOrigin } from "@anka-ventures/expert-runtime/proxy";
 import { ATUM_PANEL_ORIGINS } from "./panel-origins";
 import { getRepository, type NobitaxRepository } from "@/lib/db";
 import {
@@ -18,7 +20,6 @@ import {
   launchFailure,
   launchVerificationConfig,
   parseLaunchCode,
-  verifyEd25519WithRing,
   type LaunchRedeemDeps,
   type LaunchVerificationConfig,
 } from "./app-launch";
@@ -31,9 +32,9 @@ import {
   revokeAtumLaunchSession,
 } from "./session-mint";
 
-export const PANEL_LAUNCH_PROFILE = "atum.app-launch/2" as const;
-export const PANEL_LAUNCH_REDEEM_PROFILE = "atum.app-launch-redeem/2" as const;
-export const PANEL_LAUNCH_SIGNING_DOMAIN = "atum.app-launch.v2\0" as const;
+export const PANEL_LAUNCH_PROFILE = APP_LAUNCH_V2_PROFILE;
+export const PANEL_LAUNCH_REDEEM_PROFILE = APP_LAUNCH_V2_REDEEM_PROFILE;
+export const PANEL_LAUNCH_SIGNING_DOMAIN = APP_LAUNCH_V2_SIGNING_DOMAIN;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -42,79 +43,7 @@ const DEFAULT_PANEL_REDEEM_TIMEOUT_MS = 4_000;
 const PANEL_RETRY_LIMIT = 2;
 const PANEL_RETRY_DELAY_MS = 750;
 
-const utcMillisSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u)
-  .refine((value) => {
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
-  }, "invalid UTC millisecond timestamp");
-
-const canonicalOriginSchema = z
-  .string()
-  .max(2_048)
-  .refine(isCanonicalAppLaunchOrigin, "must be a canonical HTTPS origin");
-
-const keyIdSchema = z.string().regex(/^[!-~]{1,128}$/u);
-const routeIdSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/u);
-
-const PanelLaunchWireSchema = z
-  .object({
-    profile: z.literal(PANEL_LAUNCH_PROFILE),
-    launch_id: z.string().uuid(),
-    key_id: keyIdSchema,
-    signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/u),
-    payload_base64url: z
-      .string()
-      .min(2)
-      .max(5_462)
-      .regex(/^[A-Za-z0-9_-]+$/u),
-  })
-  .strict();
-
-const PanelLaunchPayloadSchema = z
-  .object({
-    profile: z.literal(PANEL_LAUNCH_PROFILE),
-    issuer: canonicalOriginSchema,
-    audience: canonicalOriginSchema,
-    purpose: z.literal("app_launch"),
-    operation: z.literal("session.create"),
-    app_id: z.string().uuid(),
-    app_version_id: z.string().uuid(),
-    protocol_version: z.literal(0),
-    key_id: keyIdSchema,
-    issued_at: utcMillisSchema,
-    expires_at: utcMillisSchema,
-    launch: z
-      .object({
-        launch_id: z.string().uuid(),
-        route_id: routeIdSchema,
-      })
-      .strict(),
-    surface: z.literal("panel"),
-    embed: z
-      .object({
-        profile: z.literal("atum.panel/1"),
-        chrome: z.literal("host"),
-      })
-      .strict()
-      .nullable(),
-    subject: z
-      .object({
-        kind: z.literal("bot_api"),
-        bot_id: z.string().uuid(),
-        user_id: z.number().int().positive().max(2 ** 52 - 1),
-        binding_revision: z
-          .number()
-          .int()
-          .nonnegative()
-          .max(Number.MAX_SAFE_INTEGER),
-      })
-      .strict(),
-  })
-  .strict();
-
-export type PanelLaunchPayload = z.infer<typeof PanelLaunchPayloadSchema>;
+export type { PanelLaunchPayload };
 
 export interface VerifiedPanelLaunch {
   payload: PanelLaunchPayload;
@@ -141,7 +70,8 @@ export function panelLaunchConfig(
   const base = launchVerificationConfig(env, now);
   const botToken = env.ATUM_BOT_TOKEN?.trim() ?? "";
   const botRegistrationId = env.ATUM_BOT_REGISTRATION_ID?.trim() ?? "";
-  const rawApiBase = env.ATUM_BOT_API_BASE_URL?.trim() || env.ATUM_BOT_API_BASE?.trim();
+  const rawApiBase =
+    env.ATUM_BOT_API_BASE_URL?.trim() || env.ATUM_BOT_API_BASE?.trim();
 
   if (
     !base ||
@@ -153,15 +83,11 @@ export function panelLaunchConfig(
 
   let apiBase = base.issuer;
   if (rawApiBase) {
-    try {
-      const parsed = new URL(rawApiBase);
-      if (parsed.protocol !== "https:" || parsed.origin !== rawApiBase.replace(/\/$/u, "")) {
-        return null;
-      }
-      apiBase = rawApiBase.replace(/\/+$/u, "");
-    } catch {
+    const normalized = exactHttpsOrigin(rawApiBase.replace(/\/$/u, ""));
+    if (!normalized) {
       return null;
     }
+    apiBase = normalized;
   }
 
   return {
@@ -173,25 +99,13 @@ export function panelLaunchConfig(
 }
 
 export function panelLaunchSigningInput(payloadBytes: Uint8Array): Uint8Array {
-  const domain = Buffer.from(PANEL_LAUNCH_SIGNING_DOMAIN, "ascii");
-  return Buffer.concat([domain, Buffer.from(payloadBytes)]);
-}
-
-function decodeCanonicalBase64url(value: string): Uint8Array {
-  const bytes = Buffer.from(value, "base64url");
-  if (
-    bytes.length < 1 ||
-    bytes.length > APP_LAUNCH_MAX_PAYLOAD_BYTES ||
-    bytes.toString("base64url") !== value
-  ) {
-    throw new LaunchError("launch_invalid");
-  }
-  return bytes;
+  return appLaunchV2SigningInput(payloadBytes);
 }
 
 /**
  * Verify a signed `atum.app-launch/2` Side Panel Launch envelope against the
- * launch Ed25519 key ring BEFORE parsing payload JSON.
+ * launch Ed25519 key ring BEFORE parsing payload JSON via
+ * `@anka-ventures/expert-atum/launch`.
  */
 export function verifyPanelLaunchEnvelope(
   input: unknown,
@@ -207,49 +121,20 @@ export function verifyPanelLaunchEnvelope(
   now: Date = new Date(),
 ): VerifiedPanelLaunch {
   try {
-    const wire = PanelLaunchWireSchema.parse(input);
-    const payloadBytes = decodeCanonicalBase64url(wire.payload_base64url);
-    const signingInput = panelLaunchSigningInput(payloadBytes);
-
-    if (
-      !verifyEd25519WithRing(
-        signingInput,
-        wire.signature,
-        wire.key_id,
-        config.publicKeys,
-      )
-    ) {
-      throw new LaunchError("launch_invalid");
-    }
-
-    const payload = PanelLaunchPayloadSchema.parse(
-      parsePreservedJsonFrame(payloadBytes),
-    );
-    const nowMs = now.getTime();
-    const issuedMs = Date.parse(payload.issued_at);
-    const expiresMs = Date.parse(payload.expires_at);
-
-    if (
-      payload.launch.launch_id !== wire.launch_id ||
-      payload.key_id !== wire.key_id ||
-      payload.issuer !== config.issuer ||
-      payload.audience !== config.audience ||
-      payload.app_id !== config.appId ||
-      payload.app_version_id !== config.appVersionId ||
-      payload.subject.bot_id !== config.botRegistrationId ||
-      !Object.hasOwn(ATUM_LAUNCH_ROUTES, payload.launch.route_id) ||
-      issuedMs > nowMs + APP_LAUNCH_ISSUED_AT_SKEW_MS ||
-      expiresMs <= nowMs ||
-      expiresMs <= issuedMs ||
-      expiresMs - issuedMs > APP_LAUNCH_MAX_TTL_MS
-    ) {
-      throw new LaunchError("launch_invalid");
-    }
-
+    const verified = verifySdkPanelLaunchEnvelope(input, {
+      issuer: config.issuer,
+      audience: config.audience,
+      appId: config.appId,
+      appVersionId: config.appVersionId,
+      botId: config.botRegistrationId,
+      publicKeys: config.publicKeys,
+      allowedRoutes: Object.keys(ATUM_LAUNCH_ROUTES),
+      now,
+    });
     return {
-      payload,
-      keyId: wire.key_id,
-      payloadSha256: createHash("sha256").update(payloadBytes).digest("hex"),
+      payload: verified.payload,
+      keyId: verified.keyId,
+      payloadSha256: verified.payloadSha256,
     };
   } catch (error) {
     if (error instanceof LaunchError) throw error;
@@ -290,7 +175,9 @@ export async function redeemPanelLaunchCode(
           body,
           cache: "no-store",
           redirect: "error",
-          signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
+          signal: AbortSignal.timeout(
+            deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
+          ),
         },
       );
     } catch {
@@ -352,7 +239,9 @@ export async function authorizePanelLaunch(
         body: JSON.stringify({ launch_id: launchId }),
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+          deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
+        ),
       },
     );
   } catch {
@@ -392,13 +281,16 @@ async function resolveBotPanelAccount(
   if (binding.status !== "active") {
     return { ok: false, failureClass: "unlinked" };
   }
-  // Per spec/app-launch/v2/README.md: binding_revision === 0 means no platform
-  // receipt yet, allowing an existing active local binding to resolve while
-  // still refusing missing/withdrawn bindings (never creating a shadow account).
+  // Per spec/app-launch/v2/README.md + Astra R2 (`013_atum_bot_receipt.sql`):
+  // `binding_revision === 0` is only accepted when no platform receipt revision
+  // exists yet (`platformBindingRevision === undefined`).
+  const effectiveRevision =
+    binding.platformBindingRevision ?? binding.bindingRevision;
+  const allowZeroCompat = binding.platformBindingRevision === undefined;
   if (
-    subject.binding_revision === 0
-      ? binding.platformBindingRevision !== undefined
-      : (binding.platformBindingRevision ?? binding.bindingRevision) !== subject.binding_revision
+    !bindingRevisionMatches(effectiveRevision, subject.binding_revision, {
+      allowZeroCompat,
+    })
   ) {
     return { ok: false, failureClass: "unlinked" };
   }
@@ -451,9 +343,11 @@ export async function handlePanelLaunchRequest(
     // parents before consuming a launch code or setting a cross-site cookie.
     try {
       const parent = new URL(request.headers.get("referer") ?? "");
-      if (request.headers.get("sec-fetch-mode") !== "navigate" ||
-          request.headers.get("sec-fetch-dest") !== "iframe" ||
-          !ATUM_PANEL_ORIGINS.includes(parent.origin)) {
+      if (
+        request.headers.get("sec-fetch-mode") !== "navigate" ||
+        request.headers.get("sec-fetch-dest") !== "iframe" ||
+        !ATUM_PANEL_ORIGINS.includes(parent.origin)
+      ) {
         return buildLaunchFailureResponse("launch_invalid");
       }
     } catch {
@@ -585,8 +479,13 @@ export async function handlePanelLaunchRequest(
   try {
     activated = await repo.withAccountLock(resolved.accountId, async () => {
       const rechecked = await resolveBotPanelAccount(subject, repo);
-      if (!rechecked.ok || rechecked.accountId !== resolved.accountId ||
-          rechecked.bindingRevision !== resolved.bindingRevision) return false;
+      if (
+        !rechecked.ok ||
+        rechecked.accountId !== resolved.accountId ||
+        rechecked.bindingRevision !== resolved.bindingRevision
+      ) {
+        return false;
+      }
       return deps.activateLaunchFn
         ? deps.activateLaunchFn(activation)
         : activateLaunchRedemption(activation, repo);

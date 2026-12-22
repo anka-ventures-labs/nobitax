@@ -107,6 +107,7 @@ describe("Slice B2.3 — 16 Tools, 12 Compiled Skills, Real Deterministic Tax/Le
     expect(orReq.provider).toEqual({
       data_collection: "deny",
       allow_fallbacks: false,
+      zdr: true,
     });
     expect(orReq.reasoning).toEqual({ effort: "high" });
     expect(orReq.tools).toHaveLength(16);
