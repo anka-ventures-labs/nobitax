@@ -1,0 +1,30 @@
+{
+  "profile": "atum.app-panel/1",
+  "default_page": "vault",
+  "pages": [
+    {
+      "route_id": "vault",
+      "glyph": "folder-open",
+      "tag": {
+        "vi": "Hồ sơ",
+        "en": "Vault"
+      }
+    },
+    {
+      "route_id": "risk",
+      "glyph": "shield-check",
+      "tag": {
+        "vi": "Rủi ro",
+        "en": "Risk"
+      }
+    },
+    {
+      "route_id": "account",
+      "glyph": "user-circle"
+    },
+    {
+      "route_id": "settings",
+      "glyph": "gear"
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "declared_origin": "https://nobitax.atumplatform.com",
+  "panel_menu": [
+    {
+      "id": "chat",
+      "label_vi": "Trò chuyện",
+      "label_en": "Chat",
+      "icon": "chat-circle",
+      "path": "/chat"
+    },
+    {
+      "id": "vault",
+      "label_vi": "Kho hồ sơ",
+      "label_en": "Document Vault",
+      "icon": "folder-open",
+      "path": "/kho-ho-so"
+    },
+    {
+      "id": "risk",
+      "label_vi": "Kiểm tra rủi ro",
+      "label_en": "Risk Check",
+      "icon": "shield-check",
+      "path": "/rui-ro"
+    },
+    {
+      "id": "account",
+      "label_vi": "Tài khoản",
+      "label_en": "Account",
+      "icon": "user-circle",
+      "path": "/profile"
+    },
+    {
+      "id": "settings",
+      "label_vi": "Quyền riêng tư",
+      "label_en": "Privacy & Data",
+      "icon": "gear",
+      "path": "/profile/privacy"
+    }
+  ],
+  "composer_actions": [
+    {
+      "id": "vault",
+      "label_vi": "Kho hồ sơ",
+      "label_en": "Document Vault",
+      "icon": "folder-open",
+      "path": "/kho-ho-so"
+    },
+    {
+      "id": "risk",
+      "label_vi": "Kiểm tra rủi ro",
+      "label_en": "Risk Check",
+      "icon": "shield-check",
+      "path": "/rui-ro"
+    }
+  ],
+  "chat_chips": true,
+  "ios_non_commerce_route_ids": [
+    "chat",
+    "vault",
+    "risk",
+    "account",
+    "settings"
+  ],
+  "starter_chips": [
+    {
+      "id": "starter_risk_check",
+      "label": {
+        "vi": "Kiểm tra rủi ro phạt thuế",
+        "en": "Tax penalty risk check"
+      },
+      "icon": "shield-check",
+      "action": {
+        "kind": "route",
+        "route_id": "risk"
+      }
+    },
+    {
+      "id": "starter_vault",
+      "label": {
+        "vi": "Kho hồ sơ thuế",
+        "en": "Tax document vault"
+      },
+      "icon": "folder-open",
+      "action": {
+        "kind": "route",
+        "route_id": "vault"
+      }
+    },
+    {
+      "id": "starter_calc_2026",
+      "label": {
+        "vi": "Tính thuế 2026",
+        "en": "2026 tax estimate"
+      },
+      "icon": "coins",
+      "action": {
+        "kind": "reply",
+        "text": {
+          "vi": "Tính thuế 2026 và so sánh cách tính phù hợp nhất cho hồ sơ của mình, kèm trích dẫn văn bản.",
+          "en": "Estimate my 2026 Vietnam tax and compare calculation methods with statute citations."
+        }
+      }
+    },
+    {
+      "id": "starter_legal_qa",
+      "label": {
+        "vi": "Hỏi luật thuế mới",
+        "en": "Vietnam tax rules"
+      },
+      "icon": "book-open",
+      "action": {
+        "kind": "reply",
+        "text": {
+          "vi": "Tra cứu quy định và thông tư thuế 2026 mới nhất áp dụng cho hồ sơ của mình.",
+          "en": "Look up the latest 2026 Vietnam tax decrees and circulars that apply to my profile."
+        }
+      }
+    }
+  ],
+  "manage": {
+    "account_route_id": "account",
+    "settings_route_id": "settings"
+  }
+}

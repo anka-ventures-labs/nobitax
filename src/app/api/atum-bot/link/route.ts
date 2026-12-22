@@ -19,6 +19,7 @@ import {
   getAtumBotConfig,
   isAtumBotEnabled,
   redeemAtumBotLoginNonce,
+  syncAtumBotBindingWithPlatform,
   verifyAtumBotLoginToken,
   type AtumBotLoginTokenClaim,
 } from "@/lib/atum-bot";
@@ -244,6 +245,16 @@ async function handleAtumBotLink(request: Request) {
       },
     );
   }
+
+  // Best-effort Bot API 1.6 sync (`completeLink` + `reportBinding`) after commit
+  // so platform and local `binding_revision` stay aligned. Never blocks the user redirect.
+  await syncAtumBotBindingWithPlatform({
+    pairwiseUserId: claim.pairwiseUserId,
+    accountId: auth.account.id,
+    state: "linked",
+    bindingRevision: outcome.binding.bindingRevision,
+    repo,
+  }).catch(() => undefined);
 
   const chatUrl = new URL("/chat?atumLinked=1", appOrigin);
   const response = NextResponse.redirect(chatUrl, 303);

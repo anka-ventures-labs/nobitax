@@ -6,9 +6,15 @@
  * - Validated native in-chat HTTPS URL button builder
  */
 
+import { randomUUID } from "node:crypto";
 import type { AtumBotMessage } from "@anka-ventures/expert-atum/bot-api";
 import { timingSafeEqualStrings } from "@/lib/auth/verify";
-import { getAtumWebhookSecret } from "./config";
+import type { NobitaxRepository } from "@/lib/db";
+import {
+  assertExactHttpsOrigin,
+  DEFAULT_ATUM_BOT_API_BASE_URL,
+  getAtumWebhookSecret,
+} from "./config";
 
 export const MAX_ATUM_BOT_INBOUND_TEXT_CHARS = 4096;
 export const MAX_ATUM_BOT_CHUNK_CHARS = 3800;
@@ -279,5 +285,252 @@ export function buildAtumUrlButtonMarkup(
   }
   return {
     inline_keyboard: [[{ text: cleanLabel, url: parsed.toString() }]],
+  };
+}
+
+const SYNC_BOT_TOKEN_PATTERN = /^[A-Za-z0-9_:-]{12,256}$/u;
+const SYNC_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const SYNC_REPORT_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/u;
+const DEFAULT_BINDING_SYNC_TIMEOUT_MS = 3_000;
+
+export interface SyncAtumBotBindingInput {
+  pairwiseUserId: number;
+  accountId: string;
+  state: "linked" | "unlinked";
+  bindingRevision: number;
+  reportId?: string;
+  repo?: NobitaxRepository;
+  env?: Partial<NodeJS.ProcessEnv>;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export interface SyncAtumBotBindingResult {
+  attempted: boolean;
+  completedLink: boolean;
+  reportedBinding: boolean;
+  platformBindingRevision: number | null;
+}
+
+async function postBotApiJson(
+  apiBase: string,
+  token: string,
+  method: "getLinkAttempt" | "completeLink" | "reportBinding",
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<{ ok: true; result: unknown } | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(`${apiBase}/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (response.status !== 200) return null;
+    const body = (await response.json().catch(() => null)) as {
+      ok?: unknown;
+      result?: unknown;
+    } | null;
+    if (body?.ok !== true) return null;
+    return { ok: true, result: body.result };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Best-effort Bot API 1.6 binding sync (`getLinkAttempt` -> `completeLink` and
+ * `reportBinding`) after a local bot binding commits or updates.
+ *
+ * Never throws or blocks user redirects/webhooks on platform errors. When the
+ * platform returns an authoritative positive `binding_revision`, updates the
+ * local `atum_bot_bindings` row if it still belongs to the same account and
+ * state so subsequent `atum.app-launch/2` launches stay in revision sync.
+ */
+export async function syncAtumBotBindingWithPlatform(
+  input: SyncAtumBotBindingInput,
+): Promise<SyncAtumBotBindingResult> {
+  const env = input.env ?? process.env;
+  const token = env.ATUM_BOT_TOKEN?.trim() ?? "";
+  if (!SYNC_BOT_TOKEN_PATTERN.test(token)) {
+    return {
+      attempted: false,
+      completedLink: false,
+      reportedBinding: false,
+      platformBindingRevision: null,
+    };
+  }
+  if (
+    !Number.isSafeInteger(input.pairwiseUserId) ||
+    input.pairwiseUserId <= 0 ||
+    input.pairwiseUserId >= MAX_SAFE_BOT_CHAT_ID
+  ) {
+    return {
+      attempted: false,
+      completedLink: false,
+      reportedBinding: false,
+      platformBindingRevision: null,
+    };
+  }
+
+  let apiBase: string;
+  try {
+    apiBase = assertExactHttpsOrigin(
+      "ATUM_BOT_API_BASE_URL",
+      env.ATUM_BOT_API_BASE_URL?.trim() ||
+        env.ATUM_BOT_API_BASE?.trim() ||
+        DEFAULT_ATUM_BOT_API_BASE_URL,
+    );
+  } catch {
+    return {
+      attempted: false,
+      completedLink: false,
+      reportedBinding: false,
+      platformBindingRevision: null,
+    };
+  }
+
+  const fetchImpl = input.fetchImpl ?? globalThis.fetch;
+  const timeoutMs = input.timeoutMs ?? DEFAULT_BINDING_SYNC_TIMEOUT_MS;
+  let completedLink = false;
+  let reportedBinding = false;
+  let platformBindingRevision: number | null = null;
+
+  // 1. Complete any owner-issued pending panel-link attempt (`getLinkAttempt` -> `completeLink`).
+  const attemptResp = await postBotApiJson(
+    apiBase,
+    token,
+    "getLinkAttempt",
+    { user_id: input.pairwiseUserId },
+    fetchImpl,
+    timeoutMs,
+  );
+  if (
+    attemptResp?.result &&
+    typeof attemptResp.result === "object" &&
+    !Array.isArray(attemptResp.result)
+  ) {
+    const attempt = attemptResp.result as {
+      attempt_id?: unknown;
+      app_version_id?: unknown;
+      user_id?: unknown;
+      expected_revision?: unknown;
+    };
+    if (
+      typeof attempt.attempt_id === "string" &&
+      SYNC_UUID_PATTERN.test(attempt.attempt_id) &&
+      typeof attempt.app_version_id === "string" &&
+      SYNC_UUID_PATTERN.test(attempt.app_version_id) &&
+      attempt.user_id === input.pairwiseUserId &&
+      typeof attempt.expected_revision === "number" &&
+      Number.isSafeInteger(attempt.expected_revision) &&
+      attempt.expected_revision >= 0
+    ) {
+      const completionResp = await postBotApiJson(
+        apiBase,
+        token,
+        "completeLink",
+        {
+          profile: "atum.bot-link-completion/1",
+          attempt_id: attempt.attempt_id,
+          app_version_id: attempt.app_version_id,
+          user_id: input.pairwiseUserId,
+          expected_revision: attempt.expected_revision,
+          state: input.state,
+        },
+        fetchImpl,
+        timeoutMs,
+      );
+      if (
+        completionResp?.result &&
+        typeof completionResp.result === "object" &&
+        !Array.isArray(completionResp.result)
+      ) {
+        completedLink = true;
+        const rev = (completionResp.result as { binding_revision?: unknown })
+          .binding_revision;
+        if (typeof rev === "number" && Number.isSafeInteger(rev) && rev > 0) {
+          platformBindingRevision = rev;
+        }
+      }
+    }
+  }
+
+  // 2. Report binding state via Bot API 1.6 `reportBinding` so platform and local revisions converge.
+  const rawReportId =
+    input.reportId && SYNC_REPORT_ID_PATTERN.test(input.reportId)
+      ? input.reportId
+      : `nobitax_${input.state}_${randomUUID().replace(/-/gu, "")}`;
+  const reportSeq = Math.max(
+    1,
+    Number.isSafeInteger(input.bindingRevision) ? input.bindingRevision : 1,
+  );
+  const reportResp = await postBotApiJson(
+    apiBase,
+    token,
+    "reportBinding",
+    {
+      user_id: input.pairwiseUserId,
+      state: input.state,
+      report_id: rawReportId,
+      report_seq: reportSeq,
+    },
+    fetchImpl,
+    timeoutMs,
+  );
+  if (
+    reportResp?.result &&
+    typeof reportResp.result === "object" &&
+    !Array.isArray(reportResp.result)
+  ) {
+    reportedBinding = true;
+    const rev = (reportResp.result as { binding_revision?: unknown })
+      .binding_revision;
+    if (typeof rev === "number" && Number.isSafeInteger(rev) && rev > 0) {
+      platformBindingRevision = Math.max(platformBindingRevision ?? 0, rev);
+    }
+  }
+
+  // 3. Reconcile local binding revision if platform returned an authoritative revision.
+  if (
+    platformBindingRevision !== null &&
+    platformBindingRevision > 0 &&
+    input.repo
+  ) {
+    const repo = input.repo;
+    const expectedStatus = input.state === "linked" ? "active" : "withdrawn";
+    await repo
+      .withAccountLock(input.accountId, async () => {
+        const current = await repo.findBotBinding(input.pairwiseUserId);
+        if (
+          !current ||
+          current.accountId !== input.accountId ||
+          current.status !== expectedStatus ||
+          current.bindingRevision === platformBindingRevision
+        ) {
+          return;
+        }
+        await repo.upsertBotBinding({
+          ...current,
+          bindingRevision: platformBindingRevision!,
+          updatedAt: new Date().toISOString(),
+        });
+      })
+      .catch(() => undefined);
+  }
+
+  return {
+    attempted: true,
+    completedLink,
+    reportedBinding,
+    platformBindingRevision,
   };
 }

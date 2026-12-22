@@ -131,17 +131,51 @@ export function resolveLaunchTtlSeconds(
   return Math.min(Math.floor(configured), ATUM_LAUNCH_MAX_TTL_SECONDS);
 }
 
-function isCookieSecure(env: Partial<NodeJS.ProcessEnv> = process.env): boolean {
-  const appUrl = (
+/**
+ * Determines whether Atum embedded panel/reader cookies must be emitted with
+ * `SameSite=None; Secure` (required for cross-site HTTPS iframe/webview embeds
+ * inside Atum) or `SameSite=Lax` (for local HTTP development only).
+ */
+export function isEmbeddedPanelCookieHttps(
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+): boolean {
+  const configuredOrigin = (
     env.NOBITAX_APP_URL ??
     env.NEXT_PUBLIC_APP_URL ??
+    env.ATUM_LAUNCH_AUDIENCE ??
     ""
   )
     .trim()
     .toLowerCase();
-  const isHttpDev =
-    env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
-  return env.NODE_ENV === "production" && !isHttpDev;
+  if (configuredOrigin.startsWith("http://")) {
+    return false;
+  }
+  if (env.NODE_ENV === "production") {
+    return true;
+  }
+  return configuredOrigin.startsWith("https://");
+}
+
+export function buildAtumPanelCookieHeaders(
+  rawToken: string,
+  ttlSeconds: number,
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+): { cookieHeader: string; embeddedCookieHeader: string } {
+  const crossSiteAttrs = isEmbeddedPanelCookieHttps(env)
+    ? "SameSite=None; Secure"
+    : "SameSite=Lax";
+  const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; ${crossSiteAttrs}; Max-Age=${ttlSeconds}`;
+  const embeddedCookieHeader = `${ATUM_EMBEDDED_COOKIE_NAME}=1; Path=/; ${crossSiteAttrs}; Max-Age=${ttlSeconds}`;
+  return { cookieHeader, embeddedCookieHeader };
+}
+
+export function buildClearAtumEmbeddedCookieHeader(
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+): string {
+  const crossSiteAttrs = isEmbeddedPanelCookieHttps(env)
+    ? "SameSite=None; Secure"
+    : "SameSite=Lax";
+  return `${ATUM_EMBEDDED_COOKIE_NAME}=; Path=/; ${crossSiteAttrs}; Max-Age=0`;
 }
 
 // ---------------------------------------------------------------------------
@@ -507,9 +541,11 @@ export async function mintAtumLaunchSession(input: {
     return created;
   });
 
-  const secure = isCookieSecure(env) ? "; Secure" : "";
-  const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${ttlSeconds}${secure}`;
-  const embeddedCookieHeader = `${ATUM_EMBEDDED_COOKIE_NAME}=1; Path=/; SameSite=Lax; Max-Age=${ttlSeconds}${secure}`;
+  const { cookieHeader, embeddedCookieHeader } = buildAtumPanelCookieHeaders(
+    rawToken,
+    ttlSeconds,
+    env,
+  );
 
   return {
     sessionId: session.id,

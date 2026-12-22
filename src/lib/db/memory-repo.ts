@@ -472,6 +472,24 @@ export class MemoryNobitaxRepository implements NobitaxRepository {
     return b ? { ...b } : null;
   }
 
+  async findBotBindingByAccount(
+    accountId: string,
+  ): Promise<AtumBotBindingRecord | null> {
+    let latest: AtumBotBindingRecord | null = null;
+    for (const b of this.botBindings.values()) {
+      if (b.accountId !== accountId) continue;
+      if (
+        !latest ||
+        b.bindingRevision > latest.bindingRevision ||
+        (b.bindingRevision === latest.bindingRevision &&
+          b.updatedAt >= latest.updatedAt)
+      ) {
+        latest = { ...b };
+      }
+    }
+    return latest;
+  }
+
   async upsertSpecialistSubject(
     subject: AtumSpecialistSubjectRecord,
   ): Promise<AtumSpecialistSubjectRecord> {

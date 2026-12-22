@@ -12,7 +12,9 @@ look-pack publication pipeline; publishing is not coupled to a Nobitax deploy.
 The palette mirrors Nobitax's warm paper, sunflower gold, and navy tokens from
 `src/app/globals.css`:
 
-- **Accent:** Sunflower gold `#F6C445` (light) / `#FFD666` (dark).
+- **Accent:** Nobitax deep navy `#26386B` (light, 10.71:1 on warm paper `#FBF8F0`,
+  passing Atum's `>= 3.0:1` `contrast_accent` gate) / sunflower gold `#FFD666`
+  (dark, 11.96:1 on deep navy `#141E3C`).
 - **Light chat ground:** Warm paper `#FBF8F0` (`tone: "light"`) with `#20232B`
   foreground ink (contrast > 15:1), soft sunflower owner bubble `#FFF3C4`, white
   app bubble `#FFFFFF`, shared `#20232B` bubble ink, and hairline `#E8E2D3`.

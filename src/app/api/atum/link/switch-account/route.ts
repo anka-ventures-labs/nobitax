@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ATUM_EMBEDDED_COOKIE_NAME } from "@/lib/atum/session-mint";
+import { buildClearAtumEmbeddedCookieHeader } from "@/lib/atum/session-mint";
 import { signOutBetterAuth } from "@/lib/auth/better-auth";
 import {
   buildClearSessionCookieHeader,
@@ -59,7 +59,7 @@ async function handleNativeFormSwitchAccount(
     },
   });
   response.headers.append("Set-Cookie", buildClearSessionCookieHeader());
-  response.headers.append("Set-Cookie", `${ATUM_EMBEDDED_COOKIE_NAME}=; Path=/; SameSite=Lax; Max-Age=0`);
+  response.headers.append("Set-Cookie", buildClearAtumEmbeddedCookieHeader());
   response.headers.append("Set-Cookie", buildClearInFlightCookieHeader());
   for (const cookie of betterAuthCookies) {
     response.headers.append("Set-Cookie", cookie);
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     nextAction: "sign_in_other_account",
   });
   response.headers.set("Set-Cookie", buildClearSessionCookieHeader());
-  response.headers.append("Set-Cookie", `${ATUM_EMBEDDED_COOKIE_NAME}=; Path=/; SameSite=Lax; Max-Age=0`);
+  response.headers.append("Set-Cookie", buildClearAtumEmbeddedCookieHeader());
   for (const cookie of await signOutBetterAuth(request)) {
     response.headers.append("Set-Cookie", cookie);
   }

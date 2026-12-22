@@ -679,6 +679,28 @@ export class PgNobitaxRepository implements NobitaxRepository {
     };
   }
 
+  async findBotBindingByAccount(
+    accountId: string,
+  ): Promise<AtumBotBindingRecord | null> {
+    const res = await this.executor.query(
+      `SELECT * FROM atum_bot_bindings
+       WHERE account_id = $1
+       ORDER BY binding_revision DESC, updated_at DESC
+       LIMIT 1`,
+      [accountId],
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      botPersonId: Number(r.bot_person_id),
+      accountId: r.account_id,
+      bindingRevision: Number(r.binding_revision),
+      chipRevision: Number(r.chip_revision),
+      status: r.status,
+      updatedAt: toIso(r.updated_at),
+    };
+  }
+
   async upsertSpecialistSubject(
     subject: AtumSpecialistSubjectRecord,
   ): Promise<AtumSpecialistSubjectRecord> {

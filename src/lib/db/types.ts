@@ -446,6 +446,9 @@ export interface NobitaxRepository {
 
   upsertBotBinding(binding: AtumBotBindingRecord): Promise<AtumBotBindingRecord>;
   findBotBinding(botPersonId: number): Promise<AtumBotBindingRecord | null>;
+  findBotBindingByAccount(
+    accountId: string,
+  ): Promise<AtumBotBindingRecord | null>;
   upsertSpecialistSubject(
     subject: AtumSpecialistSubjectRecord,
   ): Promise<AtumSpecialistSubjectRecord>;

@@ -335,6 +335,61 @@ export async function redeemPanelLaunchCode(
   throw new LaunchError("temporarily_unavailable", true);
 }
 
+/**
+ * Confirm with Atum Platform (`POST /bot<token>/authorizeLaunch`) that a
+ * redeemed `launch_id` is still authorized AFTER reserving/minting the
+ * provisional session and BEFORE activating/returning the session cookie.
+ */
+export async function authorizePanelLaunch(
+  launchId: string,
+  config: PanelLaunchConfig,
+  deps: Pick<LaunchRedeemDeps, "fetchImpl" | "timeoutMs"> = {},
+): Promise<boolean> {
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    deps.timeoutMs ?? DEFAULT_PANEL_REDEEM_TIMEOUT_MS,
+  );
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${config.apiBase}/bot${config.botToken}/authorizeLaunch`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ launch_id: launchId }),
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal,
+      },
+    );
+  } catch {
+    throw new LaunchError("temporarily_unavailable", true);
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (response.status === 401) {
+    throw new LaunchError("app_credential_invalid", true);
+  }
+  if (response.status !== 200) {
+    throw new LaunchError("temporarily_unavailable", true);
+  }
+
+  const envelope = (await response.json().catch(() => null)) as {
+    ok?: unknown;
+    result?: unknown;
+  } | null;
+
+  if (envelope?.ok !== true || typeof envelope.result !== "boolean") {
+    throw new LaunchError("temporarily_unavailable", true);
+  }
+  return envelope.result;
+}
+
 type ResolvedPanelAccount =
   | { ok: true; accountId: string; bindingRevision: number }
   | { ok: false; failureClass: "not_linked" | "unlinked" };
@@ -350,7 +405,11 @@ async function resolveBotPanelAccount(
   if (binding.status !== "active") {
     return { ok: false, failureClass: "unlinked" };
   }
+  // Per spec/app-launch/v2/README.md: binding_revision === 0 means no platform
+  // receipt yet, allowing an existing active local binding to resolve while
+  // still refusing missing/withdrawn bindings (never creating a shadow account).
   if (
+    subject.binding_revision !== 0 &&
     binding.bindingRevision !== subject.binding_revision
   ) {
     return { ok: false, failureClass: "unlinked" };
@@ -491,17 +550,46 @@ export async function handlePanelLaunchRequest(
     return buildLaunchFailureResponse("temporarily_unavailable");
   }
 
+  const activation = {
+    launchId: launch.launch_id,
+    accountId: resolved.accountId,
+    sessionId: minted.sessionId,
+  };
+
+  try {
+    await deps.onBeforeActivate?.(activation);
+  } catch {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, "activation_refused", repo);
+    return buildLaunchFailureResponse("unlinked");
+  }
+
+  let platformAuthorized = false;
+  try {
+    platformAuthorized = await authorizePanelLaunch(launch.launch_id, config, {
+      fetchImpl: deps.fetchImpl,
+    });
+  } catch (error) {
+    const failureClass = launchFailure(error).failureClass;
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, failureClass, repo);
+    return buildLaunchFailureResponse(failureClass);
+  }
+
+  if (!platformAuthorized) {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, "authorize_refused", repo);
+    return buildLaunchFailureResponse("unlinked");
+  }
+
   let activated = false;
   try {
-    const activation = {
-      launchId: launch.launch_id,
-      accountId: resolved.accountId,
-      sessionId: minted.sessionId,
-    };
-    await deps.onBeforeActivate?.(activation);
     const rechecked = await resolveBotPanelAccount(subject, repo);
-    if (rechecked.ok && rechecked.accountId === resolved.accountId &&
-        rechecked.bindingRevision === resolved.bindingRevision) {
+    if (
+      rechecked.ok &&
+      rechecked.accountId === resolved.accountId &&
+      rechecked.bindingRevision === resolved.bindingRevision
+    ) {
       activated = await (deps.activateLaunchFn
         ? deps.activateLaunchFn(activation)
         : activateLaunchRedemption(activation, repo));
