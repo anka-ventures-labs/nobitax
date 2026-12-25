@@ -187,10 +187,8 @@ async function handleAtumBotLink(request: Request) {
       return { ok: false as const, reason: redemption.reason };
     }
 
-    const [prevBot, prevEpochs] = await Promise.all([
-      repo.findBotBinding(claim.pairwiseUserId),
-      repo.getLatestAtumLinkEpoch(auth.account.id),
-    ]);
+    const prevBot = await repo.findBotBinding(claim.pairwiseUserId);
+    const prevEpochs = await repo.getLatestAtumLinkEpoch(auth.account.id);
     if (prevBot?.status === "active" && prevBot.accountId !== auth.account.id) {
       return { ok: false as const, reason: "already_bound" };
     }

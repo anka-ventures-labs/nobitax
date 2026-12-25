@@ -1058,11 +1058,9 @@ export async function admitAndExecuteDeliverableRun(
           const current = (await findDeliverableRunByIdAsync(runId, repo))!;
 
           // 1. Recheck erasure tombstones & active account/erasure state BEFORE writing any bytes
-          const [tombstone, account, privacyReqs] = await Promise.all([
-            repo.findErasureTombstone(entitlement.accountId),
-            repo.findAccountById(entitlement.accountId),
-            repo.listPrivacyRequests(entitlement.accountId),
-          ]);
+          const tombstone = await repo.findErasureTombstone(entitlement.accountId);
+          const account = await repo.findAccountById(entitlement.accountId);
+          const privacyReqs = await repo.listPrivacyRequests(entitlement.accountId);
           const erasureInProgress = privacyReqs.some(
             (r) =>
               r.requestType === "erasure" &&

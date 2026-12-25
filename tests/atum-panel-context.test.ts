@@ -168,6 +168,19 @@ describe("OR-EXT-5 — Atum side-panel context", () => {
     expect(model.requests).toHaveLength(1);
   });
 
+  it("checks the recipient after revalidating the open item on a frozen retry", async () => {
+    await saveRun(owner, "run_rebind");
+    scriptModel("Bộ hồ sơ này dùng để kê khai thuế.");
+    bot.rejectNextDelivery();
+    await bot.send(USER, "Cái này?", vaultHint({ kind: "declaration", id: "run_rebind" }));
+    vi.spyOn(repo, "findVaultDocumentInScope").mockImplementationOnce(async () => {
+      await bot.link(USER, owner.account.id, 2);
+      return null;
+    });
+    expect(await bot.work(60 * 60_000)).toMatchObject({ skipped: 1, sent: 0 });
+    expect(bot.messages()).toHaveLength(1);
+  });
+
   it("keeps the first copy when Atum delivers an update twice", async () => {
     const enqueue = (id: string) =>
       enqueueAtumBotUpdate(

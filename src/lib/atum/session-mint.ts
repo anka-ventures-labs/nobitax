@@ -9,6 +9,7 @@ import {
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import {
   getRepository,
+  PgNobitaxRepository,
   resolvePgExecutor,
   toIso,
   type NobitaxRepository,
@@ -772,41 +773,32 @@ export async function reconcileAtumLaunchLedger(
   const staleBeforeIso = new Date(nowMs - staleReservedMs).toISOString();
   const nowIso = new Date(nowMs).toISOString();
 
-  const pg = resolvePgExecutor(repo);
-  if (pg) {
-    const [expiredRes, purgedRes] = await Promise.all([
-      pg.query(
+  if (repo instanceof PgNobitaxRepository) {
+    // Keep the reservation recoverable if revocation fails. A second statement
+    // sees a session attached while the first UPDATE was waiting on a mint.
+    const expiredReserved = await repo.withTransaction(async (client) => {
+      const expired = await client.query(
         `UPDATE atum_launch_redemptions
          SET status = 'failed',
              failure_class = 'reconcile_timeout'
          WHERE status = 'reserved'
            AND reserved_at < $1
-         RETURNING launch_id, session_id`,
+         RETURNING session_id`,
         [staleBeforeIso],
-      ),
-      pg.query(
-        `DELETE FROM atum_group_reply_cache
-         WHERE expires_at <= $1`,
-        [nowIso],
-      ),
-    ]);
-
-    const expiredSessionIds = expiredRes.rows
-      .map((row) => (row.session_id ? String(row.session_id) : null))
-      .filter((id): id is string => Boolean(id));
-    if (expiredSessionIds.length > 0) {
-      await pg.query(
-        `UPDATE sessions
-         SET revoked_at = COALESCE(revoked_at, NOW())
-         WHERE id = ANY($1::text[]) AND surface IN ('atum_panel', 'atum_reader')`,
-        [expiredSessionIds],
       );
-    }
-
-    return {
-      expiredReserved: expiredRes.rowCount ?? expiredRes.rows.length,
-      purgedGroupCache: purgedRes.rowCount ?? 0,
-    };
+      const ids = expired.rows.map((row) => row.session_id).filter(Boolean);
+      if (ids.length) {
+        await client.query(
+          `UPDATE sessions SET revoked_at = NOW()
+           WHERE id = ANY($1::text[]) AND surface IN ('atum_panel', 'atum_reader')
+             AND revoked_at IS NULL`,
+          [ids],
+        );
+      }
+      return expired.rows.length;
+    });
+    const purged = await repo.query("DELETE FROM atum_group_reply_cache WHERE expires_at <= $1", [nowIso]);
+    return { expiredReserved, purgedGroupCache: purged.rowCount ?? 0 };
   }
 
   let expiredReserved = 0;

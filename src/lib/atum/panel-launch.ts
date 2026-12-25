@@ -394,13 +394,11 @@ export async function handlePanelLaunchRequest(
 
   const repo = deps.repo ?? getRepository();
 
-  const [existing, resolved] = await Promise.all([
-    findLaunchRedemption(launch.launch_id, repo),
-    resolveBotPanelAccount(subject, repo),
-  ]);
+  const existing = await findLaunchRedemption(launch.launch_id, repo);
   if (existing) {
     return buildLaunchFailureResponse("launch_replayed");
   }
+  const resolved = await resolveBotPanelAccount(subject, repo);
   if (!resolved.ok) {
     return buildLaunchFailureResponse(resolved.failureClass);
   }
@@ -448,11 +446,10 @@ export async function handlePanelLaunchRequest(
     sessionId: minted.sessionId,
   };
 
-  const cleanupFailedActivation = (failureClass: string) =>
-    Promise.all([
-      revokeAtumLaunchSession(minted.sessionId, repo),
-      failLaunchRedemption(launch.launch_id, failureClass, repo),
-    ]);
+  const cleanupFailedActivation = async (failureClass: string) => {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, failureClass, repo);
+  };
 
   try {
     await deps.onBeforeActivate?.(activation);

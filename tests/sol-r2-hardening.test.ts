@@ -327,12 +327,14 @@ describe("Codex Sol R2 — Pre-Deploy P0/P1/P2 Hardening Regressions", () => {
             return { rows: row ? [row] : [], rowCount: row ? 1 : 0 } as unknown as QueryResult;
           }
           if (s.includes("FROM message_ledger")) {
+            const used = [...paidReservations.values()].filter((r) => r.status !== "released");
             return {
-              rows:
-                ledgerGrants > 0
-                  ? [{ source_kind: "pack", delta: ledgerGrants, expires_at: null }]
-                  : [],
-              rowCount: ledgerGrants > 0 ? 1 : 0,
+              rows: [{
+                passes: 0, expiry: null, packs: ledgerGrants,
+                used_passes: used.filter((r) => r.bucket_kind === "pass").length,
+                used_packs: used.filter((r) => r.bucket_kind === "pack_or_bonus").length,
+              }],
+              rowCount: 1,
             } as unknown as QueryResult;
           }
           if (s.startsWith("INSERT INTO message_ledger")) {
@@ -356,16 +358,6 @@ describe("Codex Sol R2 — Pre-Deploy P0/P1/P2 Hardening Regressions", () => {
               } as unknown as QueryResult;
             }
             return { rows: [], rowCount: 1 } as unknown as QueryResult;
-          }
-          if (s.includes("GROUP BY bucket_kind")) {
-            let cnt = 0;
-            for (const r of paidReservations.values()) {
-              if (r.status !== "released") cnt += 1;
-            }
-            return {
-              rows: cnt > 0 ? [{ bucket_kind: "pack_or_bonus", cnt }] : [],
-              rowCount: cnt > 0 ? 1 : 0,
-            } as unknown as QueryResult;
           }
           if (s.startsWith("SELECT * FROM paid_message_reservations")) {
             const key = `${params[0]}:${params[1]}:${params[2]}`;
@@ -554,6 +546,7 @@ describe("Codex Sol R2 — Pre-Deploy P0/P1/P2 Hardening Regressions", () => {
           pgRepo,
         );
         expect(res.ok).toBe(true);
+        expect((await getAccountPaidBalanceAsync("acc_pg", Date.now(), pgRepo)).totalPaidRemaining).toBe(4);
         await settlePaidMessageReservationAsync(
           "acc_pg",
           "web",

@@ -132,7 +132,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
     return this.executor.query(text, params);
   }
 
-  private async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const existing = this.txStorage.getStore();
     if (existing) {
       return await fn(existing.client);
@@ -175,14 +175,15 @@ export class PgNobitaxRepository implements NobitaxRepository {
     this.localLocks.set(accountId, tail);
 
     await previous.catch(() => undefined);
-    const client: PoolClient = await this.pool.connect();
+    let client: PoolClient | undefined;
     try {
+      client = await this.pool.connect();
       const lockId = accountLockKey(accountId);
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [
-        lockId.toString(),
-      ]);
       try {
+        await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+          lockId.toString(),
+        ]);
         const result = await this.txStorage.run({ accountId, client }, fn);
         await client.query("COMMIT");
         return result;
@@ -191,7 +192,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
         throw error;
       }
     } finally {
-      client.release();
+      client?.release();
       release();
       if (this.localLocks.get(accountId) === tail) {
         this.localLocks.delete(accountId);
@@ -391,13 +392,13 @@ export class PgNobitaxRepository implements NobitaxRepository {
        INNER JOIN accounts a ON a.id = s.account_id
        WHERE s.token_hash = $1
          AND s.revoked_at IS NULL
-         AND s.expires_at > NOW()
          AND a.status = 'active'
        LIMIT 1`,
       [tokenHash],
     );
     const r = res.rows[0];
-    if (!r) return null;
+    // Session TTLs are issued on the application clock, including inside a transaction.
+    if (!r || !(Date.parse(toIso(r.s_expires_at)) > Date.now())) return null;
     return {
       session: {
         id: r.s_id,
@@ -1029,11 +1030,9 @@ export class PgNobitaxRepository implements NobitaxRepository {
     },
   ): Promise<MemoryNoteRecord> {
     return this.withAccountLock(note.accountId, async () => {
-      const [core, adult, memory] = await Promise.all([
-        this.getConsentEpoch(note.accountId, "core"),
-        this.getConsentEpoch(note.accountId, "adult"),
-        this.getConsentEpoch(note.accountId, "memory"),
-      ]);
+      const core = await this.getConsentEpoch(note.accountId, "core");
+      const adult = await this.getConsentEpoch(note.accountId, "adult");
+      const memory = await this.getConsentEpoch(note.accountId, "memory");
       if (
         core?.currentAction !== "grant" ||
         adult?.currentAction !== "grant" ||

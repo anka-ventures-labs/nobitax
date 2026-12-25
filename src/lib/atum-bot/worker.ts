@@ -325,10 +325,9 @@ function botActionBinding(
     bindingRevision: `${binding.bindingRevision}:${linkEpoch}`,
     chatRef: `${row.botId}:${row.chatId}`,
     isCurrent: async () => {
-      const [current, link] = await Promise.all([
-        repo.findBotBinding(row.pairwiseUserId),
-        repo.findActiveAtumLinkByAccount(binding.accountId),
-      ]);
+      // This check also runs inside the action's account transaction.
+      const current = await repo.findBotBinding(row.pairwiseUserId);
+      const link = await repo.findActiveAtumLinkByAccount(binding.accountId);
       return (
         current?.status === "active" &&
         current.accountId === binding.accountId &&
@@ -421,13 +420,12 @@ async function deliverFrozenReply(input: {
     if (frozen.kind !== "reply") return;
     if (!frozen.accountId || !frozen.bindingRevision) throw new BindingChangedError();
     if (frozen.turnId) {
-      const [turn, core, adult, active, link, current, consentOk] = await Promise.all([
+      const [turn, core, adult, active, link, consentOk] = await Promise.all([
         repo.findTurnById(frozen.turnId),
         repo.getConsentEpoch(frozen.accountId, "core"),
         repo.getConsentEpoch(frozen.accountId, "adult"),
         repo.getActiveTaxEntity(frozen.accountId),
         repo.findActiveAtumLinkByAccount(frozen.accountId),
-        repo.findBotBinding(row.pairwiseUserId),
         requireBaselineConsent(frozen.accountId, () => true, undefined, repo).catch((err) => {
           if (err instanceof ConsentRequiredError) return false;
           throw err;
@@ -435,10 +433,6 @@ async function deliverFrozenReply(input: {
       ]);
       if (
         !consentOk ||
-        !current ||
-        current.status !== "active" ||
-        current.accountId !== frozen.accountId ||
-        current.bindingRevision !== frozen.bindingRevision ||
         !turn?.receiptCompleted ||
         turn.accountId !== frozen.accountId ||
         core?.currentAction !== "grant" ||
@@ -465,8 +459,8 @@ async function deliverFrozenReply(input: {
           (!row.panelContext || !(await describeAtumPanelItem(repo, active, row.panelContext)))) {
         throw new BindingChangedError();
       }
-      return;
     }
+    // Panel and consent reads can outlive the binding. Check the recipient last.
     const current = await repo.findBotBinding(row.pairwiseUserId);
     if (
       !current ||

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  getActivePgTxClient,
   resolvePgExecutor,
   toIso,
   toNullableIso,
@@ -305,58 +304,29 @@ export async function getAccountPaidBalanceAsync(
   const pg = resolvePgExecutor(repo);
   if (!pg) return getAccountPaidBalance(accountId, nowMs);
 
-  const grantsSql = `SELECT source_kind, delta, expires_at
+  // Both buckets and their reservations must come from the same statement snapshot.
+  const { rows: [balance] } = await pg.query(
+    `SELECT
+       COALESCE(SUM(delta) FILTER (WHERE source_kind = 'pass'), 0) AS passes,
+       MAX(expires_at) FILTER (WHERE source_kind = 'pass') AS expiry,
+       COALESCE(SUM(delta) FILTER (WHERE source_kind <> 'pass'), 0) AS packs,
+       (SELECT COUNT(*) FROM paid_message_reservations
+        WHERE account_id = $1 AND status IN ('reserved', 'committed') AND bucket_kind = 'pass') AS used_passes,
+       (SELECT COUNT(*) FROM paid_message_reservations
+        WHERE account_id = $1 AND status IN ('reserved', 'committed') AND bucket_kind = 'pack_or_bonus') AS used_packs
      FROM message_ledger
-     WHERE account_id = $1 AND source_kind IN ('pass', 'pack', 'bonus') AND delta > 0`;
-  const usedSql = `SELECT bucket_kind, COUNT(*)::int AS cnt
-     FROM paid_message_reservations
-     WHERE account_id = $1 AND status IN ('reserved', 'committed')
-     GROUP BY bucket_kind`;
-
-  const [grantsRes, usedRes] = getActivePgTxClient()
-    ? [await pg.query(grantsSql, [accountId]), await pg.query(usedSql, [accountId])]
-    : await Promise.all([
-        pg.query(grantsSql, [accountId]),
-        pg.query(usedSql, [accountId]),
-      ]);
-
-  let passGranted = 0;
-  let packBonusGranted = 0;
-  let latestPassExpiry: string | null = null;
-
-  for (const row of grantsRes.rows) {
-    const delta = Number(row.delta);
-    const expiresAt = toNullableIso(row.expires_at);
-    if (row.source_kind === "pass") {
-      if (!expiresAt || Date.parse(expiresAt) > nowMs) {
-        passGranted += delta;
-        if (
-          expiresAt &&
-          (!latestPassExpiry || Date.parse(expiresAt) > Date.parse(latestPassExpiry))
-        ) {
-          latestPassExpiry = expiresAt;
-        }
-      }
-    } else {
-      packBonusGranted += delta;
-    }
-  }
-
-  let passUsed = 0;
-  let packBonusUsed = 0;
-  for (const row of usedRes.rows) {
-    if (row.bucket_kind === "pass") passUsed = Number(row.cnt ?? 0);
-    else packBonusUsed = Number(row.cnt ?? 0);
-  }
-
-  const passRemaining = Math.max(0, passGranted - passUsed);
-  const packAndBonusRemaining = Math.max(0, packBonusGranted - packBonusUsed);
-
+     WHERE account_id = $1 AND delta > 0 AND
+       (source_kind IN ('pack', 'bonus') OR
+        (source_kind = 'pass' AND (expires_at IS NULL OR expires_at > $2)))`,
+    [accountId, new Date(nowMs).toISOString()],
+  );
+  const passRemaining = Math.max(0, Number(balance.passes) - Number(balance.used_passes));
+  const packAndBonusRemaining = Math.max(0, Number(balance.packs) - Number(balance.used_packs));
   return {
     passRemaining,
     packAndBonusRemaining,
     totalPaidRemaining: passRemaining + packAndBonusRemaining,
-    passExpiresAt: passRemaining > 0 ? latestPassExpiry : null,
+    passExpiresAt: passRemaining > 0 ? toNullableIso(balance.expiry) : null,
   };
 }
 
@@ -406,35 +376,12 @@ export async function grantMessagesOnceAsync(
   );
 
   const inserted = res.rows[0] ? mapLedgerEntry(res.rows[0]) : null;
-  if (!inserted) {
-    return { granted: false, entry: null, balance: prev };
-  }
-  const passAdded =
-    input.sourceKind === "pass" &&
-    (!input.expiresAt || Date.parse(input.expiresAt) > Date.now())
-      ? input.amount
-      : 0;
-  const packAdded = input.sourceKind === "pass" ? 0 : input.amount;
-  const passRemaining = prev.passRemaining + passAdded;
-  const packAndBonusRemaining = prev.packAndBonusRemaining + packAdded;
-  const passExpiresAt =
-    passRemaining > 0
-      ? input.sourceKind === "pass" &&
-        input.expiresAt &&
-        (!prev.passExpiresAt || Date.parse(input.expiresAt) > Date.parse(prev.passExpiresAt))
-        ? input.expiresAt
-        : prev.passExpiresAt
-      : null;
-
+  // The previous balance is clamped at zero, so adding a pass to it loses
+  // historical usage. A concurrent grant can also win ON CONFLICT.
   return {
-    granted: true,
+    granted: Boolean(inserted),
     entry: inserted,
-    balance: {
-      passRemaining,
-      packAndBonusRemaining,
-      totalPaidRemaining: passRemaining + packAndBonusRemaining,
-      passExpiresAt,
-    },
+    balance: await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo),
   };
 }
 

@@ -237,7 +237,12 @@ export async function ensureExternalAccountRefHash(
        LIMIT 1`,
       [accountId, candidate],
     );
-    const existing = res.rows[0]?.external_account_ref_hash;
+    // ON CONFLICT may wait for an insert newer than this statement's snapshot.
+    // Only that race needs a fresh READ COMMITTED snapshot of the winning row.
+    const existing = res.rows[0]?.external_account_ref_hash ?? (await pg.query(
+      "SELECT external_account_ref_hash FROM atum_account_external_refs WHERE account_id = $1",
+      [accountId],
+    )).rows[0]?.external_account_ref_hash;
     if (typeof existing !== "string" || !existing) {
       throw new Error("Failed to resolve external_account_ref_hash");
     }

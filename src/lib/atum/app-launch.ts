@@ -541,13 +541,11 @@ export async function handleAppLaunchRequest(
   const repo = deps.repo ?? getRepository();
 
   // Replay boundary check before link refusal so duplicate launch_ids always return 400 launch_replayed.
-  const [existingRedemption, resolved] = await Promise.all([
-    findLaunchRedemption(launch.launch_id, repo),
-    resolveLinkedLaunchAccount(subject, repo),
-  ]);
+  const existingRedemption = await findLaunchRedemption(launch.launch_id, repo);
   if (existingRedemption) {
     return buildLaunchFailureResponse("launch_replayed");
   }
+  const resolved = await resolveLinkedLaunchAccount(subject, repo);
   if (!resolved.ok) {
     return buildLaunchFailureResponse(resolved.failureClass);
   }
@@ -617,10 +615,8 @@ export async function handleAppLaunchRequest(
   }
 
   if (!activated) {
-    await Promise.all([
-      revokeAtumLaunchSession(minted.sessionId, repo),
-      failLaunchRedemption(launch.launch_id, "activation_refused", repo),
-    ]);
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, "activation_refused", repo);
     return buildLaunchFailureResponse("unlinked");
   }
 
