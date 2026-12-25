@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
   APP_LAUNCH_V2_PROFILE,
   APP_LAUNCH_V2_REDEEM_PROFILE,
-  APP_LAUNCH_V2_SIGNING_DOMAIN,
   appLaunchV2SigningInput,
   bindingRevisionMatches,
   verifyPanelLaunchEnvelope as verifySdkPanelLaunchEnvelope,
@@ -34,7 +33,6 @@ import {
 
 export const PANEL_LAUNCH_PROFILE = APP_LAUNCH_V2_PROFILE;
 export const PANEL_LAUNCH_REDEEM_PROFILE = APP_LAUNCH_V2_REDEEM_PROFILE;
-export const PANEL_LAUNCH_SIGNING_DOMAIN = APP_LAUNCH_V2_SIGNING_DOMAIN;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -400,7 +398,6 @@ export async function handlePanelLaunchRequest(
   if (existing) {
     return buildLaunchFailureResponse("launch_replayed");
   }
-
   const resolved = await resolveBotPanelAccount(subject, repo);
   if (!resolved.ok) {
     return buildLaunchFailureResponse(resolved.failureClass);
@@ -449,11 +446,15 @@ export async function handlePanelLaunchRequest(
     sessionId: minted.sessionId,
   };
 
+  const cleanupFailedActivation = async (failureClass: string) => {
+    await revokeAtumLaunchSession(minted.sessionId, repo);
+    await failLaunchRedemption(launch.launch_id, failureClass, repo);
+  };
+
   try {
     await deps.onBeforeActivate?.(activation);
   } catch {
-    await revokeAtumLaunchSession(minted.sessionId, repo);
-    await failLaunchRedemption(launch.launch_id, "activation_refused", repo);
+    await cleanupFailedActivation("activation_refused");
     return buildLaunchFailureResponse("unlinked");
   }
 
@@ -464,14 +465,12 @@ export async function handlePanelLaunchRequest(
     });
   } catch (error) {
     const failureClass = launchFailure(error).failureClass;
-    await revokeAtumLaunchSession(minted.sessionId, repo);
-    await failLaunchRedemption(launch.launch_id, failureClass, repo);
+    await cleanupFailedActivation(failureClass);
     return buildLaunchFailureResponse(failureClass);
   }
 
   if (!platformAuthorized) {
-    await revokeAtumLaunchSession(minted.sessionId, repo);
-    await failLaunchRedemption(launch.launch_id, "authorize_refused", repo);
+    await cleanupFailedActivation("authorize_refused");
     return buildLaunchFailureResponse("unlinked");
   }
 
@@ -496,8 +495,7 @@ export async function handlePanelLaunchRequest(
   }
 
   if (!activated) {
-    await revokeAtumLaunchSession(minted.sessionId, repo);
-    await failLaunchRedemption(launch.launch_id, "activation_refused", repo);
+    await cleanupFailedActivation("activation_refused");
     return buildLaunchFailureResponse("unlinked");
   }
 

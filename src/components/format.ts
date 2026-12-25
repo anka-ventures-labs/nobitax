@@ -1,6 +1,6 @@
 import { ENTITY_COPY } from "@/lib/copy/nobi-copy";
 import type { EntityType } from "@/lib/db/types";
-import { ENTITY_TYPE_BADGE } from "./copy/ui-copy";
+import { DRAFT_UI, ENTITY_TYPE_BADGE } from "./copy/ui-copy";
 
 export function entityTypeBadge(type: EntityType): string {
   return ENTITY_TYPE_BADGE[type] ?? type;
@@ -99,3 +99,28 @@ export const RUN_STATUS_BADGE: Record<string, string> = {
   failed: "risk",
   cancelled: "na",
 };
+
+const UPLOAD_MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+  xml: "application/xml",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+};
+const ALLOWED_UPLOAD_MIMES = new Set([...Object.values(UPLOAD_MIME_BY_EXT), "text/xml"]);
+
+export function resolveUploadMime(file: File): string | null {
+  if (file.type && ALLOWED_UPLOAD_MIMES.has(file.type)) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return UPLOAD_MIME_BY_EXT[ext] ?? null;
+}
+
+export function sourceLabel(source: string): string {
+  return DRAFT_UI.sourceKinds[source] ?? source;
+}

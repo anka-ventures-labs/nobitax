@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { resolvePgExecutor, type NobitaxRepository } from "@/lib/db";
+import {
+  resolvePgExecutor,
+  toIso,
+  toNullableIso,
+  type NobitaxRepository,
+} from "@/lib/db";
 
 export type ErrorLogSeverity = "info" | "warning" | "error" | "critical";
 export type ErrorLogStatus = "open" | "resolved" | "dismissed";
@@ -64,15 +69,8 @@ function mapErrorLogRow(r: any): ErrorLogRecord {
       r.context_json && typeof r.context_json === "object"
         ? (r.context_json as Record<string, unknown>)
         : {},
-    createdAt:
-      r.created_at instanceof Date
-        ? r.created_at.toISOString()
-        : String(r.created_at),
-    resolvedAt: r.resolved_at
-      ? r.resolved_at instanceof Date
-        ? r.resolved_at.toISOString()
-        : String(r.resolved_at)
-      : null,
+    createdAt: toIso(r.created_at),
+    resolvedAt: toNullableIso(r.resolved_at),
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -183,29 +181,4 @@ export async function listOpenErrorLogs(
     }
     return [];
   }
-}
-
-export async function resolveErrorLog(
-  id: string,
-  status: "resolved" | "dismissed" = "resolved",
-  repo?: NobitaxRepository,
-): Promise<boolean> {
-  const nowIso = new Date().toISOString();
-  const pg = resolvePgExecutor(repo);
-  if (!pg) {
-    const found = getMemoryErrorLogs().find((item) => item.id === id);
-    if (!found) return false;
-    found.status = status;
-    found.resolvedAt = nowIso;
-    return true;
-  }
-
-  const res = await pg.query(
-    `UPDATE error_logs
-     SET status = $2, resolved_at = $3
-     WHERE id = $1
-     RETURNING id`,
-    [id, status, nowIso],
-  );
-  return (res.rowCount ?? res.rows.length) > 0;
 }

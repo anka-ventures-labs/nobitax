@@ -445,11 +445,9 @@ export async function handleAtumBotUpdate(
               undefined,
               repo,
             );
-            const [curCore, curAdult, savedTurn] = await Promise.all([
-              repo.getConsentEpoch(botBinding.accountId, "core"),
-              repo.getConsentEpoch(botBinding.accountId, "adult"),
-              repo.findTurnById(result.turnId),
-            ]);
+            const curCore = await repo.getConsentEpoch(botBinding.accountId, "core");
+            const curAdult = await repo.getConsentEpoch(botBinding.accountId, "adult");
+            const savedTurn = await repo.findTurnById(result.turnId);
             const expectedCoreEpoch =
               outboxRow?.consentEpoch ?? savedTurn?.consentEpoch ?? 0;
             const expectedAdultEpoch =

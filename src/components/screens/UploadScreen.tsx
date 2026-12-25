@@ -19,27 +19,9 @@ import {
 } from "../client/api";
 import { copyText } from "../client/hooks";
 import { DRAFT_UI, LOCKED_RETRIEVAL, fill } from "../copy/ui-copy";
-import { formatBytes } from "../format";
+import { formatBytes, resolveUploadMime } from "../format";
 
 const MAX_BYTES = 25 * 1024 * 1024;
-
-const MIME_BY_EXT: Record<string, string> = {
-  pdf: "application/pdf",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  xls: "application/vnd.ms-excel",
-  csv: "text/csv",
-  xml: "application/xml",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-};
-const ALLOWED_MIME = new Set(Object.values(MIME_BY_EXT).concat(["text/xml"]));
-
-function resolveMime(file: File): string | null {
-  if (file.type && ALLOWED_MIME.has(file.type)) return file.type;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXT[ext] ?? null;
-}
 
 type GuideId = "misa" | "shopee" | "bank" | "etax";
 const GUIDES: { id: GuideId; tab: string; software: string }[] = [
@@ -162,7 +144,7 @@ export function UploadScreen() {
         patch(key, { state: "error", message: UPLOAD_ERROR_COPY.tooLarge });
         return;
       }
-      const mimeType = resolveMime(file);
+      const mimeType = resolveUploadMime(file);
       if (!mimeType || file.size === 0) {
         patch(key, { state: "error", message: UPLOAD_ERROR_COPY.unsupported });
         return;

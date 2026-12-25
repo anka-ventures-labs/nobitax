@@ -87,7 +87,6 @@ export async function POST(request: Request) {
           if (!entity) {
             throw new Error("no_active_entity");
           }
-
           const docCheckpoint = await captureDocumentConsentCheckpoint(
             auth.account.id,
             repo,
@@ -95,10 +94,9 @@ export async function POST(request: Request) {
           if (!docCheckpoint) {
             throw new Error("consent_checkpoint_unavailable");
           }
-
+          const retention = await repo.getRetentionPolicy(auth.account.id);
           const docId = `doc_${randomUUID()}`;
           const storageKey = `vault/${auth.account.id}/${entity.id}/${docId}`;
-          const retention = await repo.getRetentionPolicy(auth.account.id);
           const days = retention === "90_days" ? 90 : 30;
           const purgeAfter = new Date(
             Date.now() + days * 24 * 60 * 60 * 1000,

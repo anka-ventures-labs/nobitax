@@ -18,6 +18,14 @@ const EMBEDDED_PANEL_ROUTE_SOURCES = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    optimizePackageImports: [
+      "@anka-ventures/expert-react",
+      "@nobitax/tax-engine",
+      "@nobitax/legal-core",
+      "zod",
+    ],
+  },
   transpilePackages: [
     "@anka-ventures/expert-runtime",
     "@anka-ventures/expert-consent",

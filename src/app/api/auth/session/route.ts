@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   const repo = getRepository();
   const [consent, activeEntity, atumLink] = await Promise.all([
-    getConsentSnapshot(auth.account.id, undefined, repo),
+    getConsentSnapshot(auth.account.id, { includeHistory: false }, repo),
     repo.getActiveTaxEntity(auth.account.id),
     repo.findActiveAtumLinkByAccount(auth.account.id),
   ]);

@@ -40,12 +40,17 @@ import {
   type VaultDocumentRecord,
 } from "./types";
 
-function toIso(val: unknown): string {
+export function toIso(val: unknown): string {
   if (val instanceof Date) return val.toISOString();
+  if (typeof val === "string") {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(val)) return val;
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : val;
+  }
   return String(val);
 }
 
-function toNullableIso(val: unknown): string | null {
+export function toNullableIso(val: unknown): string | null {
   if (val === null || val === undefined) return null;
   return toIso(val);
 }
@@ -100,10 +105,19 @@ export class PgNobitaxRepository implements NobitaxRepository {
   private readonly txStorage = sharedPgTxStorage;
 
   constructor(databaseUrlOrPool: string | Pool) {
-    this.pool =
-      typeof databaseUrlOrPool === "string"
-        ? new Pool({ connectionString: databaseUrlOrPool, max: 10 })
-        : databaseUrlOrPool;
+    if (typeof databaseUrlOrPool === "string") {
+      this.pool = new Pool({
+        connectionString: databaseUrlOrPool,
+        max: 10,
+        idleTimeoutMillis: 30_000,
+        connectionTimeoutMillis: 10_000,
+      });
+      this.pool.on("error", () => {
+        // Prevent unhandled idle-client errors from terminating the process.
+      });
+    } else {
+      this.pool = databaseUrlOrPool;
+    }
   }
 
   private get executor(): Pool | PoolClient {
@@ -118,7 +132,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
     return this.executor.query(text, params);
   }
 
-  private async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  async withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const existing = this.txStorage.getStore();
     if (existing) {
       return await fn(existing.client);
@@ -161,14 +175,15 @@ export class PgNobitaxRepository implements NobitaxRepository {
     this.localLocks.set(accountId, tail);
 
     await previous.catch(() => undefined);
-    const client: PoolClient = await this.pool.connect();
+    let client: PoolClient | undefined;
     try {
+      client = await this.pool.connect();
       const lockId = accountLockKey(accountId);
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [
-        lockId.toString(),
-      ]);
       try {
+        await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+          lockId.toString(),
+        ]);
         const result = await this.txStorage.run({ accountId, client }, fn);
         await client.query("COMMIT");
         return result;
@@ -177,7 +192,7 @@ export class PgNobitaxRepository implements NobitaxRepository {
         throw error;
       }
     } finally {
-      client.release();
+      client?.release();
       release();
       if (this.localLocks.get(accountId) === tail) {
         this.localLocks.delete(accountId);
@@ -363,6 +378,42 @@ export class PgNobitaxRepository implements NobitaxRepository {
     };
   }
 
+  async findActiveSessionWithAccount(
+    tokenHash: string,
+  ): Promise<{ session: SessionRecord; account: AccountRecord } | null> {
+    const res = await this.executor.query(
+      `SELECT
+         s.id AS s_id, s.token_hash AS s_token_hash, s.account_id AS s_account_id,
+         s.surface AS s_surface, s.commerce_free AS s_commerce_free,
+         s.expires_at AS s_expires_at, s.revoked_at AS s_revoked_at, s.created_at AS s_created_at,
+         a.id, a.email, a.display_name, a.status, a.erased_at, a.auth_user_id,
+         a.email_verified_at, a.auth_providers, a.created_at, a.updated_at
+       FROM sessions s
+       INNER JOIN accounts a ON a.id = s.account_id
+       WHERE s.token_hash = $1
+         AND s.revoked_at IS NULL
+         AND a.status = 'active'
+       LIMIT 1`,
+      [tokenHash],
+    );
+    const r = res.rows[0];
+    // Session TTLs are issued on the application clock, including inside a transaction.
+    if (!r || !(Date.parse(toIso(r.s_expires_at)) > Date.now())) return null;
+    return {
+      session: {
+        id: r.s_id,
+        tokenHash: r.s_token_hash,
+        accountId: r.s_account_id,
+        surface: r.s_surface,
+        commerceFree: r.s_commerce_free,
+        expiresAt: toIso(r.s_expires_at),
+        revokedAt: toNullableIso(r.s_revoked_at),
+        createdAt: toIso(r.s_created_at),
+      },
+      account: mapAccountRow(r),
+    };
+  }
+
   async revokeSession(tokenHash: string): Promise<void> {
     await this.executor.query(
       "UPDATE sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL",
@@ -458,7 +509,18 @@ export class PgNobitaxRepository implements NobitaxRepository {
     atumMemberId?: string,
   ): Promise<AtumAccountLinkRecord | null> {
     const res = await this.executor.query(
-      `UPDATE atum_account_links
+      `WITH
+         u_bot AS (
+           UPDATE atum_bot_bindings
+           SET status = 'withdrawn', binding_revision = binding_revision + 1, updated_at = NOW()
+           WHERE account_id = $1 AND status = 'active'
+         ),
+         u_spec AS (
+           UPDATE atum_specialist_subjects
+           SET status = 'withdrawn', link_epoch = link_epoch + 1, updated_at = NOW()
+           WHERE account_id = $1 AND status = 'active'
+         )
+       UPDATE atum_account_links
        SET status = 'withdrawn',
            link_epoch = link_epoch + 1,
            binding_revision = binding_revision + 1,
@@ -467,16 +529,6 @@ export class PgNobitaxRepository implements NobitaxRepository {
        WHERE account_id = $1 AND status = 'active' AND ($2::text IS NULL OR atum_member_id = $2)
        RETURNING *`,
       [accountId, atumMemberId ?? null],
-    );
-    await this.executor.query(
-      `UPDATE atum_bot_bindings SET status = 'withdrawn', binding_revision = binding_revision + 1, updated_at = NOW()
-       WHERE account_id = $1 AND status = 'active'`,
-      [accountId],
-    );
-    await this.executor.query(
-      `UPDATE atum_specialist_subjects SET status = 'withdrawn', link_epoch = link_epoch + 1, updated_at = NOW()
-       WHERE account_id = $1 AND status = 'active'`,
-      [accountId],
     );
     return res.rows[0] ? mapAtumLink(res.rows[0]) : null;
   }
@@ -978,11 +1030,9 @@ export class PgNobitaxRepository implements NobitaxRepository {
     },
   ): Promise<MemoryNoteRecord> {
     return this.withAccountLock(note.accountId, async () => {
-      const [core, adult, memory] = await Promise.all([
-        this.getConsentEpoch(note.accountId, "core"),
-        this.getConsentEpoch(note.accountId, "adult"),
-        this.getConsentEpoch(note.accountId, "memory"),
-      ]);
+      const core = await this.getConsentEpoch(note.accountId, "core");
+      const adult = await this.getConsentEpoch(note.accountId, "adult");
+      const memory = await this.getConsentEpoch(note.accountId, "memory");
       if (
         core?.currentAction !== "grant" ||
         adult?.currentAction !== "grant" ||

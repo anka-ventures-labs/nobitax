@@ -15,11 +15,10 @@ import {
   settlePaidMessageReservationAsync,
 } from "@/lib/commerce/ledger";
 import {
-  captureBaselineConsentCheckpoints,
   ConsentRequiredError,
   NOBITAX_APP_ID,
   recheckBaselineConsentCheckpoints,
-  requireBaselineConsent,
+  requireAndCaptureBaselineConsent,
   type BaselineConsentCheckpoints,
 } from "@/lib/consent/service";
 import {
@@ -420,8 +419,12 @@ export async function executePrivateVerifiedTurn(
 
     // 2b. Hard baseline consent gate (`core` + `adult`, NEVER `sensitive_doc_processing`)
     // Checked BEFORE returning any saved replay bytes (P0.1 + P1.8)!
+    let baselineCheckpoints: BaselineConsentCheckpoints | null;
     try {
-      await requireBaselineConsent(input.accountId, () => true, undefined, repo);
+      baselineCheckpoints = await requireAndCaptureBaselineConsent(
+        input.accountId,
+        repo,
+      );
     } catch (err) {
       if (err instanceof ConsentRequiredError) {
         return {
@@ -432,11 +435,6 @@ export async function executePrivateVerifiedTurn(
       }
       throw err;
     }
-
-    const baselineCheckpoints = await captureBaselineConsentCheckpoints(
-      input.accountId,
-      repo,
-    );
     if (!baselineCheckpoints) {
       return {
         kind: "refused" as const,
@@ -445,19 +443,15 @@ export async function executePrivateVerifiedTurn(
       };
     }
 
+    // 2c. Consent epochs + active self-only entity & 5-part scope key
     const coreEpochRec = await repo.getConsentEpoch(input.accountId, "core");
     const adultEpochRec = await repo.getConsentEpoch(input.accountId, "adult");
     const coreEpoch = coreEpochRec?.epoch ?? 0;
     const adultEpoch = adultEpochRec?.epoch ?? 0;
 
-    // 2c. Active self-only entity & 5-part scope key
-    let entity: TaxEntityRecord | null = await repo.getActiveTaxEntity(
-      input.accountId,
-    );
-    if (!entity) {
-      const all = await repo.listTaxEntities(input.accountId);
-      entity = all[0] ?? null;
-    }
+    const allEntities = await repo.listTaxEntities(input.accountId);
+    const entity: TaxEntityRecord | null =
+      allEntities.find((e) => e.isActive) ?? allEntities[0] ?? null;
     if (!entity) {
       return {
         kind: "refused" as const,
@@ -480,9 +474,7 @@ export async function executePrivateVerifiedTurn(
       sanitizedUserText,
     );
 
-    // 2d. Scoped replay & claim-lease check (P0.1 + P1.5):
-    // Keyed by (account_id, surface, request_key); verifies entity_id, entity_revision,
-    // input_fingerprint, current baseline consent (core + adult), and Atum link epoch!
+    // 2d. Scoped replay & claim-lease check (P0.1 + P1.5)
     const existingTurn = await repo.findTurnByRequestKey(
       input.accountId,
       input.surface,
@@ -678,12 +670,12 @@ export async function executePrivateVerifiedTurn(
     }
 
     // Load history STRICTLY from active entity's current revision scopeKey (I1.1-7 / F1.1-05)
-    const scopedHistory: TurnMessageRecord[] = input.sharedRoom ? [] :
-      await repo.listTurnMessagesByScope(context.scopeKey);
-    const allEntities = await repo.listTaxEntities(input.accountId);
+    const scopedHistory: TurnMessageRecord[] = input.sharedRoom
+      ? []
+      : await repo.listTurnMessagesByScope(context.scopeKey);
     const entityOrdinal = Math.max(
       1,
-      allEntities.findIndex((e) => e.id === entity!.id) + 1,
+      allEntities.findIndex((e) => e.id === entity.id) + 1,
     );
 
     return {
@@ -870,22 +862,46 @@ export async function executePrivateVerifiedTurn(
     if (actionBinding?.isCurrent && !(await actionBinding.isCurrent())) return false;
     if (openItem && input.panelContext &&
         await describeAtumPanelItem(repo, entity, input.panelContext) !== openItem) return false;
-    const checkpointsOk = await recheckBaselineConsentCheckpoints(
-      input.accountId,
-      baselineCheckpoints as BaselineConsentCheckpoints,
-      repo,
-    );
-    if (!checkpointsOk) return false;
-    const [curCore, curAdult] = await Promise.all([
+    const [checkpointsOk, curCore, curAdult] = await Promise.all([
+      recheckBaselineConsentCheckpoints(
+        input.accountId,
+        baselineCheckpoints as BaselineConsentCheckpoints,
+        repo,
+      ),
       repo.getConsentEpoch(input.accountId, "core"),
       repo.getConsentEpoch(input.accountId, "adult"),
     ]);
     return (
+      checkpointsOk &&
       curCore?.currentAction === "grant" &&
       curCore.epoch === coreEpoch &&
       curAdult?.currentAction === "grant" &&
       curAdult.epoch === adultEpoch
     );
+  };
+
+  const releaseReservationAndFail = async () => {
+    if (reservationSource === "starter") {
+      await repo.settleStarterReservation(
+        input.accountId,
+        input.surface,
+        input.requestKey,
+        "released",
+      );
+    } else {
+      await settlePaidMessageReservationAsync(
+        input.accountId,
+        input.surface,
+        input.requestKey,
+        "released",
+        repo,
+      );
+    }
+    await repo.updateTurn({
+      ...turn,
+      status: "failed",
+      completedAt: new Date().toISOString(),
+    });
   };
 
   let consentWithdrawnDuringDispatch = false;
@@ -1045,29 +1061,7 @@ export async function executePrivateVerifiedTurn(
     }
     // If caller explicitly aborted, release reservation and mark turn failed instead of committing a fallback
     if (input.signal?.aborted) {
-      await repo.withAccountLock(input.accountId, async () => {
-        if (reservationSource === "starter") {
-          await repo.settleStarterReservation(
-            input.accountId,
-            input.surface,
-            input.requestKey,
-            "released",
-          );
-        } else {
-          await settlePaidMessageReservationAsync(
-            input.accountId,
-            input.surface,
-            input.requestKey,
-            "released",
-            repo,
-          );
-        }
-        await repo.updateTurn({
-          ...turn,
-          status: "failed",
-          completedAt: new Date().toISOString(),
-        });
-      });
+      await repo.withAccountLock(input.accountId, releaseReservationAndFail);
       return {
         kind: "refused",
         code: "aborted",
@@ -1097,29 +1091,7 @@ export async function executePrivateVerifiedTurn(
   }
 
   if (input.signal?.aborted) {
-    await repo.withAccountLock(input.accountId, async () => {
-      if (reservationSource === "starter") {
-        await repo.settleStarterReservation(
-          input.accountId,
-          input.surface,
-          input.requestKey,
-          "released",
-        );
-      } else {
-        await settlePaidMessageReservationAsync(
-          input.accountId,
-          input.surface,
-          input.requestKey,
-          "released",
-          repo,
-        );
-      }
-      await repo.updateTurn({
-        ...turn,
-        status: "failed",
-        completedAt: new Date().toISOString(),
-      });
-    });
+    await repo.withAccountLock(input.accountId, releaseReservationAndFail);
     return {
       kind: "refused",
       code: "aborted",
@@ -1131,27 +1103,7 @@ export async function executePrivateVerifiedTurn(
   return await repo.withAccountLock(input.accountId, async () => {
     // P1.9: Re-check signal?.aborted AFTER acquiring withAccountLock before persisting/debiting!
     if (input.signal?.aborted) {
-      if (reservationSource === "starter") {
-        await repo.settleStarterReservation(
-          input.accountId,
-          input.surface,
-          input.requestKey,
-          "released",
-        );
-      } else {
-        await settlePaidMessageReservationAsync(
-          input.accountId,
-          input.surface,
-          input.requestKey,
-          "released",
-          repo,
-        );
-      }
-      await repo.updateTurn({
-        ...turn,
-        status: "failed",
-        completedAt: new Date().toISOString(),
-      });
+      await releaseReservationAndFail();
       return {
         kind: "refused" as const,
         code: "aborted" as const,

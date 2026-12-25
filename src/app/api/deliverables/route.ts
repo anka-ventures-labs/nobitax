@@ -26,8 +26,10 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const entityId = url.searchParams.get("entityId") ?? undefined;
-  const runs = await listAccountDeliverableRunsAsync(auth.account.id, entityId);
-  const entitlements = await listAccountEntitlementsAsync(auth.account.id);
+  const [runs, entitlements] = await Promise.all([
+    listAccountDeliverableRunsAsync(auth.account.id, entityId),
+    listAccountEntitlementsAsync(auth.account.id),
+  ]);
 
   return NextResponse.json({
     ok: true,

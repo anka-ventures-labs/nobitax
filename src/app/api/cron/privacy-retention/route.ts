@@ -3,6 +3,8 @@ import { verifyCronRequest } from "@/lib/cron/auth";
 import {
   getRepository,
   resolvePgExecutor,
+  toIso,
+  toNullableIso,
   type NobitaxRepository,
   type PrivacyRequestRecord,
   type PrivacyRequestStatus,
@@ -17,16 +19,6 @@ const MAX_PURGE_BATCH = 200;
 interface MemoryRepoInternalView {
   readonly vaultDocuments?: Map<string, VaultDocumentRecord>;
   readonly privacyRequests?: Map<string, PrivacyRequestRecord>;
-}
-
-function toIso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return new Date(String(value)).toISOString();
-}
-
-function toNullableIso(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return toIso(value);
 }
 
 async function listExpiredVaultDocuments(

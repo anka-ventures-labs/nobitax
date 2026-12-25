@@ -11,6 +11,8 @@ import type { AtumPanelContext } from "@anka-ventures/expert-atum/bot-api";
 import {
   getRepository,
   resolvePgExecutor,
+  toIso,
+  toNullableIso,
   type NobitaxRepository,
 } from "@/lib/db";
 import {
@@ -125,16 +127,6 @@ export function resetAtumBotMemoryStore(
 
 function queueKey(botId: string, updateId: number): string {
   return `${botId}:${updateId}`;
-}
-
-function toIso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return new Date(String(value)).toISOString();
-}
-
-function toNullableIso(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return toIso(value);
 }
 
 function parseFrozenReply(value: unknown): AtumBotFrozenReply | null {

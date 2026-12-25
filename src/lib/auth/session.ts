@@ -4,10 +4,10 @@ import {
   buildSessionCookieHeader as buildSdkSessionCookieHeader,
   extractBearerToken,
   extractCookieValue,
-  resolveClientIp,
 } from "@anka-ventures/expert-runtime/proxy";
 import {
   getRepository,
+  PgNobitaxRepository,
   type AccountRecord,
   type NobitaxRepository,
   type SessionRecord,
@@ -16,16 +16,6 @@ import {
 import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { ensureNobitaxAccountForAuthUser } from "./account-bridge";
 import { getBetterAuthSession } from "./better-auth";
-
-export function resolveRequestClientIp(
-  headers: Pick<Headers, "get">,
-  fallback?: string | null,
-): string | null {
-  return resolveClientIp(headers, {
-    trustCloudflare: process.env.NOBITAX_ENV === "production",
-    fallback,
-  });
-}
 
 export const SESSION_COOKIE_NAME = "nobitax_session";
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -203,11 +193,13 @@ export async function resolveSessionByRawToken(
   repo: NobitaxRepository = getRepository(),
 ): Promise<AuthenticatedSession | null> {
   const tokenHash = hashSessionToken(rawToken);
+  if (repo instanceof PgNobitaxRepository) {
+    return repo.findActiveSessionWithAccount(tokenHash);
+  }
   const session = await repo.findSessionByTokenHash(tokenHash);
-  if (!session) return null;
-  if (session.revokedAt) return null;
-  if (Date.parse(session.expiresAt) <= Date.now()) return null;
-
+  if (!session || session.revokedAt || Date.parse(session.expiresAt) <= Date.now()) {
+    return null;
+  }
   const account = await repo.findAccountById(session.accountId);
   if (!account || account.status !== "active") return null;
 
@@ -221,7 +213,7 @@ export async function logoutSession(
   await repo.revokeSession(hashSessionToken(rawToken));
 }
 
-function isSecureSessionCookieEnv(): boolean {
+export function isSecureSessionCookieEnv(): boolean {
   const appUrl = (
     process.env.NOBITAX_APP_URL ??
     process.env.NEXT_PUBLIC_APP_URL ??

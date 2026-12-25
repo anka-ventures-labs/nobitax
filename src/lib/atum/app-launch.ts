@@ -8,7 +8,6 @@ import {
   loadEd25519KeyRingFromEnv,
   parseLaunchCode as parseSdkLaunchCode,
   verifyAppLaunchV1Envelope,
-  verifyEd25519Signature,
   type AppLaunchV1Payload,
   type AppLaunchV1Wire,
   type Ed25519KeyRing,
@@ -65,21 +64,6 @@ export type LaunchFailureClass =
   | "app_credential_invalid"
   | "app_version_incompatible"
   | "temporarily_unavailable";
-
-export const LAUNCH_FAILURE_STATUS: Readonly<
-  Record<LaunchFailureClass, number>
-> = Object.freeze({
-  launch_disabled: 404,
-  launch_not_configured: 503,
-  launch_invalid: 400,
-  launch_replayed: 400,
-  launch_unsupported: 409,
-  not_linked: 409,
-  unlinked: 409,
-  app_credential_invalid: 503,
-  app_version_incompatible: 503,
-  temporarily_unavailable: 503,
-});
 
 const LAUNCH_FAILURE_COPY: Readonly<
   Record<LaunchFailureClass, { title: string; body: string }>
@@ -317,16 +301,6 @@ export function appLaunchConfig(
     protocolVersion,
     redeemUrl: `${base.issuer}/api/platform/apps/launch/redeem`,
   };
-}
-
-export function verifyEd25519WithRing(
-  signingInput: Uint8Array,
-  signature: string,
-  keyId: string,
-  publicKeys: Ed25519KeyRing,
-  now: Date = new Date(),
-): boolean {
-  return verifyEd25519Signature(signingInput, signature, keyId, publicKeys, now);
 }
 
 export interface LaunchRedeemDeps {
@@ -571,7 +545,6 @@ export async function handleAppLaunchRequest(
   if (existingRedemption) {
     return buildLaunchFailureResponse("launch_replayed");
   }
-
   const resolved = await resolveLinkedLaunchAccount(subject, repo);
   if (!resolved.ok) {
     return buildLaunchFailureResponse(resolved.failureClass);

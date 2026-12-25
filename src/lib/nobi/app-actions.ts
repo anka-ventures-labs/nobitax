@@ -88,6 +88,34 @@ const OPT_OUT_OBJECT: Readonly<Record<string, { accented: string; plain: string 
 };
 const WORD_START = "(?<![\\p{L}\\p{N}])";
 const WORD_END = "(?![\\p{L}\\p{N}])";
+const ACCENTED_VERB = "tắt|ngừng|ngưng|dừng|hủy|huỷ|bỏ|turn off|stop|disable";
+// "dung" and "bo" are left out: without accents they also mean "use" and "set".
+const PLAIN_VERB = "tat|ngung|huy|turn off|stop|disable";
+const ACCENTED_REFUSAL_RE = new RegExp(
+  `${WORD_START}(?:bật|nếu|có nên|làm sao|làm thế nào|cách|ở đâu|khi nào|vì sao|tại sao|(?:đừng|không|chưa)(?: \\p{L}+){0,2} (?:tắt|ngừng|ngưng|dừng|hủy|huỷ|bỏ)|có (?:sao|ảnh hưởng|mất|bị)|if|how|don'?t|do not|should)${WORD_END}`,
+  "u",
+);
+const PLAIN_REFUSAL_RE = new RegExp(
+  `${WORD_START}(?:bat|neu|co nen|lam sao|lam the nao|cach|o dau|khi nao|vi sao|tai sao|(?:dung|khong|chua)(?: [a-z]+){0,2} (?:tat|ngung|huy|bo)|co (?:sao|anh huong|mat|bi)|if|how|don'?t|do not|should)${WORD_END}`,
+  "u",
+);
+const OPT_OUT_PATTERNS: Readonly<
+  Record<string, { accented: RegExp; plain: RegExp }>
+> = Object.fromEntries(
+  Object.entries(OPT_OUT_OBJECT).map(([actionId, obj]) => [
+    actionId,
+    {
+      accented: new RegExp(
+        `${WORD_START}(?:(?:${ACCENTED_VERB})${WORD_END}[^,;]{0,40}?${WORD_START}|đừng (?:\\p{L}+ )?)(?:${obj.accented})`,
+        "u",
+      ),
+      plain: new RegExp(
+        `${WORD_START}(?:(?:${PLAIN_VERB})${WORD_END}[^,;]{0,40}?${WORD_START}|đừng (?:\\p{L}+ )?)(?:${obj.plain})`,
+        "u",
+      ),
+    },
+  ]),
+);
 
 /**
  * True when the user's own words in this message ask to turn the setting off.
@@ -95,8 +123,8 @@ const WORD_END = "(?![\\p{L}\\p{N}])";
  * neither the model nor a pasted document can trigger an opt-out.
  */
 export function userAsksToTurnOff(actionId: string, userText: string): boolean {
-  const object = OPT_OUT_OBJECT[actionId];
-  if (!object) return false;
+  const patterns = OPT_OUT_PATTERNS[actionId];
+  if (!patterns) return false;
   const text = userText
     .normalize("NFC")
     .toLowerCase()
@@ -105,22 +133,11 @@ export function userAsksToTurnOff(actionId: string, userText: string): boolean {
     .join("\n")
     .replace(/["“«][^"”»]*["”»]/g, " ");
   const accented = /[^\u0000-\u007f]/.test(text);
-  const verb = accented
-    ? "tắt|ngừng|ngưng|dừng|hủy|huỷ|bỏ|turn off|stop|disable"
-    : // "dung" and "bo" are left out: without accents they also mean "use" and "set".
-      "tat|ngung|huy|turn off|stop|disable";
-  const refusal = accented
-    ? "bật|nếu|có nên|làm sao|làm thế nào|cách|ở đâu|khi nào|vì sao|tại sao|(?:đừng|không|chưa)(?: \\p{L}+){0,2} (?:tắt|ngừng|ngưng|dừng|hủy|huỷ|bỏ)|có (?:sao|ảnh hưởng|mất|bị)|if|how|don'?t|do not|should"
-    : "bat|neu|co nen|lam sao|lam the nao|cach|o dau|khi nao|vi sao|tai sao|(?:dung|khong|chua)(?: [a-z]+){0,2} (?:tat|ngung|huy|bo)|co (?:sao|anh huong|mat|bi)|if|how|don'?t|do not|should";
-  const target = accented ? object.accented : object.plain;
-  return text.split(/[.!?\n]+/).some(
-    (sentence) =>
-      new RegExp(
-        `${WORD_START}(?:(?:${verb})${WORD_END}[^,;]{0,40}?${WORD_START}|đừng (?:\\p{L}+ )?)(?:${target})`,
-        "u",
-      ).test(sentence) &&
-      !new RegExp(`${WORD_START}(?:${refusal})${WORD_END}`, "u").test(sentence),
-  );
+  const matchRe = accented ? patterns.accented : patterns.plain;
+  const refusalRe = accented ? ACCENTED_REFUSAL_RE : PLAIN_REFUSAL_RE;
+  return text
+    .split(/[.!?\n]+/)
+    .some((sentence) => matchRe.test(sentence) && !refusalRe.test(sentence));
 }
 
 /** Enterprise codes only: ten digits next to a tax-code word, never a personal ID. */

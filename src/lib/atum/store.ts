@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   getRepository,
   resolvePgExecutor,
+  toIso,
+  toNullableIso,
   type NobitaxRepository,
 } from "@/lib/db";
 
@@ -153,17 +155,6 @@ function accountIdemKey(accountId: string, idempotencyKey: string): string {
   return `${accountId}\0${idempotencyKey}`;
 }
 
-function toIso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "string") return value;
-  return new Date().toISOString();
-}
-
-function toNullableIso(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return toIso(value);
-}
-
 function advisoryLockKey(label: string): string {
   return createHash("sha256").update(label, "utf8").digest().readBigInt64BE(0).toString();
 }
@@ -184,7 +175,7 @@ function mapClaimRequestRow(r: Record<string, unknown>): AtumClaimRequestRecord 
   };
 }
 
-function mapIdentityLinkRow(r: Record<string, unknown>): AtumIdentityLinkRecord {
+export function mapIdentityLinkRow(r: Record<string, unknown>): AtumIdentityLinkRecord {
   return {
     id: String(r.id),
     accountId: String(r.account_id),
@@ -192,11 +183,33 @@ function mapIdentityLinkRow(r: Record<string, unknown>): AtumIdentityLinkRecord 
     installationId: String(r.installation_id),
     externalAccountRefHash: String(r.external_account_ref_hash),
     status: String(r.status) as AtumIdentityLinkStatus,
-    linkEpoch: Number(r.link_epoch),
+    linkEpoch: Number(r.link_epoch ?? 1),
     platformClaimId: r.platform_claim_id ? String(r.platform_claim_id) : null,
     createdAt: toIso(r.created_at),
     updatedAt: toIso(r.updated_at),
     unlinkedAt: toNullableIso(r.unlinked_at),
+  };
+}
+
+export function mapLaunchRedemptionRow(
+  r: Record<string, unknown>,
+): AtumLaunchRedemptionRecord {
+  return {
+    launchId: String(r.launch_id),
+    launchMode: String(r.launch_mode) as "app" | "panel",
+    accountId: String(r.account_id),
+    subjectId: String(r.subject_id),
+    installationId: r.installation_id ? String(r.installation_id) : null,
+    botRegistrationId: r.bot_registration_id ? String(r.bot_registration_id) : null,
+    routeId: String(r.route_id),
+    linkEpoch: Number(r.link_epoch ?? 0),
+    status: String(r.status) as AtumLaunchRedemptionRecord["status"],
+    failureClass: r.failure_class ? String(r.failure_class) : null,
+    sessionId: r.session_id ? String(r.session_id) : null,
+    reservedAt: toIso(r.reserved_at),
+    activatedAt: toNullableIso(r.activated_at),
+    revokedAt: toNullableIso(r.revoked_at),
+    expiresAt: toIso(r.expires_at),
   };
 }
 
@@ -211,17 +224,25 @@ export async function ensureExternalAccountRefHash(
   const candidate = randomBytes(32).toString("base64url");
   const pg = resolvePgExecutor(repo);
   if (pg) {
-    await pg.query(
-      `INSERT INTO atum_account_external_refs (account_id, external_account_ref_hash)
-       VALUES ($1, $2)
-       ON CONFLICT (account_id) DO NOTHING`,
+    const res = await pg.query(
+      `WITH ins AS (
+         INSERT INTO atum_account_external_refs (account_id, external_account_ref_hash)
+         VALUES ($1, $2)
+         ON CONFLICT (account_id) DO NOTHING
+         RETURNING external_account_ref_hash
+       )
+       SELECT external_account_ref_hash FROM ins
+       UNION ALL
+       SELECT external_account_ref_hash FROM atum_account_external_refs WHERE account_id = $1
+       LIMIT 1`,
       [accountId, candidate],
     );
-    const res = await pg.query(
-      `SELECT external_account_ref_hash FROM atum_account_external_refs WHERE account_id = $1`,
+    // ON CONFLICT may wait for an insert newer than this statement's snapshot.
+    // Only that race needs a fresh READ COMMITTED snapshot of the winning row.
+    const existing = res.rows[0]?.external_account_ref_hash ?? (await pg.query(
+      "SELECT external_account_ref_hash FROM atum_account_external_refs WHERE account_id = $1",
       [accountId],
-    );
-    const existing = res.rows[0]?.external_account_ref_hash;
+    )).rows[0]?.external_account_ref_hash;
     if (typeof existing !== "string" || !existing) {
       throw new Error("Failed to resolve external_account_ref_hash");
     }
@@ -656,25 +677,7 @@ export async function listAtumLaunchRedemptionsForAccount(
       `SELECT * FROM atum_launch_redemptions WHERE account_id = $1 ORDER BY reserved_at DESC`,
       [accountId],
     );
-    return res.rows.map((r) => ({
-      launchId: String(r.launch_id),
-      launchMode: String(r.launch_mode) as "app" | "panel",
-      accountId: String(r.account_id),
-      subjectId: String(r.subject_id),
-      installationId: r.installation_id ? String(r.installation_id) : null,
-      botRegistrationId: r.bot_registration_id
-        ? String(r.bot_registration_id)
-        : null,
-      routeId: String(r.route_id),
-      linkEpoch: Number(r.link_epoch),
-      status: String(r.status) as AtumLaunchRedemptionRecord["status"],
-      failureClass: r.failure_class ? String(r.failure_class) : null,
-      sessionId: r.session_id ? String(r.session_id) : null,
-      reservedAt: toIso(r.reserved_at),
-      activatedAt: toNullableIso(r.activated_at),
-      revokedAt: toNullableIso(r.revoked_at),
-      expiresAt: toIso(r.expires_at),
-    }));
+    return res.rows.map((r) => mapLaunchRedemptionRow(r as Record<string, unknown>));
   }
 
   const mem = getMemoryStore(repo);
@@ -811,6 +814,30 @@ export async function applyAtumLifecycleEvent(
     const pg = resolvePgExecutor(repo);
 
     if (pg) {
+      const insertPgEvent = (
+        accountId: string,
+        outcome: AtumLifecycleOutcome,
+        platformClaimId: string | null = input.platformClaimId,
+      ) =>
+        pg.query(
+          `INSERT INTO atum_lifecycle_events
+            (event_id, event_type, payload_sha256, subject_id, installation_id, external_account_ref_hash, link_epoch, platform_claim_id, account_id, outcome, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            input.eventId,
+            input.eventType,
+            input.payloadSha256,
+            input.subjectId,
+            input.installationId,
+            input.externalAccountRefHash,
+            input.linkEpoch,
+            platformClaimId,
+            accountId,
+            outcome,
+            nowIso,
+          ],
+        );
+
       await pg.query("SELECT pg_advisory_xact_lock($1::bigint)", [
         advisoryLockKey(`atum:event:${input.eventId}`),
       ]);
@@ -846,23 +873,7 @@ export async function applyAtumLifecycleEvent(
         : null;
 
       if (existingLink && isStaleLifecycleEvent(input, existingLink)) {
-        await pg.query(
-          `INSERT INTO atum_lifecycle_events
-            (event_id, event_type, payload_sha256, subject_id, installation_id, external_account_ref_hash, link_epoch, platform_claim_id, account_id, outcome, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'replayed',$10)`,
-          [
-            input.eventId,
-            input.eventType,
-            input.payloadSha256,
-            input.subjectId,
-            input.installationId,
-            input.externalAccountRefHash,
-            input.linkEpoch,
-            input.platformClaimId,
-            existingLink.accountId,
-            nowIso,
-          ],
-        );
+        await insertPgEvent(existingLink.accountId, "replayed");
         return { outcome: "replayed", accountId: existingLink.accountId };
       }
 
@@ -876,9 +887,7 @@ export async function applyAtumLifecycleEvent(
           );
           if (claimRes.rows[0]) {
             claimRow = mapClaimRequestRow(claimRes.rows[0]);
-            if (
-              claimRow.externalAccountRefHash !== input.externalAccountRefHash
-            ) {
+            if (claimRow.externalAccountRefHash !== input.externalAccountRefHash) {
               return { outcome: "conflict", error: "claim_ref_mismatch" };
             }
             if (
@@ -894,14 +903,10 @@ export async function applyAtumLifecycleEvent(
 
         const accountId =
           claimRow?.accountId ??
-          (await findAccountIdByExternalRefHash(
-            input.externalAccountRefHash,
-            repo,
-          ));
+          (await findAccountIdByExternalRefHash(input.externalAccountRefHash, repo));
         if (!accountId) {
           return { outcome: "conflict", error: "claim_unknown" };
         }
-
         if (
           existingLink &&
           existingLink.accountId !== accountId &&
@@ -949,13 +954,10 @@ export async function applyAtumLifecycleEvent(
 
         if (claimRow) {
           await pg.query(
-            `UPDATE atum_claim_requests
-             SET status = 'redeemed', updated_at = $2
-             WHERE id = $1`,
+            `UPDATE atum_claim_requests SET status = 'redeemed', updated_at = $2 WHERE id = $1`,
             [claimRow.id, nowIso],
           );
         }
-
         await syncLegacyLinkActive(
           {
             linkId,
@@ -966,24 +968,7 @@ export async function applyAtumLifecycleEvent(
           },
           repo,
         );
-
-        await pg.query(
-          `INSERT INTO atum_lifecycle_events
-            (event_id, event_type, payload_sha256, subject_id, installation_id, external_account_ref_hash, link_epoch, platform_claim_id, account_id, outcome, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'applied',$10)`,
-          [
-            input.eventId,
-            input.eventType,
-            input.payloadSha256,
-            input.subjectId,
-            input.installationId,
-            input.externalAccountRefHash,
-            input.linkEpoch,
-            input.platformClaimId,
-            accountId,
-            nowIso,
-          ],
-        );
+        await insertPgEvent(accountId, "applied");
 
         return { outcome: "applied", accountId };
       }
@@ -992,9 +977,7 @@ export async function applyAtumLifecycleEvent(
       if (!existingLink) {
         return { outcome: "conflict", error: "link_unknown" };
       }
-      if (
-        existingLink.externalAccountRefHash !== input.externalAccountRefHash
-      ) {
+      if (existingLink.externalAccountRefHash !== input.externalAccountRefHash) {
         return { outcome: "conflict", error: "external_ref_mismatch" };
       }
 
@@ -1009,37 +992,37 @@ export async function applyAtumLifecycleEvent(
       );
 
       await revokeLaunchSessionsForAccount(
-        {
-          accountId: existingLink.accountId,
-          installationId: input.installationId,
-        },
+        { accountId: existingLink.accountId, installationId: input.installationId },
         repo,
       );
       await repo.withdrawAtumLink(existingLink.accountId, existingLink.subjectId);
-
-      await pg.query(
-        `INSERT INTO atum_lifecycle_events
-          (event_id, event_type, payload_sha256, subject_id, installation_id, external_account_ref_hash, link_epoch, platform_claim_id, account_id, outcome, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'applied',$10)`,
-        [
-          input.eventId,
-          input.eventType,
-          input.payloadSha256,
-          input.subjectId,
-          input.installationId,
-          input.externalAccountRefHash,
-          input.linkEpoch,
-          null,
-          existingLink.accountId,
-          nowIso,
-        ],
-      );
+      await insertPgEvent(existingLink.accountId, "applied", null);
 
       return { outcome: "applied", accountId: existingLink.accountId };
     }
 
     // Memory backend
     const mem = getMemoryStore(repo);
+    const recordMemEvent = (
+      accountId: string,
+      outcome: AtumLifecycleOutcome,
+      platformClaimId: string | null = input.platformClaimId,
+    ) => {
+      mem.lifecycleEventsById.set(input.eventId, {
+        eventId: input.eventId,
+        eventType: input.eventType,
+        payloadSha256: input.payloadSha256,
+        subjectId: input.subjectId,
+        installationId: input.installationId,
+        externalAccountRefHash: input.externalAccountRefHash,
+        linkEpoch: input.linkEpoch,
+        platformClaimId,
+        accountId,
+        outcome,
+        createdAt: nowIso,
+      });
+    };
+
     const existingEvent = mem.lifecycleEventsById.get(input.eventId);
     if (existingEvent) {
       if (existingEvent.payloadSha256 !== input.payloadSha256) {
@@ -1052,19 +1035,7 @@ export async function applyAtumLifecycleEvent(
     const existingLink = mem.identityLinksByPair.get(key) ?? null;
 
     if (existingLink && isStaleLifecycleEvent(input, existingLink)) {
-      mem.lifecycleEventsById.set(input.eventId, {
-        eventId: input.eventId,
-        eventType: input.eventType,
-        payloadSha256: input.payloadSha256,
-        subjectId: input.subjectId,
-        installationId: input.installationId,
-        externalAccountRefHash: input.externalAccountRefHash,
-        linkEpoch: input.linkEpoch,
-        platformClaimId: input.platformClaimId,
-        accountId: existingLink.accountId,
-        outcome: "replayed",
-        createdAt: nowIso,
-      });
+      recordMemEvent(existingLink.accountId, "replayed");
       return { outcome: "replayed", accountId: existingLink.accountId };
     }
 
@@ -1122,7 +1093,7 @@ export async function applyAtumLifecycleEvent(
       }
 
       const linkId = existingLink?.id ?? `ail_${randomUUID()}`;
-      const updatedLink: AtumIdentityLinkRecord = {
+      mem.identityLinksByPair.set(key, {
         id: linkId,
         accountId,
         subjectId: input.subjectId,
@@ -1134,8 +1105,7 @@ export async function applyAtumLifecycleEvent(
         createdAt: existingLink?.createdAt ?? nowIso,
         updatedAt: nowIso,
         unlinkedAt: null,
-      };
-      mem.identityLinksByPair.set(key, updatedLink);
+      });
 
       if (claimRow) {
         claimRow.status = "redeemed";
@@ -1153,20 +1123,7 @@ export async function applyAtumLifecycleEvent(
         repo,
       );
 
-      mem.lifecycleEventsById.set(input.eventId, {
-        eventId: input.eventId,
-        eventType: input.eventType,
-        payloadSha256: input.payloadSha256,
-        subjectId: input.subjectId,
-        installationId: input.installationId,
-        externalAccountRefHash: input.externalAccountRefHash,
-        linkEpoch: input.linkEpoch,
-        platformClaimId: input.platformClaimId,
-        accountId,
-        outcome: "applied",
-        createdAt: nowIso,
-      });
-
+      recordMemEvent(accountId, "applied");
       return { outcome: "applied", accountId };
     }
 
@@ -1184,28 +1141,11 @@ export async function applyAtumLifecycleEvent(
     existingLink.updatedAt = nowIso;
 
     await revokeLaunchSessionsForAccount(
-      {
-        accountId: existingLink.accountId,
-        installationId: input.installationId,
-      },
+      { accountId: existingLink.accountId, installationId: input.installationId },
       repo,
     );
     await repo.withdrawAtumLink(existingLink.accountId, existingLink.subjectId);
-
-    mem.lifecycleEventsById.set(input.eventId, {
-      eventId: input.eventId,
-      eventType: input.eventType,
-      payloadSha256: input.payloadSha256,
-      subjectId: input.subjectId,
-      installationId: input.installationId,
-      externalAccountRefHash: input.externalAccountRefHash,
-      linkEpoch: input.linkEpoch,
-      platformClaimId: null,
-      accountId: existingLink.accountId,
-      outcome: "applied",
-      createdAt: nowIso,
-    });
-
+    recordMemEvent(existingLink.accountId, "applied", null);
     return { outcome: "applied", accountId: existingLink.accountId };
   });
 }
@@ -1226,7 +1166,12 @@ export async function disconnectAtumLinkForAccount(
 
     if (pg) {
       const updated = await pg.query(
-        `UPDATE atum_identity_links
+        `WITH expire_claims AS (
+           UPDATE atum_claim_requests
+           SET status = 'expired', updated_at = $2
+           WHERE account_id = $1 AND status IN ('pending', 'issued')
+         )
+         UPDATE atum_identity_links
          SET status = 'unlinked',
              link_epoch = link_epoch + 1,
              unlinked_at = $2,
@@ -1238,12 +1183,6 @@ export async function disconnectAtumLinkForAccount(
       if ((updated.rowCount ?? updated.rows.length) > 0) {
         unlinked = true;
       }
-      await pg.query(
-        `UPDATE atum_claim_requests
-         SET status = 'expired', updated_at = $2
-         WHERE account_id = $1 AND status IN ('pending', 'issued')`,
-        [accountId, nowIso],
-      );
     } else {
       const mem = getMemoryStore(repo);
       for (const link of mem.identityLinksByPair.values()) {

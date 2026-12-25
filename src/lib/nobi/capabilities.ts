@@ -566,7 +566,7 @@ function turnOff(input: {
         if (!(await host.isCurrent())) return { status: "refused", reason: STALE_PROFILE };
         const { decisions } = await getConsentSnapshot(
           scope.accountId,
-          { displayLocale: locale },
+          { displayLocale: locale, includeHistory: false },
           host.repo,
         );
         if (decisions[purpose].state !== "current") return { status: "ok", summary: already };

@@ -1,16 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, type MouseEvent } from "react";
-import { ConsentGate } from "../ConsentGate";
-import { EntityOnboarding } from "../EntityOnboarding";
 import { PageColumn } from "../AppShell";
 import { Icon } from "../Icon";
-import { SignInCard } from "../SignInCard";
 import { useShell } from "../ShellContext";
 import { DRAFT_UI } from "../copy/ui-copy";
 import { PENDING_REF_KEY, atumClaimHref, cleanRef, readNext, rememberPendingRef, replaceAfterLogin } from "../auth/auth-helpers";
 import { LandingPageView } from "./LandingPageView";
+
+const SignInCard = dynamic(() => import("../SignInCard").then((m) => m.SignInCard));
+const ConsentGate = dynamic(() => import("../ConsentGate").then((m) => m.ConsentGate));
+const EntityOnboarding = dynamic(() => import("../EntityOnboarding").then((m) => m.EntityOnboarding));
 
 /**
  * `/` entry:

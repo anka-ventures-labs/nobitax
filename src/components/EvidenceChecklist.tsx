@@ -16,7 +16,7 @@ import {
 } from "./client/api";
 import { copyText } from "./client/hooks";
 import { DRAFT_UI, LOCKED_CHECKLIST, LOCKED_RETRIEVAL, fill } from "./copy/ui-copy";
-import { formatVnd, parseVndInput } from "./format";
+import { formatVnd, parseVndInput, sourceLabel } from "./format";
 
 const CELL_BADGE: Record<CompletenessCell["state"], string> = {
   matched: "ok",
@@ -25,10 +25,6 @@ const CELL_BADGE: Record<CompletenessCell["state"], string> = {
   unmatched_source: "risk",
   needs_confirmation: "q",
 };
-
-function sourceLabel(source: string): string {
-  return DRAFT_UI.sourceKinds[source] ?? source;
-}
 
 /**
  * Live Case Evidence Checklist & Gap Detector (M13) backed by `GET/POST /api/checklist`.

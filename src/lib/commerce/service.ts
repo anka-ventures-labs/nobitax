@@ -107,8 +107,8 @@ export async function buildCatalogForAccount(
   },
   repo: NobitaxRepository = getRepository(),
 ): Promise<CatalogResponseView> {
-  const paidBalance = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
   if (input.commerceFree) {
+    const paidBalance = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
     return {
       commerceFree: true,
       neutralReaderCard: CHAT_COPY.commerceFreeReaderCard,
@@ -119,18 +119,23 @@ export async function buildCatalogForAccount(
     };
   }
 
-  let entity: TaxEntityRecord | null = null;
-  if (input.entityId) {
-    entity = await repo.findTaxEntityById(input.accountId, input.entityId);
-  }
-  if (!entity) {
-    entity = await repo.getActiveTaxEntity(input.accountId);
-  }
+  const [paidBalance, requestedEntity, paidSkus] = await Promise.all([
+    getAccountPaidBalanceAsync(input.accountId, Date.now(), repo),
+    input.entityId
+      ? repo.findTaxEntityById(input.accountId, input.entityId)
+      : repo.getActiveTaxEntity(input.accountId),
+    listAccountPaidSkusAsync(input.accountId, repo),
+  ]);
+  const entity: TaxEntityRecord | null =
+    requestedEntity ?? (input.entityId ? await repo.getActiveTaxEntity(input.accountId) : null);
 
-  const evaluated = entity ? await evaluateEntityEvidence(entity, repo) : null;
+  const [evaluated, filingProfile] = entity
+    ? await Promise.all([
+        evaluateEntityEvidence(entity, repo),
+        getEntityFilingProfileAsync(entity),
+      ])
+    : [null, null];
   const intakeState = entity ? getOrCreateEntityIntakeState(entity) : null;
-  const filingProfile = entity ? await getEntityFilingProfileAsync(entity) : null;
-  const paidSkus = await listAccountPaidSkusAsync(input.accountId, repo);
   const unlockGateActive = paidSkus.length === 0;
   const lookupPaid = async () => paidSkus;
 
@@ -306,11 +311,6 @@ export interface CheckoutRefusal {
   missingSummaryList?: readonly string[];
   done?: number;
   total?: number;
-}
-
-export interface CheckoutOutput {
-  purchase: PurchaseRecord;
-  replayed: boolean;
 }
 
 export type CreateCheckoutResult =

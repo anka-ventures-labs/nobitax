@@ -17,31 +17,10 @@ import {
   type ParseSourceKind,
 } from "./client/api";
 import { DRAFT_UI } from "./copy/ui-copy";
-import { formatBytes } from "./format";
+import { formatBytes, resolveUploadMime } from "./format";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
-
-const MIME_BY_EXT: Record<string, string> = {
-  pdf: "application/pdf",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  xls: "application/vnd.ms-excel",
-  csv: "text/csv",
-  xml: "application/xml",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  heic: "image/heic",
-  heif: "image/heif",
-};
-const ALLOWED_MIME = new Set(Object.values(MIME_BY_EXT).concat(["text/xml"]));
-
-function resolveMime(file: File): string | null {
-  if (file.type && ALLOWED_MIME.has(file.type)) return file.type;
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXT[ext] ?? null;
-}
 
 function inferSourceKind(filename: string): ParseSourceKind {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
@@ -111,7 +90,7 @@ export function ChatUploadSheet({
       setError(UPLOAD_ERROR_COPY.tooLarge);
       return;
     }
-    const mimeType = resolveMime(file);
+    const mimeType = resolveUploadMime(file);
     if (!mimeType) {
       setError(UPLOAD_ERROR_COPY.unsupported);
       return;

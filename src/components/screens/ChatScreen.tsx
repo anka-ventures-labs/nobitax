@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -23,15 +24,17 @@ import {
   type VisualWalkthroughSpec,
 } from "@anka-ventures/expert-react";
 import { CHAT_COPY, CONSENT_COPY } from "@/lib/copy/nobi-copy";
-import { ArticleDrawer } from "../ArticleDrawer";
 import { ChatActionCards } from "../ChatActionCards";
 import { ChatPlusMenu, type ChatPlusAction } from "../ChatPlusMenu";
-import { ChatUploadSheet, type ChatUploadResult } from "../ChatUploadSheet";
+import type { ChatUploadResult } from "../ChatUploadSheet";
 import { GlassesMark } from "../GlassesMark";
 import { Icon } from "../Icon";
-import { MstLookupSheet } from "../MstLookupSheet";
-import { PayosSheet } from "../PayosSheet";
 import { ReplyText } from "../ReplyText";
+
+const ArticleDrawer = dynamic(() => import("../ArticleDrawer").then((m) => m.ArticleDrawer));
+const MstLookupSheet = dynamic(() => import("../MstLookupSheet").then((m) => m.MstLookupSheet));
+const ChatUploadSheet = dynamic(() => import("../ChatUploadSheet").then((m) => m.ChatUploadSheet));
+const PayosSheet = dynamic(() => import("../PayosSheet").then((m) => m.PayosSheet));
 import { useShell } from "../ShellContext";
 import {
   ApiError,
@@ -714,27 +717,35 @@ export function ChatScreen() {
         </div>
       </div>
 
-      <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
-      <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
-      <ChatUploadSheet
-        open={uploadOpen}
-        initialSourceKind={uploadInitialSource}
-        onClose={() => {
-          setUploadOpen(false);
-          setUploadInitialSource(undefined);
-        }}
-        onUploaded={handleInlineUpload}
-      />
-      <PayosSheet
-        item={payingItem}
-        onClose={() => {
-          setPayingItem(null);
-          void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
-        }}
-        onRefused={() => {
-          void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
-        }}
-      />
+      {citation ? (
+        <ArticleDrawer citation={citation} onClose={() => setCitation(null)} />
+      ) : null}
+      {mstOpen ? (
+        <MstLookupSheet open={mstOpen} onClose={() => setMstOpen(false)} />
+      ) : null}
+      {uploadOpen ? (
+        <ChatUploadSheet
+          open={uploadOpen}
+          initialSourceKind={uploadInitialSource}
+          onClose={() => {
+            setUploadOpen(false);
+            setUploadInitialSource(undefined);
+          }}
+          onUploaded={handleInlineUpload}
+        />
+      ) : null}
+      {payingItem ? (
+        <PayosSheet
+          item={payingItem}
+          onClose={() => {
+            setPayingItem(null);
+            void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
+          }}
+          onRefused={() => {
+            void getCatalog(activeEntity?.id).then(setGateCatalog).catch(() => {});
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -1,10 +1,17 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { buildSessionCookieHeader as buildSdkSessionCookieHeader } from "@anka-ventures/expert-runtime/proxy";
-import { getMemoryStore, pairKey } from "./store";
+import {
+  getMemoryStore,
+  mapIdentityLinkRow,
+  mapLaunchRedemptionRow,
+  pairKey,
+} from "./store";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import {
   getRepository,
+  PgNobitaxRepository,
   resolvePgExecutor,
+  toIso,
   type NobitaxRepository,
   type SessionRecord,
 } from "@/lib/db";
@@ -50,69 +57,6 @@ export function resetAtumLaunchStores(repo = getRepository()): void {
   mem.sessionTokenHashes.clear();
   mem.groupReplyCache.clear();
   mem.identityLinksByPair.clear();
-}
-
-function toIso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return new Date(String(value)).toISOString();
-}
-
-function toNullableIso(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return toIso(value);
-}
-
-function mapRedemptionRow(
-  r: Record<string, unknown>,
-): AtumLaunchRedemptionRecord {
-  return {
-    launchId: String(r.launch_id),
-    launchMode: String(r.launch_mode) as AtumLaunchMode,
-    accountId: String(r.account_id),
-    subjectId: String(r.subject_id),
-    installationId:
-      r.installation_id !== null && r.installation_id !== undefined
-        ? String(r.installation_id)
-        : null,
-    botRegistrationId:
-      r.bot_registration_id !== null && r.bot_registration_id !== undefined
-        ? String(r.bot_registration_id)
-        : null,
-    routeId: String(r.route_id),
-    linkEpoch: Number(r.link_epoch ?? 0),
-    status: String(r.status) as AtumLaunchRedemptionStatus,
-    failureClass:
-      r.failure_class !== null && r.failure_class !== undefined
-        ? String(r.failure_class)
-        : null,
-    sessionId:
-      r.session_id !== null && r.session_id !== undefined
-        ? String(r.session_id)
-        : null,
-    reservedAt: toIso(r.reserved_at),
-    activatedAt: toNullableIso(r.activated_at),
-    revokedAt: toNullableIso(r.revoked_at),
-    expiresAt: toIso(r.expires_at),
-  };
-}
-
-function mapIdentityLinkRow(r: Record<string, unknown>): AtumIdentityLinkRow {
-  return {
-    id: String(r.id),
-    accountId: String(r.account_id),
-    subjectId: String(r.subject_id),
-    installationId: String(r.installation_id),
-    externalAccountRefHash: String(r.external_account_ref_hash),
-    status: String(r.status) as "active" | "unlinked",
-    linkEpoch: Number(r.link_epoch ?? 1),
-    platformClaimId:
-      r.platform_claim_id !== null && r.platform_claim_id !== undefined
-        ? String(r.platform_claim_id)
-        : null,
-    createdAt: toIso(r.created_at),
-    updatedAt: toIso(r.updated_at),
-    unlinkedAt: toNullableIso(r.unlinked_at),
-  };
 }
 
 export function resolveLaunchTtlSeconds(
@@ -317,7 +261,7 @@ export async function findLaunchRedemption(
       [launchId],
     );
     const row = res.rows[0];
-    return row ? mapRedemptionRow(row) : null;
+    return row ? mapLaunchRedemptionRow(row) : null;
   }
 
   const found = getMemoryStore(repo).launchRedemptionsById.get(launchId);
@@ -372,7 +316,7 @@ export async function reserveLaunchRedemption(
     if (inserted.rows[0]) {
       return {
         outcome: "reserved",
-        record: mapRedemptionRow(inserted.rows[0]),
+        record: mapLaunchRedemptionRow(inserted.rows[0]),
       };
     }
     const existing = await findLaunchRedemption(input.launchId, repo);
@@ -657,10 +601,15 @@ export async function revokeLaunchRedemptions(
       .filter((id): id is string => Boolean(id));
 
     let revokedSessions = 0;
-    for (const sid of sessionIds) {
-      if (await revokeAtumLaunchSession(sid, repo)) {
-        revokedSessions += 1;
-      }
+    if (sessionIds.length > 0) {
+      const revokedRes = await pg.query(
+        `UPDATE sessions
+         SET revoked_at = COALESCE(revoked_at, NOW())
+         WHERE id = ANY($1::text[]) AND surface IN ('atum_panel', 'atum_reader')
+         RETURNING id`,
+        [sessionIds],
+      );
+      revokedSessions = revokedRes.rowCount ?? revokedRes.rows.length;
     }
     return {
       revokedRedemptions: updated.rows.length,
@@ -824,34 +773,32 @@ export async function reconcileAtumLaunchLedger(
   const staleBeforeIso = new Date(nowMs - staleReservedMs).toISOString();
   const nowIso = new Date(nowMs).toISOString();
 
-  const pg = resolvePgExecutor(repo);
-  if (pg) {
-    const expiredRes = await pg.query(
-      `UPDATE atum_launch_redemptions
-       SET status = 'failed',
-           failure_class = 'reconcile_timeout'
-       WHERE status = 'reserved'
-         AND reserved_at < $1
-       RETURNING launch_id, session_id`,
-      [staleBeforeIso],
-    );
-
-    for (const row of expiredRes.rows) {
-      if (row.session_id) {
-        await revokeAtumLaunchSession(String(row.session_id), repo);
+  if (repo instanceof PgNobitaxRepository) {
+    // Keep the reservation recoverable if revocation fails. A second statement
+    // sees a session attached while the first UPDATE was waiting on a mint.
+    const expiredReserved = await repo.withTransaction(async (client) => {
+      const expired = await client.query(
+        `UPDATE atum_launch_redemptions
+         SET status = 'failed',
+             failure_class = 'reconcile_timeout'
+         WHERE status = 'reserved'
+           AND reserved_at < $1
+         RETURNING session_id`,
+        [staleBeforeIso],
+      );
+      const ids = expired.rows.map((row) => row.session_id).filter(Boolean);
+      if (ids.length) {
+        await client.query(
+          `UPDATE sessions SET revoked_at = NOW()
+           WHERE id = ANY($1::text[]) AND surface IN ('atum_panel', 'atum_reader')
+             AND revoked_at IS NULL`,
+          [ids],
+        );
       }
-    }
-
-    const purgedRes = await pg.query(
-      `DELETE FROM atum_group_reply_cache
-       WHERE expires_at <= $1`,
-      [nowIso],
-    );
-
-    return {
-      expiredReserved: expiredRes.rowCount ?? expiredRes.rows.length,
-      purgedGroupCache: purgedRes.rowCount ?? 0,
-    };
+      return expired.rows.length;
+    });
+    const purged = await repo.query("DELETE FROM atum_group_reply_cache WHERE expires_at <= $1", [nowIso]);
+    return { expiredReserved, purgedGroupCache: purged.rowCount ?? 0 };
   }
 
   let expiredReserved = 0;
