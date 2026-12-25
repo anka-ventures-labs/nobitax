@@ -59,9 +59,6 @@ export const LOCKED_PLUS_MENU = [
 
 export type PlusMenuAction = (typeof LOCKED_PLUS_MENU)[number]["id"];
 
-/** Copy pack §3 — Active Entity Pill template. */
-export const LOCKED_ENTITY_PILL = "Đang xét: {EntityName} · {EntityTypeBadge} · Kỳ {TaxYear} ▾";
-
 /** Copy pack §3 — 3-step onboarding. */
 export const LOCKED_ONBOARDING = {
   step1Crumb: "Tạo hồ sơ chủ thể thuế đầu tiên",
@@ -260,13 +257,6 @@ export const LOCKED_MST = {
   confirmButton: "Đúng đơn vị này",
   rejectButton: "Không phải, để mình nhập MST",
 } as const;
-
-/** Copy pack §7 — anchor CTAs (`{price}` is filled from the server-resolved price). */
-export const LOCKED_ANCHOR_CTA: Record<"risk_audit" | "filing_pack" | "tax_rescue", string> = {
-  risk_audit: "Kiểm tra rủi ro ngay · {price}",
-  filing_pack: "Tạo bộ hồ sơ ngay · {price}",
-  tax_rescue: "Lập hồ sơ gỡ rối · {price}",
-};
 
 /** Copy pack §7 — PayOS QR payment sheet. */
 export const LOCKED_PAYOS = {

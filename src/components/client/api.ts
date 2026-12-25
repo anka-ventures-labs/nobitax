@@ -108,6 +108,7 @@ async function request<T>(
   method: "GET" | "POST" | "PATCH",
   url: string,
   body?: unknown,
+  authMode = false,
 ): Promise<T> {
   let response: Response;
   try {
@@ -128,12 +129,26 @@ async function request<T>(
     json = {};
   }
   if (!response.ok) {
-    const code = typeof json.error === "string" ? json.error : `http_${response.status}`;
+    let code: string;
+    if (authMode) {
+      const raw =
+        typeof json.code === "string"
+          ? json.code
+          : typeof json.error === "string"
+            ? json.error
+            : `http_${response.status}`;
+      code = response.status === 429 ? "rate_limited" : raw.toLowerCase();
+    } else {
+      code = typeof json.error === "string" ? json.error : `http_${response.status}`;
+    }
     const message = typeof json.message === "string" ? json.message : code;
     throw new ApiError(response.status, code, message, json);
   }
   return json as T;
 }
+
+const authRequest = <T,>(method: "GET" | "POST", url: string, body?: unknown) =>
+  request<T>(method, url, body, true);
 
 /* ── auth ── */
 export const getSession = () => request<SessionResult>("GET", "/api/auth/session");
@@ -153,43 +168,6 @@ export interface AuthProvidersView {
 }
 
 export const getAuthProviders = () => request<AuthProvidersView>("GET", "/api/auth/providers");
-
-/**
- * Better Auth replies with `{ code, message }` on failure (not `{ error }`), and `429` for its
- * rate limiter. Normalise both into `ApiError.code` so `resolveAuthErrorMessage` can map them.
- */
-async function authRequest<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (error) {
-    throw new ApiError(0, "network_error", error instanceof Error ? error.message : "Network error");
-  }
-  let json: Record<string, unknown> = {};
-  try {
-    json = (await response.json()) as Record<string, unknown>;
-  } catch {
-    json = {};
-  }
-  if (!response.ok) {
-    const raw =
-      typeof json.code === "string"
-        ? json.code
-        : typeof json.error === "string"
-          ? json.error
-          : `http_${response.status}`;
-    const code = response.status === 429 ? "rate_limited" : raw.toLowerCase();
-    const message = typeof json.message === "string" ? json.message : code;
-    throw new ApiError(response.status, code, message, json);
-  }
-  return json as T;
-}
 
 export interface AuthUserView {
   id: string;

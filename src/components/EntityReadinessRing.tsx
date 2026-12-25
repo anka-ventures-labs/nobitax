@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { EntityType } from "@/lib/db/types";
 import { Icon } from "./Icon";
 import { getChecklist, type ChecklistView } from "./client/api";
-import { DRAFT_UI } from "./copy/ui-copy";
+import { sourceLabel } from "./format";
 
 const OPTIONAL_ITEMS_BY_TYPE: Record<EntityType, readonly string[]> = {
   hkd: [
@@ -28,10 +28,6 @@ const OPTIONAL_ITEMS_BY_TYPE: Record<EntityType, readonly string[]> = {
     "Tờ khai gần nhất hoặc thông báo thuế cần Nobi tra cứu luật tham khảo",
   ],
 };
-
-function sourceLabel(source: string): string {
-  return DRAFT_UI.sourceKinds[source] ?? source;
-}
 
 /**
  * Moon-style circular progress ring + concise Required vs Optional data checklist

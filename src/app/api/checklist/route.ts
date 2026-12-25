@@ -178,9 +178,12 @@ export async function GET(request: Request) {
   const repo = getRepository();
   const url = new URL(request.url);
   const entityId = url.searchParams.get("entityId") ?? undefined;
-  const entity = entityId
-    ? await repo.findTaxEntityById(auth.account.id, entityId)
-    : await repo.getActiveTaxEntity(auth.account.id);
+  const [entity, activeVersion] = await Promise.all([
+    entityId
+      ? repo.findTaxEntityById(auth.account.id, entityId)
+      : repo.getActiveTaxEntity(auth.account.id),
+    repo.getActiveVersion(),
+  ]);
 
   if (!entity) {
     return NextResponse.json({ error: "no_active_entity" }, { status: 404 });
@@ -190,7 +193,6 @@ export async function GET(request: Request) {
     request.headers.get("x-nobitax-surface") === "atum_bot" ||
     request.headers.get("x-nobitax-commerce-free") === "1";
 
-  const activeVersion = await repo.getActiveVersion();
   const [evaluated, filingProfile] = await Promise.all([
     evaluateEntityEvidence(entity, repo),
     isCommerceFreeSurface ? Promise.resolve(null) : getEntityFilingProfileAsync(entity),

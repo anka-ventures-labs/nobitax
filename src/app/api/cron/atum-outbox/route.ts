@@ -9,6 +9,8 @@ import { verifyCronRequest } from "@/lib/cron/auth";
 import {
   getRepository,
   resolvePgExecutor,
+  toIso,
+  toNullableIso,
   type NobitaxRepository,
   type OutboxDeliveryRecord,
   type TurnSurface,
@@ -20,16 +22,6 @@ const MAX_OUTBOX_BATCH = 50;
 
 interface MemoryRepoInternalView {
   readonly outboxDeliveries?: Map<string, OutboxDeliveryRecord>;
-}
-
-function toIso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return new Date(String(value)).toISOString();
-}
-
-function toNullableIso(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return toIso(value);
 }
 
 async function listDrainableOutboxDeliveries(
@@ -116,7 +108,11 @@ async function handleAtumOutboxCron(request: Request) {
     !skipRemoteSend && botToken
       ? createAtumBotClient({
           token: botToken,
-          fetch: globalThis.fetch,
+          fetch: (input, init) =>
+            globalThis.fetch(input, {
+              ...init,
+              signal: init?.signal ?? AbortSignal.timeout(15_000),
+            }),
         })
       : null;
 
@@ -166,16 +162,9 @@ async function handleAtumOutboxCron(request: Request) {
         // Recheck baseline consent (core + adult) & exact consent epochs under account lock (P1.6)
         if (allowed) {
           try {
-            await requireBaselineConsent(
-              fresh.accountId,
-              () => true,
-              undefined,
-              repo,
-            );
-            const [curCore, curAdult] = await Promise.all([
-              repo.getConsentEpoch(fresh.accountId, "core"),
-              repo.getConsentEpoch(fresh.accountId, "adult"),
-            ]);
+            await requireBaselineConsent(fresh.accountId, () => true, undefined, repo);
+            const curCore = await repo.getConsentEpoch(fresh.accountId, "core");
+            const curAdult = await repo.getConsentEpoch(fresh.accountId, "adult");
             const expectedCoreEpoch =
               fresh.consentEpoch || savedTurn?.consentEpoch || 0;
             const expectedAdultEpoch =

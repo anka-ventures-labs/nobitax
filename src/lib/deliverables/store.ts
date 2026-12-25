@@ -1,7 +1,7 @@
 import type { ArtifactStageId } from "@anka-ventures/expert-workflows";
 import type { RiskAuditOutput } from "@nobitax/tax-engine";
 import type { ProductSku } from "@/lib/commerce/catalog";
-import { resolvePgExecutor, type NobitaxRepository } from "@/lib/db";
+import { resolvePgExecutor, toIso, type NobitaxRepository } from "@/lib/db";
 
 export interface StoredArtifactFile {
   kind: string;
@@ -122,11 +122,6 @@ export function resetDeliverablesStore(): void {
   };
 }
 
-function toIso(val: unknown): string {
-  if (val instanceof Date) return val.toISOString();
-  return String(val);
-}
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function mapDeliverableRunRow(r: any): DeliverableRunRecord {
   return {
@@ -194,10 +189,6 @@ export function listAccountDeliverableRuns(
         (entityId === undefined || r.entityId === entityId),
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export function getDeliverablesWorkflowInternals(): DeliverablesStoreState {
-  return getStore();
 }
 
 export function getExternalCallIntent(

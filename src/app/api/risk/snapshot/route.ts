@@ -87,15 +87,16 @@ export async function POST(request: Request) {
   }
 
   const repo = getRepository();
-  const entity = parsed.data.entityId
-    ? await repo.findTaxEntityById(auth.account.id, parsed.data.entityId)
-    : await repo.getActiveTaxEntity(auth.account.id);
+  const [entity, activeVersion] = await Promise.all([
+    parsed.data.entityId
+      ? repo.findTaxEntityById(auth.account.id, parsed.data.entityId)
+      : repo.getActiveTaxEntity(auth.account.id),
+    repo.getActiveVersion(),
+  ]);
 
   if (!entity) {
     return NextResponse.json({ error: "no_active_entity" }, { status: 404 });
   }
-
-  const activeVersion = await repo.getActiveVersion();
   const snapshot = runRiskSnapshot(
     {
       entityType: entity.entityType,

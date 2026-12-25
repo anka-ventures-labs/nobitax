@@ -176,8 +176,6 @@ const PATHS: Record<string, ReactElement> = {
   ),
 };
 
-export type IconGlyph = keyof typeof PATHS;
-
 export function Icon({
   name,
   size,

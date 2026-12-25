@@ -1,4 +1,9 @@
-import { resolvePgExecutor, type NobitaxRepository } from "@/lib/db";
+import {
+  resolvePgExecutor,
+  toIso,
+  toNullableIso,
+  type NobitaxRepository,
+} from "@/lib/db";
 import type { ProductSku } from "./catalog";
 
 export type PurchaseStatus = "pending" | "paid" | "expired" | "refunded";
@@ -109,16 +114,6 @@ export function resetCommerceStore(): void {
     claimsByOperationKey: new Map(),
     webhookReceiptHashes: new Set(),
   };
-}
-
-function toIso(val: unknown): string {
-  if (val instanceof Date) return val.toISOString();
-  return String(val);
-}
-
-function toNullableIso(val: unknown): string | null {
-  if (val === null || val === undefined) return null;
-  return toIso(val);
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -403,33 +398,6 @@ export async function findPurchaseByOrderCodeAsync(
     [String(orderCode)],
   );
   return res.rows[0] ? mapPurchaseRow(res.rows[0]) : null;
-}
-
-export async function findPurchaseByIdempotencyKeyAsync(
-  accountId: string,
-  key: string,
-  repo?: NobitaxRepository,
-): Promise<PurchaseRecord | null> {
-  const pg = resolvePgExecutor(repo);
-  if (!pg) return findPurchaseByIdempotencyKey(key, accountId);
-  const res = await pg.query(
-    "SELECT * FROM purchases WHERE account_id = $1 AND idempotency_key = $2 LIMIT 1",
-    [accountId, key],
-  );
-  return res.rows[0] ? mapPurchaseRow(res.rows[0]) : null;
-}
-
-export async function listAccountPurchasesAsync(
-  accountId: string,
-  repo?: NobitaxRepository,
-): Promise<PurchaseRecord[]> {
-  const pg = resolvePgExecutor(repo);
-  if (!pg) return listAccountPurchases(accountId);
-  const res = await pg.query(
-    "SELECT * FROM purchases WHERE account_id = $1 ORDER BY created_at DESC",
-    [accountId],
-  );
-  return res.rows.map(mapPurchaseRow);
 }
 
 export async function listAccountPaidSkusAsync(

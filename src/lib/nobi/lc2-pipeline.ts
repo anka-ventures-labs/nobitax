@@ -31,9 +31,7 @@ import {
 } from "./tools";
 
 export const DEFAULT_WRITER_MODEL = "openai/gpt-6-luna";
-export const BAKEOFF_WRITER_MODEL = "openai/gpt-6.1-terra";
 export const DEFAULT_LOCALIZER_MODEL = "google/gemini-3.8-flash";
-export const DEFAULT_JEV_MODEL = "google/gemini-3.8-flash";
 
 /**
  * Fixed system prompt prefix — byte-stable across turns for OpenRouter prompt caching (ARCHITECTURE_PLAN §6.2).
@@ -832,7 +830,7 @@ async function callOpenRouterApi(
       "X-Title": "Nobitax",
     },
     body: JSON.stringify(req),
-    signal,
+    signal: signal ?? AbortSignal.timeout(45_000),
   });
   if (!res.ok) {
     throw new Error(`openrouter_http_${res.status}`);

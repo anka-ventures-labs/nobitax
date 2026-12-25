@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+  getActivePgTxClient,
   resolvePgExecutor,
+  toIso,
+  toNullableIso,
   type NobitaxRepository,
   type TurnSurface,
 } from "@/lib/db";
@@ -73,16 +76,6 @@ export interface AccountPaidBalance {
   packAndBonusRemaining: number;
   totalPaidRemaining: number;
   passExpiresAt: string | null;
-}
-
-function toIso(val: unknown): string {
-  if (val instanceof Date) return val.toISOString();
-  return String(val);
-}
-
-function toNullableIso(val: unknown): string | null {
-  if (val === null || val === undefined) return null;
-  return toIso(val);
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -312,13 +305,20 @@ export async function getAccountPaidBalanceAsync(
   const pg = resolvePgExecutor(repo);
   if (!pg) return getAccountPaidBalance(accountId, nowMs);
 
-  const nowIso = new Date(nowMs).toISOString();
-  const grantsRes = await pg.query(
-    `SELECT source_kind, delta, expires_at
+  const grantsSql = `SELECT source_kind, delta, expires_at
      FROM message_ledger
-     WHERE account_id = $1 AND source_kind IN ('pass', 'pack', 'bonus') AND delta > 0`,
-    [accountId],
-  );
+     WHERE account_id = $1 AND source_kind IN ('pass', 'pack', 'bonus') AND delta > 0`;
+  const usedSql = `SELECT bucket_kind, COUNT(*)::int AS cnt
+     FROM paid_message_reservations
+     WHERE account_id = $1 AND status IN ('reserved', 'committed')
+     GROUP BY bucket_kind`;
+
+  const [grantsRes, usedRes] = getActivePgTxClient()
+    ? [await pg.query(grantsSql, [accountId]), await pg.query(usedSql, [accountId])]
+    : await Promise.all([
+        pg.query(grantsSql, [accountId]),
+        pg.query(usedSql, [accountId]),
+      ]);
 
   let passGranted = 0;
   let packBonusGranted = 0;
@@ -328,7 +328,7 @@ export async function getAccountPaidBalanceAsync(
     const delta = Number(row.delta);
     const expiresAt = toNullableIso(row.expires_at);
     if (row.source_kind === "pass") {
-      if (!expiresAt || Date.parse(expiresAt) > Date.parse(nowIso)) {
+      if (!expiresAt || Date.parse(expiresAt) > nowMs) {
         passGranted += delta;
         if (
           expiresAt &&
@@ -341,14 +341,6 @@ export async function getAccountPaidBalanceAsync(
       packBonusGranted += delta;
     }
   }
-
-  const usedRes = await pg.query(
-    `SELECT bucket_kind, COUNT(*)::int AS cnt
-     FROM paid_message_reservations
-     WHERE account_id = $1 AND status IN ('reserved', 'committed')
-     GROUP BY bucket_kind`,
-    [accountId],
-  );
 
   let passUsed = 0;
   let packBonusUsed = 0;
@@ -389,9 +381,7 @@ export async function grantMessagesOnceAsync(
     };
   }
 
-  const prevBalance = (
-    await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo)
-  ).totalPaidRemaining;
+  const prev = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
   const entryId = `mled_${randomUUID()}`;
   const createdAt = new Date().toISOString();
 
@@ -407,7 +397,7 @@ export async function grantMessagesOnceAsync(
       entryId,
       input.accountId,
       input.amount,
-      prevBalance + input.amount,
+      prev.totalPaidRemaining + input.amount,
       input.sourceKind,
       input.sourceRef,
       input.expiresAt ?? null,
@@ -416,11 +406,35 @@ export async function grantMessagesOnceAsync(
   );
 
   const inserted = res.rows[0] ? mapLedgerEntry(res.rows[0]) : null;
-  const balance = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
+  if (!inserted) {
+    return { granted: false, entry: null, balance: prev };
+  }
+  const passAdded =
+    input.sourceKind === "pass" &&
+    (!input.expiresAt || Date.parse(input.expiresAt) > Date.now())
+      ? input.amount
+      : 0;
+  const packAdded = input.sourceKind === "pass" ? 0 : input.amount;
+  const passRemaining = prev.passRemaining + passAdded;
+  const packAndBonusRemaining = prev.packAndBonusRemaining + packAdded;
+  const passExpiresAt =
+    passRemaining > 0
+      ? input.sourceKind === "pass" &&
+        input.expiresAt &&
+        (!prev.passExpiresAt || Date.parse(input.expiresAt) > Date.parse(prev.passExpiresAt))
+        ? input.expiresAt
+        : prev.passExpiresAt
+      : null;
+
   return {
-    granted: Boolean(inserted),
+    granted: true,
     entry: inserted,
-    balance,
+    balance: {
+      passRemaining,
+      packAndBonusRemaining,
+      totalPaidRemaining: passRemaining + packAndBonusRemaining,
+      passExpiresAt,
+    },
   };
 }
 
@@ -444,15 +458,15 @@ export async function reservePaidMessageTurnAsync(
      LIMIT 1`,
     [input.accountId, input.surface, input.requestKey],
   );
+  const bal = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
   if (existingRes.rows[0] && existingRes.rows[0].status !== "released") {
     return {
       ok: true,
       reservation: mapPaidReservation(existingRes.rows[0]),
-      balanceAfter: await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo),
+      balanceAfter: bal,
     };
   }
 
-  const bal = await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo);
   if (bal.totalPaidRemaining <= 0) {
     return { ok: false, reason: "balance_exhausted" };
   }
@@ -482,10 +496,21 @@ export async function reservePaidMessageTurnAsync(
     reservation = mapPaidReservation(inserted.rows[0]);
   }
 
+  const nextPass =
+    bucketKind === "pass" ? Math.max(0, bal.passRemaining - 1) : bal.passRemaining;
+  const nextPack =
+    bucketKind === "pack_or_bonus"
+      ? Math.max(0, bal.packAndBonusRemaining - 1)
+      : bal.packAndBonusRemaining;
   return {
     ok: true,
     reservation,
-    balanceAfter: await getAccountPaidBalanceAsync(input.accountId, Date.now(), repo),
+    balanceAfter: {
+      passRemaining: nextPass,
+      packAndBonusRemaining: nextPack,
+      totalPaidRemaining: nextPass + nextPack,
+      passExpiresAt: nextPass > 0 ? bal.passExpiresAt : null,
+    },
   };
 }
 
@@ -530,17 +555,4 @@ export async function settlePaidMessageReservationAsync(
     [accountId, surface, requestKey],
   );
   return existing.rows[0] ? mapPaidReservation(existing.rows[0]) : null;
-}
-
-export async function listAccountMessageLedgerAsync(
-  accountId: string,
-  repo?: NobitaxRepository,
-): Promise<MessageLedgerEntry[]> {
-  const pg = resolvePgExecutor(repo);
-  if (!pg) return listAccountMessageLedger(accountId);
-  const res = await pg.query(
-    "SELECT * FROM message_ledger WHERE account_id = $1 ORDER BY seq ASC",
-    [accountId],
-  );
-  return res.rows.map(mapLedgerEntry);
 }

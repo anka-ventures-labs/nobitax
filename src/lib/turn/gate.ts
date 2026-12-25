@@ -63,8 +63,8 @@ export function hasCommerceText(text: string): boolean {
   return COMMERCE_ON_FREE_SURFACE_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-const VIETNAMESE_DIACRITIC_RE =
-  /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/iu;
+const VIETNAMESE_DIACRITIC_GLOBAL_RE =
+  /[ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/giu;
 
 const HAS_CLAIM_TOKEN_RE = /\{\{claim:[a-zA-Z0-9_-]+\}\}/;
 
@@ -76,7 +76,7 @@ const HAS_CLAIM_TOKEN_RE = /\{\{claim:[a-zA-Z0-9_-]+\}\}/;
 export function verifyDraftPrivately(
   draftText: string,
   ctx: VerificationGateContext,
-  options?: { allowCodeRenderedGreen?: boolean },
+  options?: { allowCodeRenderedGreen?: boolean; skipLegalGate?: boolean },
 ): GateCheckResult {
   const violations: string[] = [];
   const trimmed = draftText.trim();
@@ -119,6 +119,7 @@ export function verifyDraftPrivately(
   // no unbound numbers/rates/dates/citations, no swapped VAT/PIT lines, no flipped polarity).
   if (
     !options?.allowCodeRenderedGreen &&
+    !options?.skipLegalGate &&
     ((ctx.claims && ctx.claims.length > 0) || HAS_CLAIM_TOKEN_RE.test(trimmed))
   ) {
     const projection = getValidityProjection();
@@ -151,7 +152,7 @@ export function verifyTurnOutput(
   ctx: VerificationGateContext,
 ): TurnOutputVerificationResult {
   const trimmed = draftText.trim();
-  const baseCheck = verifyDraftPrivately(trimmed, ctx);
+  const baseCheck = verifyDraftPrivately(trimmed, ctx, { skipLegalGate: true });
   if (!baseCheck.ok) {
     return {
       ok: false,
@@ -241,9 +242,7 @@ export function verifyEnglishLocalization(text: string): GateCheckResult {
   const withoutGlossed = trimmed
     .replace(/\([^)]{1,40}\)/g, "")
     .replace(/\[[^\]]{1,140}\]/g, "");
-  const vnMatches = withoutGlossed.match(
-    new RegExp(VIETNAMESE_DIACRITIC_RE.source, "giu"),
-  );
+  const vnMatches = withoutGlossed.match(VIETNAMESE_DIACRITIC_GLOBAL_RE);
   if (vnMatches && vnMatches.length >= 4) {
     return { ok: false, violations: ["vietnamese_leak_in_english_turn"] };
   }
@@ -299,6 +298,11 @@ const VAULT_INTERNAL_PATH_RE =
   /\b(?:vault\/|artifacts\/|account_id|entity_id|document_id|taxpayer_key)\S*/gi;
 const LONG_UNFORMATTED_ID_RE = /\b\d{10}(?:-\d{3})?\b|\b\d{11,19}\b/g;
 
+const ACTION_TOKEN_B64_RE = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{21}[AQgw](?![A-Za-z0-9_-])/g;
+const ACTION_TOKEN_B32_RE = /(?<![a-z0-9])[0-9a-hjkmnp-tv-z]{16}(?![a-z0-9])/gi;
+const STANDALONE_CMND_9_RE =
+  /(?<!\d)(?<!\d[.,])\d{9}(?!\d|[.,]\d|\s*(?:đ|₫|vnd|vnđ|đồng)(?![\p{L}\d]))/giu;
+
 /**
  * Deterministic PII screen backed by `@nobitax/legal-core`'s `scrubOutboundQuery`.
  * Runs BEFORE turn persistence and BEFORE model egress: redacts raw CCCD, CMND,
@@ -314,8 +318,8 @@ export function scrubTurnPii(text: string): TurnPiiScrubResult {
   let sanitized = text
     // Buttons are parsed before this boundary. A pasted reference in ordinary
     // text, a caption or history is never an instruction or provider input.
-    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{21}[AQgw](?![A-Za-z0-9_-])/g, "[ACTION_MASKED]")
-    .replace(/(?<![a-z0-9])[0-9a-hjkmnp-tv-z]{16}(?![a-z0-9])/gi, "[ACTION_MASKED]")
+    .replace(ACTION_TOKEN_B64_RE, "[ACTION_MASKED]")
+    .replace(ACTION_TOKEN_B32_RE, "[ACTION_MASKED]")
     .replace(EMAIL_PII_RE, "[EMAIL_MASKED]")
     .replace(VAULT_INTERNAL_PATH_RE, "[VAULT_PATH_MASKED]")
     .replace(BANK_ACCT_CONTEXT_PII_RE, "[BANK_ACCT_MASKED]")
@@ -329,10 +333,7 @@ export function scrubTurnPii(text: string): TurnPiiScrubResult {
   // EVEN if another identifier (email, phone, CCCD, bank acct) was already redacted earlier in the string.
   // Avoids touching formatted numbers (`1.850.000.000`) or explicit VND currency amounts (`150000000đ`).
   if (personalPiiTypes.includes("cmnd_9_digit")) {
-    sanitized = sanitized.replace(
-      /(?<!\d)(?<!\d[.,])\d{9}(?!\d|[.,]\d|\s*(?:đ|₫|vnd|vnđ|đồng)(?![\p{L}\d]))/giu,
-      "[CMND_MASKED]",
-    );
+    sanitized = sanitized.replace(STANDALONE_CMND_9_RE, "[CMND_MASKED]");
   }
 
   return {

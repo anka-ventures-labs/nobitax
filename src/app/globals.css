@@ -1147,36 +1147,6 @@ dd {
   flex-direction: column;
   gap: 8px;
 }
-.nx-starters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0 28px 2px 2px;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
-}
-.nx-starters::-webkit-scrollbar {
-  display: none;
-}
-.nx-starters .lbl0 {
-  flex: none;
-  font: 500 13px/1 var(--font-be-vietnam-pro), sans-serif;
-  color: var(--tx2);
-}
-.nx-quota {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 500 12px/1 var(--font-be-vietnam-pro), sans-serif;
-  color: var(--tx2);
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--surf);
-  border: 1px solid var(--line);
-}
 .nx-plus {
   position: relative;
   flex: none;

@@ -18,7 +18,10 @@ import {
 } from "@anka-ventures/expert-runtime/proxy";
 import { requestIsSameOrigin } from "@/lib/atum/auth";
 import { NextResponse } from "next/server";
-import { resolveAuthenticatedSession } from "@/lib/auth/session";
+import {
+  isSecureSessionCookieEnv,
+  resolveAuthenticatedSession,
+} from "@/lib/auth/session";
 import {
   ATUM_BOT_LINK_PATH,
   getAtumBotConfig,
@@ -35,19 +38,6 @@ export const runtime = "nodejs";
 const ATUM_BOT_LINK_COOKIE_NAME = "nobitax_atum_bot_link";
 const LINK_COOKIE_MAX_AGE_SECONDS = 600;
 
-function isSecureCookieEnvironment(): boolean {
-  const appUrl = (
-    process.env.NOBITAX_APP_URL ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
-  const isHttpDev =
-    process.env.NOBITAX_ENV === "development" && appUrl.startsWith("http://");
-  return process.env.NODE_ENV === "production" && !isHttpDev;
-}
-
 function buildLinkCookieHeader(token: string, maxAgeSeconds: number): string {
   return buildSessionCookieHeader({
     name: ATUM_BOT_LINK_COOKIE_NAME,
@@ -56,7 +46,7 @@ function buildLinkCookieHeader(token: string, maxAgeSeconds: number): string {
     httpOnly: true,
     sameSite: "Lax",
     maxAgeSeconds,
-    secure: isSecureCookieEnvironment(),
+    secure: isSecureSessionCookieEnv(),
   });
 }
 
@@ -66,7 +56,7 @@ function buildClearLinkCookieHeader(): string {
     path: ATUM_BOT_LINK_PATH,
     httpOnly: true,
     sameSite: "Lax",
-    secure: isSecureCookieEnvironment(),
+    secure: isSecureSessionCookieEnv(),
   });
 }
 

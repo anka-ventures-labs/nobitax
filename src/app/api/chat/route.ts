@@ -41,20 +41,22 @@ export async function GET(request: Request) {
   }
 
   const repo = getRepository();
+  const url = new URL(request.url);
+  const requestedEntityId = url.searchParams.get("entityId");
+  let entity;
   try {
-    await requireBaselineConsent(auth.account.id, () => true, undefined, repo);
+    [, entity] = await Promise.all([
+      requireBaselineConsent(auth.account.id, () => true, undefined, repo),
+      requestedEntityId
+        ? repo.findTaxEntityById(auth.account.id, requestedEntityId)
+        : repo.getActiveTaxEntity(auth.account.id),
+    ]);
   } catch {
     return NextResponse.json(
       { ok: false, error: "consent_required", messages: [] },
       { status: 403 },
     );
   }
-
-  const url = new URL(request.url);
-  const requestedEntityId = url.searchParams.get("entityId");
-  const entity = requestedEntityId
-    ? await repo.findTaxEntityById(auth.account.id, requestedEntityId)
-    : await repo.getActiveTaxEntity(auth.account.id);
 
   if (!entity) {
     return NextResponse.json({
@@ -93,51 +95,52 @@ export async function GET(request: Request) {
       ...new Set(rows.map((m) => m.turnId).filter((id): id is string => Boolean(id))),
     ];
     const turns = await repo.listTurnsByIds(auth.account.id, turnIds);
+    const entityActionBinding = actionBindingOf(entity, binding);
+    const hydrationTasks: Array<Promise<void>> = [];
+
     for (const t of turns) {
       const cards = Array.isArray(t.canonicalCards) ? t.canonicalCards : [];
-      const citCard = cards.find(
-        (c: unknown): c is { kind?: string; payload?: { citations?: unknown[] } } =>
-          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "verified_citations"),
-      );
-      if (citCard?.payload?.citations && Array.isArray(citCard.payload.citations)) {
-        citationsByTurnId.set(t.id, citCard.payload.citations);
-      }
-
-      const actCard = cards.find(
-        (c: unknown): c is { kind?: string; payload?: { actions?: InlineActionChip[] } } =>
-          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "inline_actions"),
-      );
-      if (Array.isArray(actCard?.payload?.actions)) {
-        actionsByTurnId.set(t.id, filterInlineActions(actCard.payload.actions, view));
+      for (const c of cards) {
+        if (!c || typeof c !== "object") continue;
+        const card = c as { kind?: string; payload?: Record<string, unknown> };
+        if (card.kind === "verified_citations" && Array.isArray(card.payload?.citations)) {
+          citationsByTurnId.set(t.id, card.payload.citations);
+        } else if (card.kind === "inline_actions" && Array.isArray(card.payload?.actions)) {
+          actionsByTurnId.set(
+            t.id,
+            filterInlineActions(card.payload.actions as InlineActionChip[], view),
+          );
+        } else if (
+          card.kind === "visual_walkthrough" &&
+          card.payload?.kind === "visual_walkthrough"
+        ) {
+          const resolved = resolvePersistedWalkthroughCard(
+            card.payload as unknown as PersistedWalkthroughCard,
+            { profile, commerceFree },
+          );
+          if (resolved) walkthroughByTurnId.set(t.id, resolved);
+        }
       }
 
       const receipts = storedActionReceipts(cards);
       if (receipts.length > 0) {
-        const part = actionPart(
-          await hydrateActionReceipts({
+        hydrationTasks.push(
+          hydrateActionReceipts({
             repo,
             accountId: auth.account.id,
             receipts,
             view,
-            binding: actionBindingOf(entity, binding),
+            binding: entityActionBinding,
+          }).then((hydrated) => {
+            const part = actionPart(hydrated);
+            if (part) actionPartByTurnId.set(t.id, part);
           }),
         );
-        if (part) actionPartByTurnId.set(t.id, part);
       }
+    }
 
-      const vwCard = cards.find(
-        (c: unknown): c is { kind?: string; payload?: PersistedWalkthroughCard } =>
-          Boolean(c && typeof c === "object" && (c as { kind?: string }).kind === "visual_walkthrough"),
-      );
-      if (vwCard?.payload && vwCard.payload.kind === "visual_walkthrough") {
-        const resolved = resolvePersistedWalkthroughCard(vwCard.payload, {
-          profile,
-          commerceFree,
-        });
-        if (resolved) {
-          walkthroughByTurnId.set(t.id, resolved);
-        }
-      }
+    if (hydrationTasks.length > 0) {
+      await Promise.all(hydrationTasks);
     }
   }
 

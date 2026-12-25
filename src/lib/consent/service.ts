@@ -26,12 +26,26 @@ import {
 } from "@/lib/copy/nobi-copy";
 import {
   getRepository,
+  resolvePgExecutor,
   type AnyConsentPurpose,
   type BaselinePurpose,
   type NobitaxRepository,
   type ScopedDocumentPurpose,
   type StoredConsentReceipt,
 } from "@/lib/db";
+
+const BASELINE_PURPOSES: readonly BaselinePurpose[] = [
+  "core",
+  "adult",
+  "memory",
+  "deadline_alerts",
+];
+const REQUIRED_BASELINE_PURPOSES: readonly BaselinePurpose[] = ["core", "adult"];
+const DOC_PURPOSES: readonly ScopedDocumentPurpose[] = ["sensitive_doc_processing"];
+const ALL_CONSENT_PURPOSES: readonly AnyConsentPurpose[] = [
+  ...BASELINE_PURPOSES,
+  ...DOC_PURPOSES,
+];
 
 export const NOBITAX_APP_ID = process.env.ATUM_APP_ID || "nobitax";
 
@@ -162,18 +176,12 @@ function createConsentStorage<P extends AnyConsentPurpose>(
   };
 }
 
-function createConsentReader<P extends AnyConsentPurpose>(
-  repo: NobitaxRepository,
-  accountId: string,
+function createSnapshotConsentReader<P extends AnyConsentPurpose>(
+  latest: ReadonlyMap<AnyConsentPurpose, StoredConsentReceipt>,
 ): ConsentReader<P> {
   return {
-    async latest(purposes) {
-      const found = await repo.listLatestConsentReceipts(
-        NOBITAX_APP_ID,
-        accountId,
-        purposes,
-      );
-      return found as unknown as ReadonlyMap<P, ConsentReceipt<P>>;
+    async latest() {
+      return latest as unknown as ReadonlyMap<P, ConsentReceipt<P>>;
     },
   };
 }
@@ -182,6 +190,18 @@ function createConsentReader<P extends AnyConsentPurpose>(
  * Determine the locale that a stored receipt was accepted on so locale switches
  * never alter or invalidate an already-accepted localized notice digest (I1.4-5 / F1.4-03).
  */
+function pickLocaleFromReceipts(
+  latest: ReadonlyMap<AnyConsentPurpose, StoredConsentReceipt>,
+  purposes: readonly AnyConsentPurpose[],
+  fallbackLocale: CopyLocale = "vi",
+): CopyLocale {
+  for (const purpose of purposes) {
+    const r = latest.get(purpose);
+    if (r) return r.locale;
+  }
+  return fallbackLocale;
+}
+
 async function resolveEvaluationLocale(
   repo: NobitaxRepository,
   accountId: string,
@@ -193,11 +213,7 @@ async function resolveEvaluationLocale(
     accountId,
     purposes,
   );
-  for (const purpose of purposes) {
-    const r = latest.get(purpose);
-    if (r) return r.locale;
-  }
-  return fallbackLocale;
+  return pickLocaleFromReceipts(latest, purposes, fallbackLocale);
 }
 
 export interface RecordBaselineConsentInput {
@@ -446,38 +462,75 @@ export interface ConsentSnapshot {
   latestTermsVersion: string | null;
 }
 
+async function loadConsentEpochsMap(
+  accountId: string,
+  repo: NobitaxRepository,
+): Promise<Record<AnyConsentPurpose, number>> {
+  const epochs: Record<AnyConsentPurpose, number> = {
+    core: 0,
+    adult: 0,
+    memory: 0,
+    deadline_alerts: 0,
+    sensitive_doc_processing: 0,
+  };
+  const pg = resolvePgExecutor(repo);
+  if (pg) {
+    const res = await pg.query(
+      "SELECT purpose, epoch FROM consent_epochs WHERE account_id = $1",
+      [accountId],
+    );
+    for (const row of res.rows) {
+      const p = row.purpose as AnyConsentPurpose;
+      if (p in epochs) epochs[p] = Number(row.epoch ?? 0);
+    }
+    return epochs;
+  }
+  const records = await Promise.all(
+    ALL_CONSENT_PURPOSES.map((p) => repo.getConsentEpoch(accountId, p)),
+  );
+  ALL_CONSENT_PURPOSES.forEach((p, idx) => {
+    epochs[p] = records[idx]?.epoch ?? 0;
+  });
+  return epochs;
+}
+
 export async function getConsentSnapshot(
   accountId: string,
   options?: {
     activeNoticeVersion?: string;
     displayLocale?: CopyLocale;
+    includeHistory?: boolean;
   },
   repo: NobitaxRepository = getRepository(),
 ): Promise<ConsentSnapshot> {
   const activeVersion = options?.activeNoticeVersion ?? CONSENT_NOTICE_VERSION;
   const fallbackLocale = options?.displayLocale ?? "vi";
+  const includeHistory = options?.includeHistory !== false;
 
-  const baselineLocale = await resolveEvaluationLocale(
-    repo,
-    accountId,
-    ["core", "adult", "memory", "deadline_alerts"],
-    fallbackLocale,
-  );
-  const docLocale = await resolveEvaluationLocale(
-    repo,
-    accountId,
-    ["sensitive_doc_processing"],
-    fallbackLocale,
-  );
+  const [latest, epochs, receipts, terms] = await Promise.all([
+    repo.listLatestConsentReceipts(NOBITAX_APP_ID, accountId, ALL_CONSENT_PURPOSES),
+    includeHistory
+      ? loadConsentEpochsMap(accountId, repo)
+      : Promise.resolve({
+          core: 0,
+          adult: 0,
+          memory: 0,
+          deadline_alerts: 0,
+          sensitive_doc_processing: 0,
+        } as Record<AnyConsentPurpose, number>),
+    includeHistory ? repo.listAllConsentReceipts(accountId) : Promise.resolve([]),
+    includeHistory ? repo.listTermsAcceptances(accountId) : Promise.resolve([]),
+  ]);
 
-  const baselineRegistry = await getBaselineRegistry(
-    baselineLocale,
-    activeVersion,
-  );
-  const docRegistry = await getScopedDocumentRegistry(docLocale, activeVersion);
+  const baselineLocale = pickLocaleFromReceipts(latest, BASELINE_PURPOSES, fallbackLocale);
+  const docLocale = pickLocaleFromReceipts(latest, DOC_PURPOSES, fallbackLocale);
+  const [baselineRegistry, docRegistry] = await Promise.all([
+    getBaselineRegistry(baselineLocale, activeVersion),
+    getScopedDocumentRegistry(docLocale, activeVersion),
+  ]);
 
-  const baseReader = createConsentReader<BaselinePurpose>(repo, accountId);
-  const docReader = createConsentReader<ScopedDocumentPurpose>(repo, accountId);
+  const baseReader = createSnapshotConsentReader<BaselinePurpose>(latest);
+  const docReader = createSnapshotConsentReader<ScopedDocumentPurpose>(latest);
 
   const [core, adult, memory, deadline_alerts, sensitive_doc_processing] =
     await Promise.all([
@@ -487,22 +540,6 @@ export async function getConsentSnapshot(
       checkPurposeConsent(baseReader, baselineRegistry, "deadline_alerts"),
       checkPurposeConsent(docReader, docRegistry, "sensitive_doc_processing"),
     ]);
-
-  const purposes: AnyConsentPurpose[] = [
-    "core",
-    "adult",
-    "memory",
-    "deadline_alerts",
-    "sensitive_doc_processing",
-  ];
-  const epochs = {} as Record<AnyConsentPurpose, number>;
-  for (const p of purposes) {
-    const ep = await repo.getConsentEpoch(accountId, p);
-    epochs[p] = ep?.epoch ?? 0;
-  }
-
-  const receipts = await repo.listAllConsentReceipts(accountId);
-  const terms = await repo.listTermsAcceptances(accountId);
 
   return {
     noticeVersion: activeVersion,
@@ -521,6 +558,40 @@ export async function getConsentSnapshot(
   };
 }
 
+async function loadBaselineSnapshot(
+  accountId: string,
+  repo: NobitaxRepository,
+  version: string = CONSENT_NOTICE_VERSION,
+) {
+  const latest = await repo.listLatestConsentReceipts(
+    NOBITAX_APP_ID,
+    accountId,
+    REQUIRED_BASELINE_PURPOSES,
+  );
+  const registry = await getBaselineRegistry(
+    pickLocaleFromReceipts(latest, REQUIRED_BASELINE_PURPOSES, "vi"),
+    version,
+  );
+  return { registry, reader: createSnapshotConsentReader<BaselinePurpose>(latest) };
+}
+
+async function loadDocumentSnapshot(
+  accountId: string,
+  repo: NobitaxRepository,
+  version: string = CONSENT_NOTICE_VERSION,
+) {
+  const latest = await repo.listLatestConsentReceipts(
+    NOBITAX_APP_ID,
+    accountId,
+    DOC_PURPOSES,
+  );
+  const registry = await getScopedDocumentRegistry(
+    pickLocaleFromReceipts(latest, DOC_PURPOSES, "vi"),
+    version,
+  );
+  return { registry, reader: createSnapshotConsentReader<ScopedDocumentPurpose>(latest) };
+}
+
 /**
  * Host admission gate for general chat turns (requires `core` + `adult`, NEVER `sensitive_doc_processing`).
  */
@@ -530,15 +601,11 @@ export async function requireBaselineConsent<T>(
   options?: { activeNoticeVersion?: string },
   repo: NobitaxRepository = getRepository(),
 ): Promise<T> {
-  const version = options?.activeNoticeVersion ?? CONSENT_NOTICE_VERSION;
-  const locale = await resolveEvaluationLocale(
-    repo,
+  const { registry, reader } = await loadBaselineSnapshot(
     accountId,
-    ["core", "adult"],
-    "vi",
+    repo,
+    options?.activeNoticeVersion ?? CONSENT_NOTICE_VERSION,
   );
-  const registry = await getBaselineRegistry(locale, version);
-  const reader = createConsentReader<BaselinePurpose>(repo, accountId);
   return requireConsent(reader, registry, proceed);
 }
 
@@ -552,24 +619,24 @@ export async function requireDocumentConsent<T>(
   repo: NobitaxRepository = getRepository(),
 ): Promise<T> {
   const version = options?.activeNoticeVersion ?? CONSENT_NOTICE_VERSION;
-  return requireBaselineConsent(
+  const latest = await repo.listLatestConsentReceipts(
+    NOBITAX_APP_ID,
     accountId,
-    async () => {
-      const docLocale = await resolveEvaluationLocale(
-        repo,
-        accountId,
-        ["sensitive_doc_processing"],
-        "vi",
-      );
-      const docRegistry = await getScopedDocumentRegistry(docLocale, version);
-      const docReader = createConsentReader<ScopedDocumentPurpose>(
-        repo,
-        accountId,
-      );
-      return requireConsent(docReader, docRegistry, proceed);
-    },
-    { activeNoticeVersion: version },
-    repo,
+    ["core", "adult", "sensitive_doc_processing"],
+  );
+  const [baseRegistry, docRegistry] = await Promise.all([
+    getBaselineRegistry(pickLocaleFromReceipts(latest, REQUIRED_BASELINE_PURPOSES, "vi"), version),
+    getScopedDocumentRegistry(pickLocaleFromReceipts(latest, DOC_PURPOSES, "vi"), version),
+  ]);
+  return requireConsent(
+    createSnapshotConsentReader<BaselinePurpose>(latest),
+    baseRegistry,
+    () =>
+      requireConsent(
+        createSnapshotConsentReader<ScopedDocumentPurpose>(latest),
+        docRegistry,
+        proceed,
+      ),
   );
 }
 
@@ -578,26 +645,33 @@ export interface BaselineConsentCheckpoints {
   adult: ConsentCheckpoint<BaselinePurpose>;
 }
 
-export async function captureBaselineConsentCheckpoints(
+/**
+ * Single-query combined baseline consent check + checkpoint capture for turn admission.
+ * Throws `ConsentRequiredError` if baseline consent is missing/withdrawn/outdated.
+ */
+export async function requireAndCaptureBaselineConsent(
   accountId: string,
   repo: NobitaxRepository = getRepository(),
 ): Promise<BaselineConsentCheckpoints | null> {
-  const locale = await resolveEvaluationLocale(
-    repo,
-    accountId,
-    ["core", "adult"],
-    "vi",
-  );
-  const registry = await getBaselineRegistry(locale);
-  const reader = createConsentReader<BaselinePurpose>(repo, accountId);
+  const { registry, reader } = await loadBaselineSnapshot(accountId, repo);
+  await requireConsent(reader, registry, () => true);
   const [core, adult] = await Promise.all([
     captureConsent(reader, registry, "core"),
     captureConsent(reader, registry, "adult"),
   ]);
-  if (!core || !adult) {
-    return null;
-  }
-  return { core, adult };
+  return core && adult ? { core, adult } : null;
+}
+
+export async function captureBaselineConsentCheckpoints(
+  accountId: string,
+  repo: NobitaxRepository = getRepository(),
+): Promise<BaselineConsentCheckpoints | null> {
+  const { registry, reader } = await loadBaselineSnapshot(accountId, repo);
+  const [core, adult] = await Promise.all([
+    captureConsent(reader, registry, "core"),
+    captureConsent(reader, registry, "adult"),
+  ]);
+  return core && adult ? { core, adult } : null;
 }
 
 export async function recheckBaselineConsentCheckpoints(
@@ -606,14 +680,7 @@ export async function recheckBaselineConsentCheckpoints(
   repo: NobitaxRepository = getRepository(),
 ): Promise<boolean> {
   return repo.withAccountLock(accountId, async () => {
-    const locale = await resolveEvaluationLocale(
-      repo,
-      accountId,
-      ["core", "adult"],
-      "vi",
-    );
-    const registry = await getBaselineRegistry(locale);
-    const reader = createConsentReader<BaselinePurpose>(repo, accountId);
+    const { registry, reader } = await loadBaselineSnapshot(accountId, repo);
     const [coreOk, adultOk] = await Promise.all([
       recheckConsent(reader, registry, checkpoints.core),
       recheckConsent(reader, registry, checkpoints.adult),
@@ -626,15 +693,8 @@ export async function captureDocumentConsentCheckpoint(
   accountId: string,
   repo: NobitaxRepository = getRepository(),
 ): Promise<ConsentCheckpoint<ScopedDocumentPurpose> | undefined> {
-  const docLocale = await resolveEvaluationLocale(
-    repo,
-    accountId,
-    ["sensitive_doc_processing"],
-    "vi",
-  );
-  const docRegistry = await getScopedDocumentRegistry(docLocale);
-  const docReader = createConsentReader<ScopedDocumentPurpose>(repo, accountId);
-  return captureConsent(docReader, docRegistry, "sensitive_doc_processing");
+  const { registry, reader } = await loadDocumentSnapshot(accountId, repo);
+  return captureConsent(reader, registry, "sensitive_doc_processing");
 }
 
 export async function recheckDocumentConsentCheckpoint(
@@ -643,18 +703,8 @@ export async function recheckDocumentConsentCheckpoint(
   repo: NobitaxRepository = getRepository(),
 ): Promise<boolean> {
   return repo.withAccountLock(accountId, async () => {
-    const docLocale = await resolveEvaluationLocale(
-      repo,
-      accountId,
-      ["sensitive_doc_processing"],
-      "vi",
-    );
-    const docRegistry = await getScopedDocumentRegistry(docLocale);
-    const docReader = createConsentReader<ScopedDocumentPurpose>(
-      repo,
-      accountId,
-    );
-    return recheckConsent(docReader, docRegistry, checkpoint);
+    const { registry, reader } = await loadDocumentSnapshot(accountId, repo);
+    return recheckConsent(reader, registry, checkpoint);
   });
 }
 
@@ -664,20 +714,31 @@ export async function verifyDocumentConsentReceiptCurrent(
   repo: NobitaxRepository = getRepository(),
 ): Promise<boolean> {
   return repo.withAccountLock(accountId, async () => {
+    const latest = await repo.listLatestConsentReceipts(
+      NOBITAX_APP_ID,
+      accountId,
+      ["core", "adult", "sensitive_doc_processing"],
+    );
+    const docReceipt = latest.get("sensitive_doc_processing");
+    if (!docReceipt || docReceipt.action !== "grant" || docReceipt.id !== expectedReceiptId) {
+      return false;
+    }
+    const baseLocale = pickLocaleFromReceipts(latest, REQUIRED_BASELINE_PURPOSES, "vi");
+    const docLocale = docReceipt.locale;
+    const [baseRegistry, docRegistry] = await Promise.all([
+      getBaselineRegistry(baseLocale),
+      getScopedDocumentRegistry(docLocale),
+    ]);
+    const baseReader = createSnapshotConsentReader<BaselinePurpose>(latest);
+    const docReader = createSnapshotConsentReader<ScopedDocumentPurpose>(latest);
     try {
-      await requireDocumentConsent(accountId, () => true, undefined, repo);
+      await requireConsent(baseReader, baseRegistry, () =>
+        requireConsent(docReader, docRegistry, () => true),
+      );
+      return true;
     } catch {
       return false;
     }
-    const latest = (
-      await repo.listLatestConsentReceipts(NOBITAX_APP_ID, accountId, [
-        "sensitive_doc_processing",
-      ])
-    ).get("sensitive_doc_processing");
-    if (!latest || latest.action !== "grant") {
-      return false;
-    }
-    return latest.id === expectedReceiptId;
   });
 }
 

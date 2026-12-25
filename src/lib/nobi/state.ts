@@ -116,13 +116,6 @@ export function validateTaxId(raw: string): {
   };
 }
 
-export function maskTaxIdForDisplay(taxCode?: string | null): string {
-  const clean = (taxCode ?? "").trim();
-  if (!clean) return "";
-  if (clean.length <= 4) return "****";
-  return `${"*".repeat(Math.max(4, clean.length - 4))}${clean.slice(-4)}`;
-}
-
 export function isFilingProfileComplete(profile?: FilingProfile | null): boolean {
   if (!profile) return false;
   const idCheck = validateTaxId(profile.taxCode ?? "");

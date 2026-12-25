@@ -22,7 +22,10 @@ import {
   toAtumReplyMarkup,
   type AtumBotMessage,
 } from "@anka-ventures/expert-atum/bot-api";
-import { requireBaselineConsent } from "@/lib/consent/service";
+import {
+  ConsentRequiredError,
+  requireBaselineConsent,
+} from "@/lib/consent/service";
 import {
   getRepository,
   type AtumBotBindingRecord,
@@ -151,7 +154,11 @@ function createBotClientForConfig(
       if (url.origin !== DEFAULT_ATUM_BOT_API_BASE_URL) {
         throw new Error("unexpected_sdk_origin");
       }
-      return fetchImpl(`${config.apiBaseUrl}${url.pathname}`, { ...init, redirect: "error" });
+      return fetchImpl(`${config.apiBaseUrl}${url.pathname}`, {
+        ...init,
+        redirect: "error",
+        signal: init?.signal ?? AbortSignal.timeout(15_000),
+      });
     },
   });
 }
@@ -318,8 +325,10 @@ function botActionBinding(
     bindingRevision: `${binding.bindingRevision}:${linkEpoch}`,
     chatRef: `${row.botId}:${row.chatId}`,
     isCurrent: async () => {
-      const current = await repo.findBotBinding(row.pairwiseUserId);
-      const link = await repo.findActiveAtumLinkByAccount(binding.accountId);
+      const [current, link] = await Promise.all([
+        repo.findBotBinding(row.pairwiseUserId),
+        repo.findActiveAtumLinkByAccount(binding.accountId),
+      ]);
       return (
         current?.status === "active" &&
         current.accountId === binding.accountId &&
@@ -343,9 +352,11 @@ async function answerActionReply(
   if (row.photoFileId) return null;
   const reply = readAtumActionReply(row.messageText);
   if (!reply) return isBrokenActionReply(row.messageText) ? { text: EXPIRED_DECISION } : null;
-  const entity = await repo.getActiveTaxEntity(accountId);
+  const [entity, { legalDataAsOf }] = await Promise.all([
+    repo.getActiveTaxEntity(accountId),
+    repo.getActiveVersion(),
+  ]);
   if (!entity) return { text: EXPIRED_DECISION };
-  const { legalDataAsOf } = await repo.getActiveVersion();
   const turn = createNobitaxActionTurn({
     repo,
     entity,
@@ -410,24 +421,35 @@ async function deliverFrozenReply(input: {
     if (frozen.kind !== "reply") return;
     if (!frozen.accountId || !frozen.bindingRevision) throw new BindingChangedError();
     if (frozen.turnId) {
-      const [turn, core, adult] = await Promise.all([
+      const [turn, core, adult, active, link, current, consentOk] = await Promise.all([
         repo.findTurnById(frozen.turnId),
         repo.getConsentEpoch(frozen.accountId, "core"),
         repo.getConsentEpoch(frozen.accountId, "adult"),
-      ]);
-      if (!turn?.receiptCompleted || turn.accountId !== frozen.accountId ||
-          core?.currentAction !== "grant" || adult?.currentAction !== "grant" ||
-          core.epoch !== turn.consentEpoch || adult.epoch !== turn.adultConsentEpoch) {
-        throw new BindingChangedError();
-      }
-      await requireBaselineConsent(frozen.accountId, () => true, undefined, repo);
-      const [active, link] = await Promise.all([
         repo.getActiveTaxEntity(frozen.accountId),
         repo.findActiveAtumLinkByAccount(frozen.accountId),
+        repo.findBotBinding(row.pairwiseUserId),
+        requireBaselineConsent(frozen.accountId, () => true, undefined, repo).catch((err) => {
+          if (err instanceof ConsentRequiredError) return false;
+          throw err;
+        }),
       ]);
-      if (!active || entityScopeKey(active) !== turn.scopeKey ||
-          (link?.linkEpoch ?? 0) !== turn.linkEpoch ||
-          (link?.bindingRevision ?? 0) !== turn.bindingRevision) {
+      if (
+        !consentOk ||
+        !current ||
+        current.status !== "active" ||
+        current.accountId !== frozen.accountId ||
+        current.bindingRevision !== frozen.bindingRevision ||
+        !turn?.receiptCompleted ||
+        turn.accountId !== frozen.accountId ||
+        core?.currentAction !== "grant" ||
+        adult?.currentAction !== "grant" ||
+        core.epoch !== turn.consentEpoch ||
+        adult.epoch !== turn.adultConsentEpoch ||
+        !active ||
+        entityScopeKey(active) !== turn.scopeKey ||
+        (link?.linkEpoch ?? 0) !== turn.linkEpoch ||
+        (link?.bindingRevision ?? 0) !== turn.bindingRevision
+      ) {
         throw new BindingChangedError();
       }
       const fence = turn.canonicalCards.find(
@@ -443,6 +465,7 @@ async function deliverFrozenReply(input: {
           (!row.panelContext || !(await describeAtumPanelItem(repo, active, row.panelContext)))) {
         throw new BindingChangedError();
       }
+      return;
     }
     const current = await repo.findBotBinding(row.pairwiseUserId);
     if (
@@ -512,18 +535,19 @@ export async function processAtumBotQueue(
   const chunkRefillDelayMs =
     options?.chunkRefillDelayMs ?? DEFAULT_CHAT_REFILL_DELAY_MS;
 
-  // Always run 30-day retention pruning on every authorized tick
-  const pruneResult = await pruneAtumBotData({ nowMs }, repo);
-
-  const candidates = await claimRunnableAtumBotUpdates(
-    {
-      botId,
-      updateId: options?.updateId,
-      limit: options?.maxBatch ?? 10,
-      nowMs,
-    },
-    repo,
-  );
+  // Always run 30-day retention pruning on every authorized tick (disjoint status sets from claim)
+  const [pruneResult, candidates] = await Promise.all([
+    pruneAtumBotData({ nowMs }, repo),
+    claimRunnableAtumBotUpdates(
+      {
+        botId,
+        updateId: options?.updateId,
+        limit: options?.maxBatch ?? 10,
+        nowMs,
+      },
+      repo,
+    ),
+  ]);
 
   if (candidates.length === 0) {
     return {
